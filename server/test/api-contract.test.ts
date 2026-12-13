@@ -926,6 +926,55 @@ describe('times (teams)', () => {
     assert.equal(r.status, 400);
   });
 
+  test('rejeita dependências, papéis e IDs inválidos antes de criar sessões ou diretórios', async () => {
+    const cwd = mkdtempSync(join(TMP, 'plano-invalido-'));
+    const task = (id: string, ...dependsOn: string[]) => ({ id, title: id, role: 'dados', dependsOn });
+    const plan = { name: 'teste', goal: 'Avaliar plano', roles: [{ id: 'dados', title: 'Dados' }] };
+    const cases = [
+      { tasks: [task('T1'), task('t1')], reason: /duplicada.*T1/ },
+      { tasks: [task('T1', 'T2')], reason: /T1.*falta.*T2/ },
+      { tasks: [task('T1', 'T1')], reason: /T1.*si mesma/ },
+      { tasks: [task('T1', 'T2'), task('T2', 'T1')], reason: /circular.*T1.*T2/ },
+      { tasks: [{ ...task('T1'), role: 'outro' }], reason: /T1.*papel desconhecido/ },
+      { roles: [...plan.roles, { id: 'Dados' }], tasks: [task('T1')], reason: /papel duplicado/ },
+    ];
+    for (const { reason, ...input } of cases) {
+      const result = await api('/api/teams', { method: 'POST', headers: auth(), body: { cwd, plan: { ...plan, ...input } } });
+      assert.equal(result.status, 400);
+      assert.match(result.json.error, reason);
+    }
+    assert.equal(existsSync(join(cwd, '.fabrica')), false);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+  });
+
+  test('persiste planos sintéticos e reserva somente a revisão atual autorizada', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const input = { goal: 'Conferir pagamentos', sample: 'duplicata' };
+    assert.equal((await post(base, { ...input, sample: '__proto__' })).status, 400);
+    const created = await post(base, { ...input, authorizedAt: 1 });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.json.revisions[0].plan.tasks.map((task: { dependsOn: string[] }) => task.dependsOn), [[], ['T1']]);
+    const path = `${base}/${created.json.id}`;
+    assert.equal((await post(path + '/start', { version: 1, authorizedAt: 1 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 1 })).status, 200);
+    const revised = await post(path + '/revisions', { ...input, sample: 'saudavel', version: 1 });
+    assert.equal(revised.status, 201);
+    assert.equal(revised.json.revisions[1].authorizedAt, undefined);
+    assert.equal((await post(path + '/authorize', { version: 1 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 1 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 2 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 2 })).status, 200);
+    const starts = await Promise.all([post(path + '/start', { version: 2 }), post(path + '/start', { version: 2 })]);
+    assert.deepEqual(starts.map((r) => r.status).sort(), [200, 201]);
+    const reservation = starts[0].json.revisions[1].reservation.id;
+    assert.equal(starts[1].json.revisions[1].reservation.id, reservation);
+    assert.equal((await api(path, { headers: auth() })).json.revisions[1].reservation.id, reservation);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+    const persisted = db.kvAll<import('../../shared/types.ts').PaymentPlanRequest>('team-payment-requests');
+    assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
+  });
+
   test(
     'plano sem papéis devolve 400 (erro de validação do domínio), não 500',
     {},
