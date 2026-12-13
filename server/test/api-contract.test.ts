@@ -969,10 +969,54 @@ describe('times (teams)', () => {
     assert.deepEqual(starts.map((r) => r.status).sort(), [200, 201]);
     const reservation = starts[0].json.revisions[1].reservation.id;
     assert.equal(starts[1].json.revisions[1].reservation.id, reservation);
-    assert.equal((await api(path, { headers: auth() })).json.revisions[1].reservation.id, reservation);
+    const evidence = starts[0].json.revisions[1].evidence;
+    assert.equal(evidence.verdict, 'conforme');
+    assert.equal(evidence.attemptId, reservation);
+    assert.equal(evidence.revision, 2);
+    assert.equal(evidence.inputDigest, starts[0].json.revisions[1].scope.inputDigest);
+    assert.deepEqual(starts[1].json.revisions[1].evidence, evidence);
+    assert.deepEqual((await api(path, { headers: auth() })).json.revisions[1].evidence, evidence);
+    const next = await post(path + '/revisions', { ...input, version: 2, evidence });
+    assert.equal(next.status, 201);
+    assert.deepEqual(next.json.revisions[1].evidence, evidence);
+    assert.equal(next.json.revisions[2].evidence, undefined);
+    assert.equal((await post(path + '/start', { version: 2 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 3 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 3 })).status, 200);
+    const checked = await post(path + '/start', { version: 3 });
+    assert.equal(checked.status, 201);
+    assert.equal(checked.json.revisions[2].evidence.verdict, 'bloqueado');
+    assert.deepEqual(checked.json.revisions[2].evidence.reconciliation.rows[0].lines, [1, 2]);
     assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
     const persisted = db.kvAll<import('../../shared/types.ts').PaymentPlanRequest>('team-payment-requests');
     assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
+  });
+
+  test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const created = await post(base, { goal: 'Conferir pagamentos', sample: 'esquema_invalido' });
+    assert.equal(created.status, 201);
+    const record = created.json;
+    const path = `${base}/${record.id}`;
+    const [revision] = record.revisions;
+    revision.authorizedAt = 1;
+    const originalDigest = revision.scope.inputDigest;
+    revision.scope.inputDigest = 'entrada-alterada';
+    db.kvPut('team-payment-requests', record.id, record);
+    assert.equal((await post(path + '/start', { version: 1 })).status, 409);
+    assert.equal(db.kvGet<typeof record>('team-payment-requests', record.id)?.revisions[0].reservation, undefined);
+    delete revision.scope.inputDigest;
+    revision.reservation = { id: randomUUID(), at: 2 };
+    db.kvPut('team-payment-requests', record.id, record);
+    const recovered = await post(path + '/start', { version: 1 });
+    assert.equal(recovered.status, 200);
+    const evidence = recovered.json.revisions[0].evidence;
+    assert.equal(evidence.attemptId, revision.reservation.id);
+    assert.equal(evidence.inputDigest, originalDigest);
+    assert.equal(evidence.schema.status, 'incompativel');
+    assert.equal(evidence.reconciliation, undefined);
+    assert.deepEqual((await post(path + '/start', { version: 1 })).json.revisions[0].evidence, evidence);
   });
 
   test(
