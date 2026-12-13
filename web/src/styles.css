@@ -270,6 +270,8 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); }
 .table td { padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .table tbody tr { cursor: pointer; }
 .table tbody tr:hover { background: var(--panel); }
+.payment-table-scroll { overflow-x: auto; }
+.payment-evidence-table tbody tr { cursor: default; }
 .plan-tasks input, .plan-tasks select { width: 100%; }
 .plan-tasks tbody tr { cursor: default; }
 
