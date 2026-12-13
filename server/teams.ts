@@ -13,8 +13,9 @@ import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import type { Store } from './store.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
+import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
+import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -270,6 +271,7 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
 export class Teams extends EventEmitter {
   private teams = new Map<string, Team>();
   private store: Store;
+  private paymentSql: ReturnType<typeof createPaymentSql>;
   private timer: NodeJS.Timeout | null = null;
   private lastJson = '';
   /** Gate de orçamento global (Residente / squad): quando devolve um motivo, pausa o despacho de novas tarefas. */
@@ -277,9 +279,10 @@ export class Teams extends EventEmitter {
   /** Callback ao concluir ou pausar uma tarefa: permite emitir o trace unificado e gravar `task.traceId`. */
   onTaskFinished?: (info: { team: Team; task: TeamTask; role: TeamRole; agentKey: string; agent?: Agent; outcome: 'done' | 'paused' }) => string | undefined;
 
-  constructor(store: Store) {
+  constructor(store: Store, paymentSql = ON_APPS ? undefined : createPaymentSql()) {
     super();
     this.store = store;
+    this.paymentSql = paymentSql;
     for (const t of kvAll<Team>('teams')) this.teams.set(t.id, t);
   }
 
@@ -962,8 +965,29 @@ export class Teams extends EventEmitter {
       return update;
     };
 
+    const recordComparison = (id: string, version: number, comparison: PaymentSqlComparison): PaymentPlanRequest => {
+      // Uma nova revisão pode ter sido criada enquanto a consulta externa aguardava.
+      // Registrar o resultado somente na revisão de origem e preservar um resultado final existente.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const request = getRequest(id);
+        const index = request.revisions.findIndex((revision) => revision.version === version);
+        const revision = request.revisions[index];
+        const previous = revision?.sqlComparison;
+        if (previous?.id !== comparison.id || revision.evidence?.attemptId !== comparison.attemptId) throw conflict();
+        if (previous.status !== 'enviando' && previous.status !== 'pendente') return request;
+        const revisions = request.revisions.slice();
+        revisions[index] = { ...revision, sqlComparison: comparison };
+        const update = withRevision(request, revisions);
+        if (kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) return update;
+      }
+      throw conflict();
+    };
+
     route('GET', base, (_req, res) => {
       h.json(res, 200, kvAll<PaymentPlanRequest>(PAYMENT_REQUESTS_NS).reverse());
+    });
+    route('GET', base + '/databricks', (_req, res) => {
+      h.json(res, 200, this.paymentSql ? { target: this.paymentSql.target, queryDigest: this.paymentSql.queryDigest } : null);
     });
     route('GET', base + '/:id', (_req, res, [id]) => h.json(res, 200, getRequest(id)));
     route('POST', base, async (req, res) => {
@@ -1010,6 +1034,55 @@ export class Teams extends EventEmitter {
         throw conflict();
       }
       h.json(res, revision.reservation ? 200 : 201, update);
+    });
+    route('POST', base + '/:id/databricks', async (req, res, [id]) => {
+      const input = await h.readBody<{ version?: unknown; host?: unknown; warehouseId?: unknown; queryDigest?: unknown } | null>(req);
+      const { request, revision } = current(id, input?.version);
+      const { sample, evidence, sqlComparison } = revision;
+      if (!evidence?.reconciliation || !isPaymentSqlSample(sample) ||
+          evidence.attemptId !== revision.reservation?.id || evidence.revision !== revision.version) {
+        throw new h.HttpError(409, 'esta versão precisa de uma reconciliação local que possa ser comparada no Databricks');
+      }
+      if (sqlComparison && sqlComparison.status !== 'enviando' && sqlComparison.status !== 'pendente') {
+        return h.json(res, 200, request);
+      }
+      if (sqlComparison?.status === 'enviando') {
+        if (Date.now() - sqlComparison.startedAt < 30000) return h.json(res, 200, request);
+        const record = recordComparison(id, revision.version, {
+          ...sqlComparison,
+          status: 'indisponivel',
+          checkedAt: Date.now(),
+          detail: 'O envio não foi confirmado. Consulte o histórico do warehouse antes de criar outra versão.',
+        });
+        return h.json(res, 200, record);
+      }
+      const runner = this.paymentSql;
+      if (!runner) throw new h.HttpError(503, 'configure o piloto local do Databricks SQL');
+      const target = sqlComparison?.target ?? { host: input?.host, warehouseId: input?.warehouseId };
+      if (target.host !== runner.target.host || target.warehouseId !== runner.target.warehouseId ||
+          (!sqlComparison && input?.queryDigest !== runner.queryDigest)) {
+        throw new h.HttpError(409, 'o destino ou a consulta mudou. Confira a configuração do piloto.');
+      }
+      if (!sqlComparison) {
+        if (evidence.inputDigest !== paymentInputDigest(sample)) throw conflict();
+        const pause = this.isGloballyPaused?.();
+        if (pause) throw new h.HttpError(409, pause);
+      }
+      const comparison: PaymentSqlComparison = sqlComparison ?? {
+        id: randomUUID(),
+        status: 'enviando',
+        startedAt: Date.now(),
+        attemptId: evidence.attemptId,
+        target: runner.target,
+        queryDigest: runner.queryDigest,
+      };
+      if (!sqlComparison) {
+        // Reservar antes do POST externo para impedir um segundo envio em caso de repetição.
+        saveUpdate(request, withRevision(request, [...request.revisions.slice(0, -1), { ...revision, sqlComparison: comparison }]));
+      }
+      const outcome = await runner.check(sample, evidence, comparison.statementId);
+      const record = recordComparison(id, revision.version, { ...comparison, ...outcome, checkedAt: Date.now() });
+      h.json(res, 200, record);
     });
   }
 }

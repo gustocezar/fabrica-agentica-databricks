@@ -7,11 +7,40 @@
 | Etapa | Recurso mínimo | Resultado esperado |
 |---|---|---|
 | Reconciliação local | Python 3 e SQLite em memória | Reproduzir os cinco lotes do [exemplo](exemplos/pagamentos.sql) sem credenciais. |
-| Verificação opcional no Databricks SQL | Um SQL warehouse acessível | Executar só a consulta sintética, comparar os resultados por chave e contabilizar o uso da cota. A consulta não cria tabelas. |
+| Comparação pelo painel local | Um SQL warehouse existente e um token OAuth de usuário | Comparar a conferência local com a mesma consulta sintética no Databricks, sem criar tabelas. |
 | Piloto do aplicativo completo | Apps, modelos compatíveis, autorizações, Lakebase, Unity Catalog, Volume, warehouse e recursos do instalador | Validar isolamento, persistência e retomada com dados fictícios. Requer checagens próprias antes da implantação. |
 | Uso corporativo ou comercial | Ambiente autorizado pela organização para essa finalidade | Validar identidade, governança, recuperação, custo e isolamento por pessoa e projeto. |
 
 Segundo os [limites da Free Edition na AWS](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations), a conta tem um workspace, um metastore, um SQL warehouse de tamanho 2X-Small, um projeto Lakebase e até três Apps. Os Apps param automaticamente após até 24 horas de execução. Há cotas de uso, restrições de rede, modelos indisponíveis e limite de cinco tarefas de Jobs simultâneas. A edição é destinada a uso não comercial. Para avaliação empresarial, consultar a [comparação de modalidades](https://docs.databricks.com/aws/en/getting-started/free-trial-vs-free-edition).
+
+## Comparar o resultado do piloto pelo painel local
+
+O piloto usa um warehouse AWS já disponível e os cinco lotes do [exemplo SQL](exemplos/pagamentos.sql). A execução pode iniciar o warehouse e consumir cota. O destino é exibido em **Times → Planos de conferência de pagamentos** antes do envio. A conexão usa a [API de execução de SQL](https://docs.databricks.com/api/statement-execution/v1/execute-statement).
+
+Na máquina local, autentique o perfil com a CLI. Use apenas a origem HTTPS do workspace, sem os parâmetros do link de cadastro. Liste os warehouses acessíveis e copie o identificador daquele que deve receber o teste. [Autenticação OAuth na CLI](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-u2m?language=CLI)
+
+```sh
+databricks auth login --host "https://dbc-EXEMPLO.cloud.databricks.com" --profile fabrica-piloto
+databricks warehouses list --profile fabrica-piloto
+```
+
+Na raiz do repositório, substitua os valores de exemplo e inicie a Fábrica. O token é passado somente ao processo local. Evite executar com rastreamento de comandos habilitado. Quando a credencial expirar, inicie o processo novamente com um token renovado.
+
+```sh
+FABRICA_PILOTO_SQL_HOST="https://dbc-EXEMPLO.cloud.databricks.com" \
+FABRICA_PILOTO_SQL_WAREHOUSE="ID_DO_WAREHOUSE" \
+FABRICA_PILOTO_SQL_TOKEN="$(
+  databricks auth token --profile fabrica-piloto --output json |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["access_token"])'
+)" npm start
+```
+
+1. Abra **Times → Planos de conferência de pagamentos** e conclua a conferência local de uma das cinco amostras comparáveis.
+2. Confira o destino e clique em **Comparar no Databricks SQL**. O servidor envia a consulta fixa com o identificador da amostra. O objetivo e o histórico do pedido ficam na Fábrica.
+3. Se a consulta estiver pendente, use **Consultar comparação**. O painel recupera o estado pelo mesmo identificador, inclusive após reiniciar. [Consulta de estado e resultado](https://docs.databricks.com/api/statement-execution/v1/get-statement-result)
+4. Confira o resultado SQL junto ao do lote local. Um lote bloqueado pode ter a mesma conclusão nos dois ambientes. Se o envio ficar sem confirmação, verifique o histórico do warehouse antes de criar outra versão.
+
+A consulta é de leitura e compara chave, quantidade de ocorrências, valores, motivo e decisão do lote. O SQLite guarda a associação entre a revisão, a tentativa e o identificador da consulta. Respostas truncadas ou fora do formato aparecem como indisponíveis. A comparação recebe autorização própria no painel e fica disponível apenas na Fábrica local, com as três variáveis configuradas. A implantação do Databricks App continua sendo uma etapa separada.
 
 ## Conferência antes de qualquer implantação
 
