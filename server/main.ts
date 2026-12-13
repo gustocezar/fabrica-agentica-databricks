@@ -89,6 +89,8 @@ if (ON_APPS) {
 }
 const store = new Store();
 const teams = new Teams(store);
+// O cliente de comparação já guardou a credencial. Retire-a do ambiente herdado por subprocessos.
+delete process.env.FABRICA_PILOTO_SQL_TOKEN;
 const mestre = new Mestre(store, teams);
 const residente = new Residente(store, teams);
 const scheduler = new Scheduler(store);
