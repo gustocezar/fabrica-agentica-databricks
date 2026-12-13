@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PAYMENT_SAMPLES, type PaymentEvidence, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentReconciliationRow } from '../../../shared/types.ts';
+import { PAYMENT_SAMPLES, PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentReconciliationRow, type PaymentSqlComparison, type PaymentSqlTarget } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 
 const BASE = '/api/teams/requests';
@@ -18,6 +18,27 @@ const reasonLabels: Record<PaymentReconciliationRow['reason'], string> = {
   inesperado: 'Pagamento inesperado',
   valor_divergente: 'Valor divergente',
 };
+
+const sqlLabels: Record<PaymentSqlComparison['status'], string> = {
+  enviando: 'Envio aguardando confirmação',
+  pendente: 'Consulta em andamento',
+  coincide: 'Resultado SQL coincide com a conferência local',
+  diverge: 'Resultado SQL diverge da conferência local',
+  indisponivel: 'Comparação SQL indisponível',
+};
+
+function SqlResult({ comparison }: { comparison: PaymentSqlComparison }) {
+  return (
+    <div>
+      <p role="status"><strong>{sqlLabels[comparison.status]}</strong></p>
+      {comparison.detail && <p>{comparison.detail}</p>}
+      <p className="muted small">
+        Warehouse {comparison.target.warehouseId}
+        {comparison.statementId && <> · Consulta <code>{comparison.statementId}</code></>}
+      </p>
+    </div>
+  );
+}
 
 function revisionStatus(revision: PaymentPlanRevision, evidence?: PaymentEvidence): string {
   if (evidence) return verdictLabels[evidence.verdict];
@@ -73,6 +94,7 @@ export function PaymentPlans() {
   const [sample, setSample] = useState<PaymentPlanRevision['sample']>('duplicata');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [sql, setSql] = useState<{ target: PaymentSqlTarget; queryDigest: string } | null>(null);
   const request = requests.find((item) => item.id === selected);
   const revision = request?.revisions.at(-1);
   const dirty = !revision || revision.plan.goal !== goal.trim() || revision.sample !== sample;
@@ -80,12 +102,15 @@ export function PaymentPlans() {
   const evidence = savedEvidence && savedEvidence.revision === revision?.version &&
     savedEvidence.attemptId === revision.reservation?.id &&
     (!revision.scope.inputDigest || savedEvidence.inputDigest === revision.scope.inputDigest) ? savedEvidence : undefined;
+  const comparison = revision?.sqlComparison;
+  const canCompare = Boolean(sql && revision && evidence?.reconciliation && PAYMENT_SQL_SAMPLES.some((item) => item === revision.sample));
 
   useEffect(() => {
     let mounted = true;
     api<PaymentPlanRequest[]>(BASE).then((value) => {
       if (mounted) setRequests((current) => [...current, ...value.filter((item) => !current.some((saved) => saved.id === item.id))]);
     }).catch((err: Error) => { if (mounted) setError(err.message); });
+    api<typeof sql>(BASE + '/databricks').then((value) => { if (mounted) setSql(value); }).catch(() => {});
     return () => { mounted = false; };
   }, []);
 
@@ -96,13 +121,15 @@ export function PaymentPlans() {
     setSample(latest?.sample ?? 'duplicata');
   }
 
-  async function submit(action: 'save' | 'authorize' | 'start') {
+  async function submit(action: 'save' | 'authorize' | 'start' | 'databricks') {
     setBusy(true);
     setError('');
     try {
       const url = request ? `${BASE}/${request.id}/${action === 'save' ? 'revisions' : action}` : BASE;
       const version = revision?.version;
-      const body = action === 'save' ? { version, goal, sample } : { version };
+      let body: object = { version };
+      if (action === 'save') body = { version, goal, sample };
+      if (action === 'databricks') body = { version, ...sql?.target, queryDigest: sql?.queryDigest };
       const saved = await api<PaymentPlanRequest>(url, { body });
       setRequests((items) => [saved, ...items.filter((item) => item.id !== saved.id)]);
       select(saved);
@@ -175,6 +202,20 @@ export function PaymentPlans() {
             </button>
           </div>
           {!dirty && evidence && <PaymentReport evidence={evidence} />}
+          {!dirty && (canCompare || comparison) && (
+            <div>
+              <h4>Comparação com Databricks SQL</h4>
+              {!comparison && sql && (
+                <p className="muted small">A consulta usa dados fictícios e consome a cota do warehouse {sql.target.warehouseId} em {sql.target.host}.</p>
+              )}
+              {comparison && <SqlResult comparison={comparison} />}
+              {(!comparison || comparison.status === 'enviando' || (comparison.status === 'pendente' && canCompare)) && (
+                <button className="btn" disabled={busy} onClick={() => submit('databricks')}>
+                  {comparison ? 'Consultar comparação' : 'Comparar no Databricks SQL'}
+                </button>
+              )}
+            </div>
+          )}
           {!dirty && revision.reservation && !revision.evidence && <p className="muted small">Reserva {revision.reservation.id} · Conferência pendente</p>}
           {request && request.revisions.length > 1 && (
             <details>
@@ -185,6 +226,7 @@ export function PaymentPlans() {
                     <details>
                       <summary>Versão {old.version} · {verdictLabels[old.evidence.verdict]} · Evidência histórica</summary>
                       <PaymentReport evidence={old.evidence} />
+                      {old.sqlComparison && <SqlResult comparison={old.sqlComparison} />}
                     </details>
                   ) : <>Versão {old.version} · {PAYMENT_SAMPLES[old.sample]} · {old.reservation ? 'Reserva histórica' : 'Versão substituída'}</>}
                 </li>
