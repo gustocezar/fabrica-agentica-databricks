@@ -179,6 +179,29 @@ export interface TeamPlan {
   acceptance: string[];
 }
 
+export const PAYMENT_SAMPLES = {
+  saudavel: 'Lote saudável',
+  duplicata: 'Pagamento duplicado',
+  compensado: 'Valores divergentes com total correto',
+  chave_extra: 'Pagamento inesperado',
+  vazio: 'Lote vazio',
+} as const;
+
+export interface PaymentPlanRevision {
+  version: number;
+  sample: keyof typeof PAYMENT_SAMPLES;
+  plan: TeamPlan;
+  scope: { contract: string; mode: 'local-read-only'; maxBudgetUSD: 0; maxAttempts: 1 };
+  authorizedAt?: number;
+  reservation?: { id: string; at: number };
+}
+
+export interface PaymentPlanRequest {
+  id: string;
+  updatedAt: number;
+  revisions: PaymentPlanRevision[];
+}
+
 export interface TeamBudgetPause {
   at: number;
   spentUSD: number;
