@@ -17,10 +17,10 @@ Segundo os [limites da Free Edition na AWS](https://docs.databricks.com/aws/en/g
 
 O piloto usa um warehouse AWS já disponível e os cinco lotes do [exemplo SQL](exemplos/pagamentos.sql). A execução pode iniciar o warehouse e consumir cota. O destino é exibido em **Times → Planos de conferência de pagamentos** antes do envio. A conexão usa a [API de execução de SQL](https://docs.databricks.com/api/statement-execution/v1/execute-statement).
 
-Na máquina local, autentique o perfil com a CLI. Use apenas a origem HTTPS do workspace, sem os parâmetros do link de cadastro. Liste os warehouses acessíveis e copie o identificador daquele que deve receber o teste. [Autenticação OAuth na CLI](https://docs.databricks.com/aws/en/dev-tools/auth/oauth-u2m?language=CLI)
+Na máquina local, autentique o perfil com a CLI. Use apenas a origem HTTPS do workspace, sem os parâmetros do link de cadastro. O escopo `sql:read:restricted-query` permite listar os warehouses e executar consultas de leitura. Copie o identificador do warehouse que deve receber o teste. [Escopos OAuth](https://docs.databricks.com/aws/en/dev-tools/auth/scope-modifiers)
 
 ```sh
-databricks auth login --host "https://dbc-EXEMPLO.cloud.databricks.com" --profile fabrica-piloto
+databricks auth login --host "https://dbc-EXEMPLO.cloud.databricks.com" --profile fabrica-piloto --scopes sql:read:restricted-query
 databricks warehouses list --profile fabrica-piloto
 ```
 
