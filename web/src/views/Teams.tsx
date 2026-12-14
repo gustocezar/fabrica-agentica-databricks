@@ -560,7 +560,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
           <input type="checkbox" checked={opts.challenge} onChange={(e) => setOpts({ ...opts, challenge: e.target.checked })} /> rodada de desafio entre papéis
         </label>
         <label className="check">
-          <input type="checkbox" checked={opts.worktrees} onChange={(e) => setOpts({ ...opts, worktrees: e.target.checked })} /> git worktree por papel
+          <input type="checkbox" checked={opts.worktrees} onChange={(e) => setOpts({ ...opts, worktrees: e.target.checked })} /> Uma worktree Git por papel
         </label>
         <label>
           Permissões
@@ -586,7 +586,10 @@ function NewTeam({ onDone }: { onDone: () => void }) {
       <p className="muted small">
         Cada papel é uma sessão completa do Claude Code, então o custo cresce com o tamanho do time. Pasta: <span className="mono">{cwd}</span>
       </p>
-      {err && <div className="error">{err}</div>}
+      <p className="muted small">
+        {opts.worktrees ? 'O time só inicia depois que todas as worktrees estiverem prontas.' : 'Os papéis usarão a mesma pasta de trabalho.'}
+      </p>
+      {err && <div className="error" role="alert">{err}</div>}
       <div className="modal-actions">
         <button className="btn ghost" onClick={() => setPlan(null)}>
           ← Voltar

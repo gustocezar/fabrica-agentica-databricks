@@ -2,6 +2,7 @@
 // → rodada de desafio → síntese.
 import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
@@ -10,6 +11,7 @@ import { HOME } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
+import { prepareWorktrees } from './worktrees.ts';
 import type { Store } from './store.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Team, TeamPlan, TeamRole, TeamTask, Agent } from '../shared/types.ts';
@@ -273,10 +275,8 @@ export class Teams extends EventEmitter {
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
-    const id = `${stamp}-${p.name}`;
+    const id = `${stamp}-${p.name}-${randomUUID().slice(0, 12)}`;
     const runDir = join(cwd, '.fabrica', 'runs', id);
-    for (const d of ['prompts', 'reports', 'status']) mkdirSync(join(runDir, d), { recursive: true });
-    await this.ignoreFabricaDir(cwd);
 
     const team: Team = {
       id,
@@ -294,14 +294,24 @@ export class Teams extends EventEmitter {
       agentKeys: {},
       options,
     };
+    const worktrees = options.worktrees ? await prepareWorktrees(cwd, id, p.roles) : undefined;
+    // Preparar os prompts e diretórios de todos os papéis antes de iniciar a primeira sessão.
+    let prepared: { role: TeamRole; workdir: string; sys: string }[];
+    try {
+      prepared = team.roles.map((role) => {
+        const workdir = worktrees ? worktrees.directories.get(role.id)! : cwd;
+        return { role, workdir, sys: teammateRules(team, role, workdir) };
+      });
+      for (const dir of ['prompts', 'reports', 'status']) mkdirSync(join(runDir, dir), { recursive: true });
+      for (const { role, sys } of prepared) writeFileSync(join(runDir, 'prompts', `${role.id}.md`), sys);
+      await this.ignoreFabricaDir(cwd);
+    } catch (err) {
+      const kept = await worktrees?.rollback();
+      const detail = kept?.length ? ` Áreas preservadas para inspeção: ${kept.join(', ')}.` : '';
+      throw new Error(`Falha ao preparar os arquivos do time.${detail}`, { cause: err });
+    }
     this.teams.set(id, team);
-
-    const isGit = options.worktrees && (await this.isGitRepo(cwd));
-    for (const role of team.roles) {
-      let workdir = cwd;
-      if (isGit) workdir = await this.addWorktree(cwd, team, role);
-      const sys = teammateRules(team, role, workdir);
-      writeFileSync(join(runDir, 'prompts', `${role.id}.md`), sys);
+    for (const { role, workdir, sys } of prepared) {
       const first = readyTasks(team, role.id)[0];
       const prompt = first
         ? taskPrompt(team, first, role)
@@ -332,35 +342,14 @@ export class Teams extends EventEmitter {
     return team;
   }
 
-  private async isGitRepo(cwd: string): Promise<boolean> {
-    try {
-      await execFileP('git', ['-C', cwd, 'rev-parse', '--is-inside-work-tree']);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   private async ignoreFabricaDir(cwd: string): Promise<void> {
     try {
-      const { stdout } = await execFileP('git', ['-C', cwd, 'rev-parse', '--git-common-dir']);
+      const { stdout } = await execFileP('git', ['-C', cwd, 'rev-parse', '--git-common-dir'], { env: cleanEnv() });
       const exclude = join(resolve(cwd, stdout.trim()), 'info', 'exclude');
       const cur = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
       if (!cur.split('\n').includes('.fabrica/')) appendFileSync(exclude, `${cur.endsWith('\n') || !cur ? '' : '\n'}.fabrica/\n`);
     } catch {
       /* não é repositório git */
-    }
-  }
-
-  private async addWorktree(cwd: string, team: Team, role: TeamRole): Promise<string> {
-    const path = join(cwd, '.fabrica', 'worktrees', `${team.name}-${role.id}`);
-    const branch = `fabrica/${team.name}/${role.id}`;
-    try {
-      await execFileP('git', ['-C', cwd, 'worktree', 'add', '-b', branch, path]);
-      return path;
-    } catch (err) {
-      console.error('[fabrica] worktree falhou, usando a pasta principal:', (err as Error).message);
-      return cwd;
     }
   }
 
@@ -771,6 +760,9 @@ export class Teams extends EventEmitter {
       if (!b.plan || !b.cwd) throw new h.HttpError(400, 'plano e pasta são obrigatórios');
       const cwd = resolve(b.cwd.replace(/^~/, HOME));
       if (!existsSync(cwd)) throw new h.HttpError(400, `pasta não existe: ${cwd}`);
+      if (b.options?.worktrees !== undefined && typeof b.options.worktrees !== 'boolean') {
+        throw new h.HttpError(400, 'Worktree por papel deve ser uma opção booleana.');
+      }
       let maxBudgetUSD: number | undefined;
       if (b.options?.maxBudgetUSD !== undefined && b.options.maxBudgetUSD !== null && String(b.options.maxBudgetUSD) !== '') {
         if (typeof b.options.maxBudgetUSD !== 'number' || !Number.isFinite(b.options.maxBudgetUSD) || b.options.maxBudgetUSD < 0.5 || b.options.maxBudgetUSD > 10_000) {
