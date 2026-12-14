@@ -12,9 +12,10 @@ import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import type { Store } from './store.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Team, TeamPlan, TeamRole, TeamTask, Agent } from '../shared/types.ts';
+import type { Team, TeamPlan, TeamRole, TeamTask, TeamTaskReview, Agent } from '../shared/types.ts';
 
 const execFileP = promisify(execFile);
+const REVIEW_VERDICTS = ['concorda', 'refina', 'contesta', 'indisponivel'] as const satisfies readonly TeamTaskReview['verdict'][];
 
 type RouteFn = (method: string, path: string, h: (req: IncomingMessage, res: ServerResponse, params: string[], url: URL) => Promise<void> | void, auth?: boolean) => void;
 interface Helpers {
@@ -175,6 +176,26 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
   const costUSD = agent?.costUSD !== undefined ? Math.max(0, Math.round((agent.costUSD - (task.costStartUSD ?? 0)) * 10_000) / 10_000) : undefined;
   const toolCalls = agent?.toolCalls !== undefined ? Math.max(0, agent.toolCalls - (task.toolCallsStart ?? 0)) : undefined;
   return { costUSD, toolCalls, durationMs };
+}
+
+/** Dados enviados aos colegas na rodada de desafio e na síntese. */
+export function formatTaskHandoff(tasks: TeamTask[], { exceptRole, reviews = [] }: { exceptRole?: string; reviews?: TeamTaskReview[] } = {}): string {
+  return tasks.map((task, index) => {
+    if (task.status !== 'done' || task.role === exceptRole) return '';
+    const ref = /^T[1-9]\d{0,5}$/.test(task.id) ? task.id : `Tarefa ${index + 1} do plano`;
+    const taskReviews = reviews.filter((review) => review.taskId === task.id);
+    const verdicts = REVIEW_VERDICTS.map((verdict) => {
+      const count = taskReviews.filter((review) => review.verdict === verdict).length;
+      return count ? `${verdict} ${count}` : '';
+    }).filter(Boolean);
+    return [
+      `- ${ref} · concluída`,
+      typeof task.costUSD === 'number' && Number.isFinite(task.costUSD) ? `US$ ${task.costUSD.toFixed(4)}` : '',
+      Number.isFinite(task.durationMs) ? `${task.durationMs} ms` : '',
+      Number.isFinite(task.toolCalls) ? `${task.toolCalls} chamadas de ferramenta` : '',
+      verdicts.length ? `pareceres (${verdicts.join(', ')})` : '',
+    ].filter(Boolean).join(' · ');
+  }).filter(Boolean).join('\n');
 }
 
 export class Teams extends EventEmitter {
@@ -418,6 +439,22 @@ export class Teams extends EventEmitter {
         if (!ctx) return 'sem time';
         return ctx.team.tasks.map((t) => `${t.status === 'done' ? '✔' : t.status === 'doing' ? '▶' : '·'} ${t.id} [${t.role}] ${t.title}${t.dependsOn.length ? ` (depende de ${t.dependsOn.join(', ')})` : ''}`).join('\n');
       }
+      case 'review': {
+        if (!ctx || ctx.team.phase !== 'challenge' || ctx.team.challengeDone?.includes(ctx.role.id)) {
+          return 'erro: registre pareceres durante a sua rodada de desafio';
+        }
+        const [taskId, input] = args;
+        const verdict = REVIEW_VERDICTS.find((value) => value === input);
+        if (args.length !== 2 || !verdict) return `uso: fabrica review <tarefa> <${REVIEW_VERDICTS.join('|')}>`;
+        const task = ctx.team.tasks.find((item) => item.id === taskId);
+        if (!task || task.status !== 'done' || task.role === ctx.role.id) {
+          return 'erro: selecione uma tarefa concluída de outro papel';
+        }
+        const otherReviews = ctx.team.challengeReviews?.filter((review) => review.taskId !== task.id || review.roleId !== ctx.role.id) ?? [];
+        ctx.team.challengeReviews = [...otherReviews, { taskId: task.id, roleId: ctx.role.id, verdict }];
+        this.save(ctx.team);
+        return 'ok: parecer registrado';
+      }
       case 'done': {
         if (!ctx) return 'sem time';
         const id = (args[0] ?? '').toUpperCase();
@@ -465,7 +502,7 @@ export class Teams extends EventEmitter {
         return next ? `ok: ${task.id} concluída. A próxima tarefa (${next.id}) chegará em instantes.` : `ok: ${task.id} concluída. Sem mais tarefas para você agora; aguarde.`;
       }
       default:
-        return 'comandos: status | ask | msg | done | tasks | whoami (Mestre: agents | read | send | wait | spawn | teams)';
+        return 'comandos: status | ask | msg | done | tasks | review | whoami (Mestre: agents | read | send | wait | spawn | teams)';
     }
   }
 
@@ -695,24 +732,19 @@ export class Teams extends EventEmitter {
     this.emitIfChanged();
   }
 
-  private reportsList(team: Team, exceptRole?: string): string {
-    return team.tasks
-      .filter((t) => t.report && t.role !== exceptRole)
-      .map((t) => `- ${t.id} (${t.role}): ${t.report}`)
-      .join('\n');
-  }
-
   private async startChallenge(team: Team): Promise<void> {
     for (const role of team.roles) {
       const a = this.agentOf(team, role.id);
       if (!a?.tmux?.alive) continue;
-      const out = join(team.runDir, 'reports', `${role.id}-challenge.md`);
+      const out = '"$FABRICA_RUN_DIR/reports/$FABRICA_ROLE-challenge.md"';
       await sendPrompt(
         a.tmux.session,
         [
           '[Fábrica] Todas as tarefas foram concluídas. Rodada de DESAFIO:',
-          'Leia os relatórios dos colegas abaixo. Para cada achado/decisão relevante, diga se CONCORDA, CONTESTA ou REFINA, sempre com evidência (rode comandos, cite arquivo:linha).',
-          this.reportsList(team, role.id) || '(sem relatórios dos colegas)',
+          'Revise os resultados das tarefas dos colegas. Use o plano e verifique as entregas no seu contexto de trabalho. Registre o que você conseguiu confirmar, contestar ou refinar.',
+          formatTaskHandoff(team.tasks, { exceptRole: role.id }) || '(sem tarefas concluídas dos colegas)',
+          'Use fabrica tasks para consultar os IDs do plano.',
+          `Registre cada parecer com fabrica review <tarefa> <${REVIEW_VERDICTS.join('|')}>. Use indisponivel quando não puder verificar.`,
           `Escreva em ${out} e depois rode \`fabrica done CHALLENGE --report ${out}\`.`,
         ].join('\n'),
       );
@@ -723,21 +755,20 @@ export class Teams extends EventEmitter {
   private async startSynthesis(team: Team): Promise<void> {
     const leadRole = team.roles.find((r) => /lead|tech-lead|pm/.test(r.id)) ?? team.roles[0];
     const a = this.agentOf(team, leadRole.id) ?? team.roles.map((r) => this.agentOf(team, r.id)).find((x) => x?.tmux?.alive);
-    const out = join(team.runDir, 'synthesis.md');
+    const out = '"$FABRICA_RUN_DIR/synthesis.md"';
     if (!a?.tmux?.alive) {
       team.phase = 'done';
       this.save(team);
       return;
     }
-    const challenges = team.roles.map((r) => join(team.runDir, 'reports', `${r.id}-challenge.md`)).filter((p) => existsSync(p));
     await sendPrompt(
       a.tmux.session,
       [
-        '[Fábrica] Hora da SÍNTESE final do time. Leia os relatórios:',
-        this.reportsList(team),
-        challenges.length ? `E os desafios:\n${challenges.map((c) => `- ${c}`).join('\n')}` : '',
+        '[Fábrica] Hora da SÍNTESE final do time. Confira o resultado das tarefas:',
+        formatTaskHandoff(team.tasks, { reviews: team.challengeReviews }) || '(sem tarefas concluídas)',
+        team.options.challenge ? `Participantes que concluíram o desafio: ${team.challengeDone?.length ?? 0}.` : '',
         `Escreva ${out} com as seções: Resumo, Consenso, Divergências, Descartado, Próximos passos, Como verificar.`,
-        `Confira os critérios de aceite: ${team.acceptance.join('; ') || '(nenhum)'}.`,
+        'Confira os critérios de aceite do plano inicial e indique o que você conseguiu verificar.',
         `Depois rode \`fabrica done SYNTHESIS --report ${out}\`.`,
       ]
         .filter(Boolean)
