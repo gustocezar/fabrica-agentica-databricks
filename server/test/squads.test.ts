@@ -38,6 +38,7 @@ test('escolhe o teto atingido, exige escolha para dois tetos e respeita o modo d
   const mgr = new SquadManager();
   await mgr.upsert(config, admin, date);
   const monthly = mgr.reportSpend('ana@emp.com', { todayUSD: 5, monthUSD: 100 }, date).squad;
+  assert.ok(monthly);
   assert.deepEqual([monthly.dailyHit, monthly.monthlyHit, monthly.paused], [false, true, true]);
   await assert.rejects(mgr.resume('dados', { period: 'day' }, admin, date), { status: 409 });
   const resolved = await mgr.resume('dados', {}, admin, date);
@@ -47,6 +48,7 @@ test('escolhe o teto atingido, exige escolha para dois tetos e respeita o modo d
   assert.equal(resolved.resumed, true);
 
   const both = mgr.reportSpend('ana@emp.com', { todayUSD: 10, monthUSD: 130 }, date).squad;
+  assert.ok(both?.reason);
   assert.deepEqual([both.dailyHit, both.monthlyHit], [true, true]);
   assert.match(both.reason, /teto diário.*teto mensal/);
   await assert.rejects(mgr.resume('dados', {}, admin, date), /Escolha o dia ou o mês/);
@@ -83,7 +85,7 @@ test('confirma o Lakebase, sinaliza a cópia parcial e recupera o estado salvo a
   assert.equal(snapshot.length, 0);
   const restarted = new SquadManager({ lakebase, volume });
   await restarted.load();
-  assert.equal(restarted.statusOf('dados', date).monthlyCapUSD, 100);
+  assert.equal(restarted.statusOf('dados', date)?.monthlyCapUSD, 100);
   restarted.reportSpend('ana@emp.com', { todayUSD: 6, monthUSD: 100 }, date);
   const params = { period: 'month', periodKey: created.periodKeys.month, requestId: 'credito-parcial-0001' };
   const credited = await restarted.resume('dados', params, admin, date);
@@ -108,14 +110,14 @@ test('não confirma pela cópia no Volume quando o Lakebase está indisponível 
     volume: { read: async () => [{ ...config, id: 'dados' }], write: async () => { volumeWrites++; } },
   });
   await mgr.load();
-  assert.equal(mgr.statusOf('dados', date).dailyCapUSD, 10);
+  assert.equal(mgr.statusOf('dados', date)?.dailyCapUSD, 10);
   assert.equal(mgr.ready, false);
   await assert.rejects(mgr.upsert({ ...config, dailyCapUSD: 20 }, admin, date), {
     status: 503,
     persistence: { status: 'pending', primary: 'lakebase' },
   });
   assert.equal(volumeWrites, 0);
-  assert.equal(mgr.statusOf('dados', date).dailyCapUSD, 10);
+  assert.equal(mgr.statusOf('dados', date)?.dailyCapUSD, 10);
 });
 
 test('deduplica crédito confirmado sem resposta, inclusive após reiniciar e com pedidos simultâneos', async () => {
@@ -138,7 +140,7 @@ test('deduplica crédito confirmado sem resposta, inclusive após reiniciar e co
   await assert.rejects(first.resume('dados', payload, admin, date), {
     status: 503, persistence: { status: 'pending', primary: 'lakebase' },
   });
-  assert.equal(first.statusOf('dados', date).effectiveMonthlyCapUSD, 100);
+  assert.equal(first.statusOf('dados', date)?.effectiveMonthlyCapUSD, 100);
   responseLost = false;
   const second = new SquadManager({ lakebase, volume: null });
   await second.load();
@@ -148,13 +150,13 @@ test('deduplica crédito confirmado sem resposta, inclusive após reiniciar e co
   const newCredit = { ...payload, requestId: 'credito-novo-000001' };
   const results = await Promise.all([second.resume('dados', newCredit, admin, date), second.resume('dados', newCredit, admin, date)]);
   assert.deepEqual(results.map((value: { credit: { replayed: boolean } }) => value.credit.replayed), [false, true]);
-  assert.equal(second.statusOf('dados', date).effectiveMonthlyCapUSD, 120);
+  assert.equal(second.statusOf('dados', date)?.effectiveMonthlyCapUSD, 120);
   assert.equal(writes, 3);
   await assert.rejects(second.resume('dados', { ...payload, addUSD: 20 }, admin, date), { status: 409 });
   const later = new Date(2027, 0, 1, 12).getTime();
   second.reportSpend('ana@emp.com', { todayUSD: 5, monthUSD: 130 }, later);
   await assert.rejects(second.resume('dados', { ...payload, requestId: 'credito-atrasado-001' }, admin, later), /período mudou/);
-  assert.equal(second.statusOf('dados', later).bonusMonthUSD, 0);
+  assert.equal(second.statusOf('dados', later)?.bonusMonthUSD, 0);
 });
 
 test('HTTP 503 e falha de rede do Volume deixam criação, crédito e exclusão sem confirmação', () => {

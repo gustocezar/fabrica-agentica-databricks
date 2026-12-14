@@ -298,6 +298,12 @@ const volumeStore = {
 // ---------------- gerenciador de squads ----------------
 
 export class SquadManager {
+  /**
+   * @param {object} [options]
+   * @param {(message: string) => void} [options.log]
+   * @param {(Omit<typeof lakebaseStore, 'readSpend'> & { readSpend?: typeof lakebaseStore.readSpend }) | null} [options.lakebase]
+   * @param {typeof volumeStore | null} [options.volume]
+   */
   constructor({
     log = () => {},
     lakebase = lakebaseEnabled() ? lakebaseStore : null,
