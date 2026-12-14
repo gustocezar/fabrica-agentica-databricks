@@ -11,11 +11,11 @@ import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import type { Store } from './store.ts';
+import type { TeamTaskReview } from '../shared/types.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Team, TeamPlan, TeamRole, TeamTask, TeamTaskReview, Agent } from '../shared/types.ts';
+import type { Team, TeamPlan, TeamRole, TeamTask, Agent } from '../shared/types.ts';
 
 const execFileP = promisify(execFile);
-const REVIEW_VERDICTS = ['concorda', 'refina', 'contesta', 'indisponivel'] as const satisfies readonly TeamTaskReview['verdict'][];
 
 type RouteFn = (method: string, path: string, h: (req: IncomingMessage, res: ServerResponse, params: string[], url: URL) => Promise<void> | void, auth?: boolean) => void;
 interface Helpers {
@@ -177,6 +177,8 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
   const toolCalls = agent?.toolCalls !== undefined ? Math.max(0, agent.toolCalls - (task.toolCallsStart ?? 0)) : undefined;
   return { costUSD, toolCalls, durationMs };
 }
+
+const REVIEW_VERDICTS = ['concorda', 'refina', 'contesta', 'indisponivel'] as const satisfies readonly TeamTaskReview['verdict'][];
 
 /** Dados enviados aos colegas na rodada de desafio e na síntese. */
 export function formatTaskHandoff(tasks: TeamTask[], { exceptRole, reviews = [] }: { exceptRole?: string; reviews?: TeamTaskReview[] } = {}): string {
