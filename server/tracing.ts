@@ -1,5 +1,4 @@
-// Traces unificados (modelo + chamadas de ferramenta + agent_id + task_id + squad)
-// com persistência local (sqlite) e exportação opcional via OTLP/HTTP protobuf para
+// Traces locais com identidade e exportação opcional de métricas via OTLP/HTTP protobuf para
 // Databricks MLflow Tracing (Unity Catalog _otel_spans ou experimento MLflow).
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -122,6 +121,16 @@ function msToNano(ms: number): bigint {
   return BigInt(Math.max(0, Math.round(ms))) * 1_000_000n;
 }
 
+function metric(value: number): number {
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+function tokenUsage(tokens: TokenTotals) {
+  const input = metric(tokens.input) + metric(tokens.cacheRead) + metric(tokens.cacheCreate);
+  const output = metric(tokens.output);
+  return { input_tokens: input, output_tokens: output, total_tokens: input + output };
+}
+
 function encodeSpan(o: {
   traceId: Uint8Array;
   spanId: Uint8Array;
@@ -158,76 +167,56 @@ function encodeSpan(o: {
  * em formato binário protobuf, compatível com `/api/2.0/otel/v1/traces` (Databricks MLflow / UC)
  * e `/v1/traces` (OSS MLflow 3.6+).
  */
-export function encodeOtlpTracesProtobuf(trace: TaskTrace, serviceName = 'fabrica-agentica'): Uint8Array {
+export function encodeOtlpTracesProtobuf(trace: TaskTrace): Uint8Array {
   const traceIdBytes = hexToBytes(trace.traceId, 16);
   const rootSpanId = randomBytes(8);
-  const totalTokens = trace.tokens.input + trace.tokens.output + trace.tokens.cacheRead + trace.tokens.cacheCreate;
+  const usage = tokenUsage(trace.tokens);
+  const outcome = trace.outcome === 'done' || trace.outcome === 'paused' || trace.outcome === 'error' || trace.outcome === 'needs_you'
+    ? trace.outcome : 'unknown';
+  const costUSD = metric(trace.costUSD);
+  const toolCalls = metric(trace.toolCalls);
+  const durationMs = metric(trace.durationMs);
 
   const rootAttrs: [string, AttrVal][] = [
     ['mlflow.spanType', JSON.stringify('AGENT')],
-    ['mlflow.spanInputs', JSON.stringify({ taskId: trace.taskId, taskTitle: trace.taskTitle, role: trace.role, agent: trace.agentName })],
-    ['mlflow.spanOutputs', JSON.stringify({ outcome: trace.outcome, costUSD: trace.costUSD, toolCalls: trace.toolCalls, durationMs: trace.durationMs })],
-    ['fabrica.agent_id', trace.agentKey],
-    ['fabrica.agent_name', trace.agentName],
-    ['fabrica.outcome', trace.outcome],
-    ['fabrica.cost_usd', trace.costUSD],
-    ['fabrica.tool_calls', trace.toolCalls],
+    ['mlflow.spanOutputs', JSON.stringify({ outcome, costUSD, toolCalls, durationMs })],
+    ['fabrica.outcome', outcome],
+    ['fabrica.cost_usd', costUSD],
+    ['fabrica.tool_calls', toolCalls],
+    ['fabrica.duration_ms', durationMs],
   ];
-  if (trace.role) rootAttrs.push(['fabrica.role', trace.role]);
-  if (trace.teamId) rootAttrs.push(['fabrica.team_id', trace.teamId]);
-  if (trace.teamName) rootAttrs.push(['fabrica.team_name', trace.teamName]);
-  if (trace.taskId) rootAttrs.push(['fabrica.task_id', trace.taskId]);
-  if (trace.taskTitle) rootAttrs.push(['fabrica.task_title', trace.taskTitle]);
-  if (trace.squad) rootAttrs.push(['fabrica.squad', trace.squad]);
-  if (trace.user) rootAttrs.push(['mlflow.trace.user', trace.user]);
-  if (trace.sessionId) rootAttrs.push(['mlflow.trace.session', trace.sessionId]);
-  if (totalTokens > 0) {
-    rootAttrs.push([
-      'mlflow.chat.tokenUsage',
-      JSON.stringify({ input_tokens: trace.tokens.input + trace.tokens.cacheRead + trace.tokens.cacheCreate, output_tokens: trace.tokens.output, total_tokens: totalTokens }),
-    ]);
-  }
+  if (usage.total_tokens > 0) rootAttrs.push(['mlflow.chat.tokenUsage', JSON.stringify(usage)]);
 
   const encodedSpans: Uint8Array[] = [
     encodeSpan({
       traceId: traceIdBytes,
       spanId: rootSpanId,
-      name: trace.taskId ? `task:${trace.taskId}` : `agent:${trace.agentName}`,
+      name: trace.taskId ? 'task' : 'agent-run',
       kind: 1, // INTERNAL
       startMs: trace.startedAt,
       endMs: trace.endedAt,
       attrs: rootAttrs,
-      statusCode: trace.outcome === 'error' ? 2 : 1,
-      statusMessage: trace.outcome === 'paused' ? 'paused by budget cap' : undefined,
+      statusCode: outcome === 'error' ? 2 : outcome === 'unknown' ? 0 : 1,
+      statusMessage: outcome === 'paused' ? 'paused by budget cap' : undefined,
     }),
   ];
 
   for (const s of trace.spans) {
     const childAttrs: [string, AttrVal][] = [
       ['mlflow.spanType', JSON.stringify(s.kind === 'llm' ? 'LLM' : 'TOOL')],
-      ['fabrica.agent_id', trace.agentKey],
     ];
-    if (trace.taskId) childAttrs.push(['fabrica.task_id', trace.taskId]);
-    if (trace.role) childAttrs.push(['fabrica.role', trace.role]);
-    if (trace.squad) childAttrs.push(['fabrica.squad', trace.squad]);
-    if (s.kind === 'llm') {
-      if (s.model) childAttrs.push(['gen_ai.request.model', s.model]);
-      if (s.tokens) {
-        const inp = s.tokens.input + s.tokens.cacheRead + s.tokens.cacheCreate;
-        childAttrs.push(['gen_ai.usage.input_tokens', inp]);
-        childAttrs.push(['gen_ai.usage.output_tokens', s.tokens.output]);
-        childAttrs.push(['mlflow.chat.tokenUsage', JSON.stringify({ input_tokens: inp, output_tokens: s.tokens.output, total_tokens: inp + s.tokens.output })]);
-      }
-    } else {
-      childAttrs.push(['fabrica.tool_name', s.name]);
-      if (s.detail) childAttrs.push(['mlflow.spanInputs', JSON.stringify({ detail: s.detail })]);
+    if (s.kind === 'llm' && s.tokens) {
+      const spanUsage = tokenUsage(s.tokens);
+      childAttrs.push(['gen_ai.usage.input_tokens', spanUsage.input_tokens]);
+      childAttrs.push(['gen_ai.usage.output_tokens', spanUsage.output_tokens]);
+      childAttrs.push(['mlflow.chat.tokenUsage', JSON.stringify(spanUsage)]);
     }
     encodedSpans.push(
       encodeSpan({
         traceId: traceIdBytes,
         spanId: randomBytes(8),
         parentSpanId: rootSpanId,
-        name: s.kind === 'llm' ? `llm:${s.model ?? s.name}` : `tool:${s.name}`,
+        name: s.kind === 'llm' ? 'llm' : 'tool',
         kind: s.kind === 'llm' ? 3 : 1, // CLIENT for LLM, INTERNAL for tool
         startMs: s.startedAt,
         endMs: s.endedAt ?? s.startedAt,
@@ -237,14 +226,7 @@ export function encodeOtlpTracesProtobuf(trace: TaskTrace, serviceName = 'fabric
     );
   }
 
-  const resourceAttrs: [string, AttrVal][] = [
-    ['service.name', serviceName],
-    ['fabrica.agent_id', trace.agentKey],
-  ];
-  if (trace.squad) resourceAttrs.push(['fabrica.squad', trace.squad]);
-  if (trace.user) resourceAttrs.push(['fabrica.user', trace.user]);
-
-  const resource = concatBytes(resourceAttrs.map(([k, v]) => fieldBytes(1, encodeKeyValue(k, v))));
+  const resource = fieldBytes(1, encodeKeyValue('service.name', 'fabrica-agentica'));
   const scope = concatBytes([fieldString(1, 'fabrica-agentica'), fieldString(2, '0.1.0')]);
   const scopeSpans = concatBytes([fieldBytes(1, scope), ...encodedSpans.map((sp) => fieldBytes(2, sp))]);
   const resourceSpans = concatBytes([fieldBytes(1, resource), fieldBytes(2, scopeSpans)]);
@@ -288,12 +270,12 @@ export async function exportTraceToMlflow(trace: TaskTrace, cfg: MlflowExportCon
       signal: AbortSignal.timeout(15_000),
     });
     if (!r.ok) {
-      const msg = (await r.text().catch(() => '')).slice(0, 200);
-      return { exported: false, endpoint: cfg.endpoint, experimentId: cfg.experimentId, ucTable: cfg.ucTable, traceUrl, error: `HTTP ${r.status}${msg ? `: ${msg}` : ''}` };
+      await r.body?.cancel().catch(() => {});
+      return { exported: false, error: `HTTP ${r.status}` };
     }
     return { exported: true, endpoint: cfg.endpoint, experimentId: cfg.experimentId, ucTable: cfg.ucTable, traceUrl };
-  } catch (err) {
-    return { exported: false, endpoint: cfg.endpoint, experimentId: cfg.experimentId, ucTable: cfg.ucTable, traceUrl, error: (err as Error).message };
+  } catch {
+    return { exported: false, error: 'Falha de conexão com o destino de traces.' };
   }
 }
 
@@ -374,8 +356,8 @@ export class Tracer {
       if (!cfg) return;
       trace.mlflow = await exportTraceToMlflow(trace, cfg);
       kvPut(NS_TRACES, trace.traceId, trace);
-    } catch (err) {
-      trace.mlflow = { exported: false, error: (err as Error).message };
+    } catch {
+      trace.mlflow = { exported: false, error: 'Não foi possível preparar a exportação do trace.' };
       kvPut(NS_TRACES, trace.traceId, trace);
     }
   }

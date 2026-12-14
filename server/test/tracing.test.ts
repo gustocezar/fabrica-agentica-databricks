@@ -96,7 +96,7 @@ describe('OTLP protobuf encoder para MLflow Tracing', () => {
           startedAt: 1_700_000_010_000,
           endedAt: 1_700_000_015_000,
           ok: true,
-          detail: 'npm test',
+          detail: 'log sintético de teste em /Users/privado/segredo',
         },
       ],
     };
@@ -137,17 +137,27 @@ describe('OTLP protobuf encoder para MLflow Tracing', () => {
     assert.equal(parentIdHex(llm), spanIdHex(root));
     assert.equal(parentIdHex(tool), spanIdHex(root));
 
-    assert.equal(spanName(root), 'task:T3');
-    assert.equal(spanName(llm), 'llm:claude-sonnet-5-5');
-    assert.equal(spanName(tool), 'tool:Bash');
+    assert.equal(spanName(root), 'task');
+    assert.equal(spanName(llm), 'llm');
+    assert.equal(spanName(tool), 'tool');
 
     // Confirma atributos-chave no payload codificado
     const rawStr = Buffer.from(bytes).toString('utf8');
-    assert.ok(rawStr.includes('fabrica.agent_id'));
-    assert.ok(rawStr.includes('fabrica.task_id'));
-    assert.ok(rawStr.includes('squad-pagamentos'));
     assert.ok(rawStr.includes('mlflow.spanType'));
-    assert.ok(rawStr.includes('mlflow.chat.tokenUsage'));
+    assert.ok(rawStr.includes('"costUSD":0.42'));
+    assert.ok(rawStr.includes('"durationMs":60000'));
+    assert.ok(rawStr.includes('"toolCalls":2'));
+    assert.ok(rawStr.includes('"outcome":"done"'));
+    assert.ok(rawStr.includes('"total_tokens":1280'));
+    for (const value of [
+      trace.agentKey, trace.agentName, trace.role, trace.teamId, trace.teamName,
+      trace.taskId, trace.taskTitle, trace.sessionId, trace.user, trace.squad,
+      trace.spans[0].model, trace.spans[1].name, trace.spans[1].detail,
+      'mlflow.spanInputs',
+    ]) {
+      assert.ok(value);
+      assert.equal(rawStr.includes(value), false, `campo privado no OTLP: ${value}`);
+    }
   });
 });
 
@@ -173,7 +183,7 @@ describe('resolveMlflowConfig e exportTraceToMlflow', () => {
       req.on('end', () => {
         seenLen = Buffer.concat(chunks).length;
         res.writeHead(statusToSend, { 'Content-Type': 'application/json' });
-        res.end(statusToSend === 200 ? '{}' : '{"error":"forbidden"}');
+        res.end(statusToSend === 200 ? '{}' : '{"error":"negado em /Users/privado/segredo"}');
       });
     });
     await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
@@ -212,8 +222,7 @@ describe('resolveMlflowConfig e exportTraceToMlflow', () => {
 
       statusToSend = 403;
       const errRes = await exportTraceToMlflow(trace, { endpoint: `http://127.0.0.1:${port}/api/2.0/otel/v1/traces` });
-      assert.equal(errRes.exported, false);
-      assert.match(errRes.error ?? '', /HTTP 403/);
+      assert.deepEqual(errRes, { exported: false, error: 'HTTP 403' });
     } finally {
       srv.close();
     }

@@ -170,6 +170,12 @@ export interface TeamQuestion {
 
 export type TeamPhase = 'working' | 'challenge' | 'synthesis' | 'paused' | 'done' | 'stopped';
 
+export interface TeamTaskReview {
+  taskId: string;
+  roleId: string;
+  verdict: 'concorda' | 'refina' | 'contesta' | 'indisponivel';
+}
+
 export interface TeamPlan {
   name: string;
   goal: string;
@@ -206,6 +212,7 @@ export interface Team {
   synthesisPath?: string;
   /** ids dos papéis que concluíram a rodada de desafio (persistido para sobreviver a restart do serviço). */
   challengeDone?: string[];
+  challengeReviews?: TeamTaskReview[];
   /** Quando os prompts de desafio foram enviados; ausente = ainda não enviados (ex.: após restart). */
   challengeSentAt?: number;
   /** Fase em que o time estava quando pausou por orçamento (para retomar exatamente de onde parou). */
