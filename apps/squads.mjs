@@ -115,12 +115,10 @@ export function evaluateSquadStatus(squad, allSquads, spendMap, now = Date.now()
   const monthlyHit = effectiveMonthlyCapUSD !== null && spentMonthUSD >= effectiveMonthlyCapUSD;
   const hit = dailyHit || monthlyHit;
 
-  let reason = null;
-  if (dailyHit) {
-    reason = `Squad "${squad.name}" atingiu o teto diário (US$ ${spentTodayUSD.toFixed(2)} de US$ ${effectiveDailyCapUSD.toFixed(2)})`;
-  } else if (monthlyHit) {
-    reason = `Squad "${squad.name}" atingiu o teto mensal (US$ ${spentMonthUSD.toFixed(2)} de US$ ${effectiveMonthlyCapUSD.toFixed(2)})`;
-  }
+  const limits = [];
+  if (dailyHit) limits.push(`teto diário (US$ ${spentTodayUSD.toFixed(2)} de US$ ${effectiveDailyCapUSD.toFixed(2)})`);
+  if (monthlyHit) limits.push(`teto mensal (US$ ${spentMonthUSD.toFixed(2)} de US$ ${effectiveMonthlyCapUSD.toFixed(2)})`);
+  const reason = limits.length ? `Squad "${squad.name}" atingiu o ${limits.join(' e o ')}` : null;
 
   return {
     id: squad.id,
@@ -135,6 +133,9 @@ export function evaluateSquadStatus(squad, allSquads, spendMap, now = Date.now()
     effectiveMonthlyCapUSD,
     bonusMonthUSD,
     spentMonthUSD,
+    dailyHit,
+    monthlyHit,
+    periodKeys: { day, month },
     limitHit: hit,
     paused: hit && squad.action === 'pause',
     reason,
@@ -244,109 +245,162 @@ function getPool() {
   return poolP;
 }
 
+const lakebaseStore = {
+  async read() {
+    const result = await (await getPool()).query('SELECT id, json FROM fabrica.squad_budgets');
+    return result.rows.map((row) => {
+      const squad = JSON.parse(row.json);
+      if (squad?.id !== row.id) throw new Error('definição de squad inválida no Lakebase');
+      return squad;
+    });
+  },
+  async readSpend() {
+    const result = await (await getPool()).query('SELECT email, day, month, today_usd, month_usd, updated_at FROM fabrica.user_spend');
+    return result.rows;
+  },
+  async write(id, squad) {
+    const pool = await getPool();
+    if (!squad) {
+      await pool.query('DELETE FROM fabrica.squad_budgets WHERE id = $1', [id]);
+      return;
+    }
+    await pool.query(
+      `INSERT INTO fabrica.squad_budgets (id, json, updated_at) VALUES ($1, $2, $3)
+       ON CONFLICT (id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`,
+      [id, JSON.stringify(squad), Date.now()],
+    );
+  },
+};
+
+const volumeStore = {
+  async read() {
+    const r = await fetch(`${workspaceUrl()}${filesPath(SQUADS_FILE)}`, {
+      headers: { Authorization: `Bearer ${await spToken()}` },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (r.status === 404) return [];
+    if (!r.ok) throw new Error(`Volume HTTP ${r.status}`);
+    const body = await r.json();
+    if (!Array.isArray(body?.squads) || body.squads.some((squad) => typeof squad?.id !== 'string')) throw new Error('cópia de squads inválida');
+    return body.squads;
+  },
+  async write(squads) {
+    const r = await fetch(`${workspaceUrl()}${filesPath(SQUADS_FILE)}?overwrite=true`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${await spToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ squads, updatedAt: new Date().toISOString() }, null, 2),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!r.ok) throw new Error(`Volume HTTP ${r.status}`);
+  },
+};
+
 // ---------------- gerenciador de squads ----------------
 
 export class SquadManager {
-  constructor({ log = () => {} } = {}) {
+  constructor({
+    log = () => {},
+    lakebase = lakebaseEnabled() ? lakebaseStore : null,
+    volume = volumeEnabled() ? volumeStore : null,
+  } = {}) {
     this.log = log;
+    this.lakebase = lakebase;
+    this.volume = volume;
+    this.primary = lakebase ? 'lakebase' : volume ? 'volume' : null;
+    this.ready = !this.primary;
+    this.hasPrimarySnapshot = false;
+    this.loading = null;
+    this.mutations = Promise.resolve();
     this.squads = new Map(); // id -> squad
     this.spend = new Map(); // email -> { day, month, todayUSD, monthUSD, updatedAt }
     this.lastPaused = new Map(); // squadId -> boolean
   }
 
-  /** Carrega definições e gastos salvos no Lakebase (e/ou Volume). */
   async load() {
-    if (lakebaseEnabled()) {
-      try {
-        const pool = await getPool();
-        const sq = await pool.query('SELECT id, json FROM fabrica.squad_budgets');
-        for (const r of sq.rows) {
-          try {
-            const parsed = JSON.parse(r.json);
-            if (parsed?.id) this.squads.set(parsed.id, parsed);
-          } catch {}
-        }
-        const sp = await pool.query('SELECT email, day, month, today_usd, month_usd, updated_at FROM fabrica.user_spend');
-        for (const r of sp.rows) {
-          this.spend.set(r.email, {
-            day: r.day,
-            month: r.month,
-            todayUSD: Number(r.today_usd) || 0,
-            monthUSD: Number(r.month_usd) || 0,
-            updatedAt: Number(r.updated_at) || Date.now(),
-          });
-        }
-        this.log(`squads: ${this.squads.size} configurada(s), ${this.spend.size} usuário(s) restaurados do Lakebase`);
-        return;
-      } catch (e) {
-        this.log(`squads: falha ao ler do Lakebase (${e.message})`);
-      }
-    }
-    if (volumeEnabled()) {
-      try {
-        const r = await fetch(`${workspaceUrl()}${filesPath(SQUADS_FILE)}`, {
-          headers: { Authorization: `Bearer ${await spToken()}` },
-          signal: AbortSignal.timeout(15_000),
-        });
-        if (r.ok) {
-          const j = await r.json();
-          for (const s of j.squads ?? []) if (s?.id) this.squads.set(s.id, s);
-          this.log(`squads: ${this.squads.size} restaurada(s) do Volume`);
-        }
-      } catch (e) {
-        this.log(`squads: falha ao ler do Volume (${e.message})`);
-      }
-    }
+    if (this.ready) return;
+    this.loading ??= this.restore().finally(() => { this.loading = null; });
+    await this.loading;
   }
 
-  async persistSquad(squad) {
-    if (lakebaseEnabled()) {
-      try {
-        const pool = await getPool();
-        await pool.query(
-          `INSERT INTO fabrica.squad_budgets (id, json, updated_at) VALUES ($1, $2, $3)
-           ON CONFLICT (id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`,
-          [squad.id, JSON.stringify(squad), Date.now()],
-        );
-      } catch (e) {
-        this.log(`squads: erro ao salvar ${squad.id} no Lakebase (${e.message})`);
+  async restore() {
+    try {
+      const definitions = await (this.lakebase ?? this.volume).read();
+      this.squads = new Map(definitions.map((squad) => [squad.id, squad]));
+      this.hasPrimarySnapshot = true;
+    } catch (e) {
+      this.log(`squads: falha ao ler do destino principal (${e.message})`);
+      if (this.lakebase && this.volume && !this.hasPrimarySnapshot) {
+        try {
+          const copy = await this.volume.read();
+          this.squads = new Map(copy.map((squad) => [squad.id, squad]));
+        } catch (failure) {
+          this.log(`squads: falha ao ler a cópia no Volume (${failure.message})`);
+        }
       }
+      return;
     }
-    if (volumeEnabled()) {
-      try {
-        const body = JSON.stringify({ squads: [...this.squads.values()], updatedAt: new Date().toISOString() }, null, 2);
-        await fetch(`${workspaceUrl()}${filesPath(SQUADS_FILE)}?overwrite=true`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${await spToken()}`, 'Content-Type': 'application/json' },
-          body,
-          signal: AbortSignal.timeout(20_000),
+    try {
+      for (const row of (await this.lakebase?.readSpend?.()) ?? []) {
+        const updatedAt = Number(row.updated_at) || 0;
+        if (updatedAt <= (this.spend.get(row.email)?.updatedAt ?? -1)) continue;
+        this.spend.set(row.email, {
+          day: row.day,
+          month: row.month,
+          todayUSD: Number(row.today_usd) || 0,
+          monthUSD: Number(row.month_usd) || 0,
+          updatedAt,
         });
-      } catch (e) {
-        this.log(`squads: erro ao salvar no Volume (${e.message})`);
       }
+    } catch (e) {
+      this.log(`squads: falha ao restaurar gastos do Lakebase (${e.message})`);
     }
+    this.ready = true;
   }
 
-  async deleteSquadPersisted(id) {
-    if (lakebaseEnabled()) {
+  enqueue(change) {
+    const result = this.mutations.then(async () => {
+      await this.load();
+      if (!this.ready) throw this.pendingError('O destino principal do orçamento está indisponível. Tente novamente.');
+      return change();
+    });
+    this.mutations = result.catch(() => {});
+    return result;
+  }
+
+  pendingError(message) {
+    return Object.assign(new Error(message), { status: 503, persistence: { status: 'pending', primary: this.primary } });
+  }
+
+  async syncVolume() {
+    if (!this.primary) return { status: 'memory', primary: null };
+    if (this.lakebase && this.volume) {
       try {
-        const pool = await getPool();
-        await pool.query('DELETE FROM fabrica.squad_budgets WHERE id = $1', [id]);
+        await this.volume.write([...this.squads.values()]);
       } catch (e) {
-        this.log(`squads: erro ao apagar ${id} no Lakebase (${e.message})`);
+        this.log(`squads: falha ao atualizar a cópia no Volume (${e.message})`);
+        return { status: 'partial', primary: this.primary, failed: 'volume' };
       }
     }
-    if (volumeEnabled()) {
-      try {
-        const body = JSON.stringify({ squads: [...this.squads.values()], updatedAt: new Date().toISOString() }, null, 2);
-        await fetch(`${workspaceUrl()}${filesPath(SQUADS_FILE)}?overwrite=true`, {
-          method: 'PUT',
-          headers: { Authorization: `Bearer ${await spToken()}`, 'Content-Type': 'application/json' },
-          body,
-          signal: AbortSignal.timeout(20_000),
-        });
-      } catch {}
+    return { status: 'saved', primary: this.primary };
+  }
+
+  async commit(id, squad) {
+    const next = new Map(this.squads);
+    if (squad) next.set(id, squad);
+    else next.delete(id);
+    try {
+      if (this.lakebase) await this.lakebase.write(id, squad);
+      else if (this.volume) await this.volume.write([...next.values()]);
+    } catch (e) {
+      // Uma falha de rede pode esconder uma gravação que chegou ao destino.
+      // Recarregue a fonte principal antes de compor uma nova alteração ou repetir um crédito.
+      this.ready = false;
+      this.log(`squads: gravação de ${id} sem confirmação (${e.message})`);
+      throw this.pendingError('A gravação do orçamento está pendente de confirmação. Atualize a lista ou repita a operação.');
     }
+    this.squads = next;
+    this.hasPrimarySnapshot = Boolean(this.primary);
+    return this.syncVolume();
   }
 
   async persistUserSpend(email, rec) {
@@ -368,50 +422,77 @@ export class SquadManager {
   }
 
   /** Cria ou atualiza uma squad. */
-  async upsert(raw, adminEmail, now = Date.now()) {
-    const v = validateSquadInput(raw);
-    const prev = this.squads.get(v.id);
-    const squad = {
-      ...prev,
-      ...v,
-      updatedBy: adminEmail,
-      updatedAt: new Date(now).toISOString(),
-    };
-    this.squads.set(squad.id, squad);
-    await this.persistSquad(squad);
-    return this.statusOf(squad.id, now);
+  upsert(raw, adminEmail, now = Date.now()) {
+    return this.enqueue(async () => {
+      const v = validateSquadInput(raw);
+      const squad = { ...this.squads.get(v.id), ...v, updatedBy: adminEmail, updatedAt: new Date(now).toISOString() };
+      const persistence = await this.commit(squad.id, squad);
+      return { ...this.statusOf(squad.id, now), persistence };
+    });
   }
 
-  async remove(id) {
-    if (!this.squads.has(id)) throw Object.assign(new Error('squad não encontrada'), { status: 404 });
-    this.squads.delete(id);
-    this.lastPaused.delete(id);
-    await this.deleteSquadPersisted(id);
+  remove(id) {
+    return this.enqueue(async () => {
+      if (!this.squads.has(id)) throw Object.assign(new Error('squad não encontrada'), { status: 404 });
+      const persistence = await this.commit(id, null);
+      this.lastPaused.delete(id);
+      return persistence;
+    });
   }
 
-  /** Admin libera crédito extra (diário ou mensal) e retoma a squad sem perder sessões. */
-  async resume(id, { addUSD = 10, period = 'day' } = {}, adminEmail, now = Date.now()) {
-    const squad = this.squads.get(id);
-    if (!squad) throw Object.assign(new Error('squad não encontrada'), { status: 404 });
-    const add = typeof addUSD === 'number' ? addUSD : Number(String(addUSD).replace(',', '.'));
-    if (!Number.isFinite(add) || add < 0.5 || add > 100_000) throw new Error('crédito extra precisa ficar entre US$ 0,50 e US$ 100.000');
-    const rounded = Math.round(add * 100) / 100;
-    const day = dayKey(now);
-    const month = monthKey(now);
-    if (period === 'month') {
-      const prev = squad.bonusMonth === month ? Number(squad.bonusMonthUSD) || 0 : 0;
-      squad.bonusMonth = month;
-      squad.bonusMonthUSD = +(prev + rounded).toFixed(2);
-    } else {
-      const prev = squad.bonusDay === day ? Number(squad.bonusDayUSD) || 0 : 0;
-      squad.bonusDay = day;
-      squad.bonusDayUSD = +(prev + rounded).toFixed(2);
-    }
-    squad.updatedBy = adminEmail;
-    squad.updatedAt = new Date(now).toISOString();
-    this.squads.set(id, squad);
-    await this.persistSquad(squad);
-    return this.statusOf(id, now);
+  /** Libera crédito no período escolhido e devolve o bloqueio efetivo após a gravação. */
+  resume(id, options, adminEmail, at) {
+    return this.enqueue(async () => {
+      const { addUSD = 10, period, periodKey, requestId } = options ?? {};
+      const now = at ?? Date.now();
+      const squad = this.squads.get(id);
+      if (!squad) throw Object.assign(new Error('squad não encontrada'), { status: 404 });
+      const add = typeof addUSD === 'number' ? addUSD : Number(String(addUSD).replace(',', '.'));
+      if (!Number.isFinite(add) || add < 0.5 || add > 100_000) throw new Error('crédito extra precisa ficar entre US$ 0,50 e US$ 100.000');
+      if (period !== undefined && period !== 'day' && period !== 'month') throw new Error('período do crédito deve ser dia ou mês');
+      if (requestId !== undefined && (typeof requestId !== 'string' || !/^[\w-]{16,80}$/.test(requestId) || !period || typeof periodKey !== 'string')) {
+        throw new Error('identificador ou período da solicitação de crédito inválido');
+      }
+      const conflict = (message) => Object.assign(new Error(message), { status: 409 });
+      const rounded = Math.round(add * 100) / 100;
+      const before = this.statusOf(id, now);
+      const receipts = squad.creditRequests ?? [];
+      const previous = requestId ? receipts.find((receipt) => receipt.id === requestId) : undefined;
+      if (previous) {
+        if (previous.period !== period || previous.periodKey !== periodKey || previous.addUSD !== rounded) {
+          throw conflict('este identificador já foi usado em outra solicitação de crédito');
+        }
+        const persistence = await this.syncVolume();
+        return { ...this.statusOf(id, at ?? Date.now()), persistence, credit: { ...previous, replayed: true }, resumed: false };
+      }
+
+      const hit = [];
+      if (before.dailyHit) hit.push('day');
+      if (before.monthlyHit) hit.push('month');
+      const selected = period ?? (hit.length === 1 ? hit[0] : undefined);
+      if (!selected) throw conflict(hit.length === 2 ? 'os dois tetos foram atingidos. Escolha o dia ou o mês.' : 'nenhum teto foi atingido');
+      if ((requestId || hit.length) && !hit.includes(selected)) throw conflict('o período escolhido não atingiu o teto. Atualize a lista.');
+      const key = before.periodKeys[selected];
+      if (periodKey !== undefined && periodKey !== key) throw conflict('o período mudou. Atualize a lista antes de liberar crédito.');
+      const monthly = selected === 'month';
+      if ((monthly ? squad.monthlyCapUSD : squad.dailyCapUSD) === null) throw conflict('a squad não tem um teto configurado nesse período');
+      const credit = { id: requestId, period: selected, periodKey: key, addUSD: rounded };
+      const updated = {
+        ...squad,
+        ...(monthly
+          ? { bonusMonth: key, bonusMonthUSD: +(before.bonusMonthUSD + rounded).toFixed(2) }
+          : { bonusDay: key, bonusDayUSD: +(before.bonusDayUSD + rounded).toFixed(2) }),
+        updatedBy: adminEmail,
+        updatedAt: new Date(now).toISOString(),
+      };
+      if (requestId) {
+        // O período informado pelo painel impede reaplicar um pedido antigo depois da virada.
+        updated.creditRequests = [...receipts.filter((receipt) => receipt.periodKey.startsWith(before.periodKeys.month)), credit];
+      }
+      const persistence = await this.commit(id, updated);
+      const status = this.statusOf(id, at ?? Date.now());
+      return { ...status, persistence, credit: { ...credit, replayed: false }, resumed: before.paused && !status.paused };
+    });
   }
 
   /** Atualiza o gasto reportado por uma Fábrica de usuário e devolve o estado da squad dela. */

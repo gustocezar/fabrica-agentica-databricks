@@ -305,35 +305,40 @@ export function startRouter({ port, root, nodeFlags, log, serveDiag, onShutdown,
     if (req.method !== 'GET' && !(await exigirAdmin(req, res, email))) return;
     try {
       if (caminho === '/api/squads' && req.method === 'GET') {
-        return responder(res, 200, { admin: isAdmin(email), squads: squads.listStatuses(email, isAdmin(email)) });
+        await squads.load();
+        return responder(res, 200, {
+          admin: isAdmin(email),
+          squads: squads.listStatuses(email, isAdmin(email)),
+          storage: !squads.ready ? 'pending' : squads.primary ? 'ready' : 'memory',
+        });
       }
       if (caminho === '/api/squads' && req.method === 'POST') {
         const corpo = await lerCorpo(req);
         const st = await squads.upsert(corpo, email);
         log(`squads: "${st.name}" salva por ${email}`);
-        void notificarSquad(st.id);
-        return responder(res, 200, { ok: true, squad: st });
+        void notificarSquad(null);
+        return responder(res, 200, { ok: true, squad: st, persistence: st.persistence });
       }
       const mResume = caminho.match(/^\/api\/squads\/([^/]+)\/resume$/);
       if (mResume && req.method === 'POST') {
         const id = decodeURIComponent(mResume[1]);
         const corpo = await lerCorpo(req);
         const st = await squads.resume(id, corpo, email);
-        log(`squads: "${st.name}" retomada (+US$ ${corpo.addUSD ?? 10}) por ${email}`);
+        log(`squads: "${st.name}" crédito ${st.credit.replayed ? 'já registrado' : 'confirmado'} (+US$ ${st.credit.addUSD}, ${st.credit.period}) por ${email}${st.paused ? ', ainda pausada' : ''}`);
         void notificarSquad(st.id);
-        return responder(res, 200, { ok: true, squad: st });
+        return responder(res, 200, { ok: true, squad: st, persistence: st.persistence, credit: st.credit, resumed: st.resumed });
       }
       const mDel = caminho.match(/^\/api\/squads\/([^/]+)$/);
       if (mDel && req.method === 'DELETE') {
         const id = decodeURIComponent(mDel[1]);
-        await squads.remove(id);
+        const persistence = await squads.remove(id);
         log(`squads: "${id}" removida por ${email}`);
         void notificarSquad(null);
-        return responder(res, 200, { ok: true });
+        return responder(res, 200, { ok: true, persistence });
       }
       return responder(res, 404, { error: 'rota não encontrada' });
     } catch (e) {
-      return responder(res, e.status ?? 400, { error: e.message });
+      return responder(res, e.status ?? 400, { error: e.message, ...(e.persistence ? { persistence: e.persistence } : {}) });
     }
   }
 
