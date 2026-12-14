@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: npm
+      - name: Instalar tmux
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux
+          tmux -V
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Testar com dados isolados
+        run: |
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$test_dir"' EXIT
+          FABRICA_HOME="$test_dir/fabrica" FABRICA_CLAUDE_DIR="$test_dir/claude" npm test

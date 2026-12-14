@@ -55,21 +55,21 @@ describe('SquadManager: agregação multiusuário, pausa coordenada e retomada',
     assert.equal(r1.paused, false);
     const r2 = mgr.reportSpend('bruno@emp.com', { todayUSD: 3, monthUSD: 15 }, now);
     assert.equal(r2.paused, false);
-    assert.equal(r2.squad.spentTodayUSD, 9);
+    assert.equal(r2.squad?.spentTodayUSD, 9);
 
     // Bruno chega a 4.5 -> total 10.5 (>= 10): pausa coordenada com transição
     const r3 = mgr.reportSpend('bruno@emp.com', { todayUSD: 4.5, monthUSD: 16.5 }, now);
     assert.equal(r3.paused, true);
-    assert.equal(r3.transition, true);
+    assert.equal('transition' in r3 && r3.transition, true);
     assert.match(r3.reason ?? '', /Squad "Squad Dados" atingiu o teto diário/);
-    assert.equal(r3.squad.byUser.length, 2);
+    assert.equal(r3.squad?.byUser.length, 2);
 
     // Ana também passa a ver paused=true
     assert.equal(mgr.statusForUser('ana@emp.com', now).paused, true);
 
     // Squad Web com action='warn' atinge teto mas NÃO pausa
     const w1 = mgr.reportSpend('carla@emp.com', { todayUSD: 6, monthUSD: 6 }, now);
-    assert.equal(w1.squad.limitHit, true);
+    assert.equal(w1.squad?.limitHit, true);
     assert.equal(w1.paused, false);
 
     // Visibilidade: usuário comum vê só sua squad; admin vê todas
@@ -79,6 +79,7 @@ describe('SquadManager: agregação multiusuário, pausa coordenada e retomada',
 
     // Admin libera +US$ 10 no dia: squad volta a ficar ativa (teto efetivo = 20)
     const resumed = await mgr.resume('squad-dados', { addUSD: 10, period: 'day' }, 'admin@emp.com', now);
+    assert.ok(resumed);
     assert.equal(resumed.paused, false);
     assert.equal(resumed.effectiveDailyCapUSD, 20);
     assert.equal(resumed.bonusDayUSD, 10);

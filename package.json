@@ -12,6 +12,7 @@
     "dev": "node --watch server/main.ts",
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json",
     "test": "node --test server/test/*.test.ts",
     "hooks:install": "node scripts/install-hooks.ts",
     "hooks:uninstall": "node scripts/uninstall-hooks.ts",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/ws": "^8.5.12",

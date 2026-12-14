@@ -35,10 +35,19 @@ export interface BrowseResult {
 const enc = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 
 async function call(path: string, init: { method?: string; body?: Buffer | string; headers?: Record<string, string>; token?: string } = {}): Promise<Response> {
+  let body: BodyInit | undefined;
+  if (Buffer.isBuffer(init.body)) {
+    const { buffer, byteOffset, byteLength } = init.body;
+    body = buffer instanceof ArrayBuffer
+      ? new Uint8Array(buffer, byteOffset, byteLength)
+      : new Uint8Array(init.body);
+  } else {
+    body = init.body;
+  }
   return fetch(`${workspaceUrl()}${path}`, {
     method: init.method ?? 'GET',
     headers: { Authorization: `Bearer ${init.token ?? (await gatewayToken())}`, ...(init.headers ?? {}) },
-    body: init.body,
+    body,
     signal: AbortSignal.timeout(120_000),
   });
 }
