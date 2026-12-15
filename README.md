@@ -109,6 +109,10 @@ Os testes de `tests/funcional` e `tests/performance` usam `FABRICA_APP_URL` e o 
 - O app não acrescenta controle de acesso a dados: o agente lê o que a identidade da pessoa já pode ler no Unity Catalog.
 - Cada agente consome tokens do gateway, cobrados no workspace. O painel mostra o custo por agente; os agendados e o Residente têm teto de gasto.
 
+Em **Configurações → Orçamento por Squad**, os botões de crédito correspondem aos tetos atingidos. Se o crédito resolver apenas um dos dois limites, a squad continua pausada enquanto o outro estiver atingido.
+
+O Lakebase é a fonte principal das definições de orçamento quando está configurado. O Volume recebe uma cópia. Quando a gravação principal funciona e a cópia falha, o painel informa que a alteração está confirmada e a cópia continua pendente. Se o Lakebase estiver indisponível, a cópia pode servir para consulta enquanto as alterações aguardam a recuperação da fonte principal. Instalações que usam apenas o Volume confirmam a gravação nesse destino. Sem esses recursos, o painel identifica o estado como efêmero.
+
 ## Também roda no Mac
 
 O mesmo servidor funciona como painel local das sessões do Claude Code, com os agentes em `tmux -L fabrica`:
