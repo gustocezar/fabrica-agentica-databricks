@@ -17,7 +17,7 @@ const db = await import('../db.ts');
 db.getDb(join(HOME_F, 'fabrica.db'));
 
 const { Residente } = await import('../residente.ts');
-const { computeTaskMetrics, effectiveTeamLimit, teamSpendUSD, Teams } = await import('../teams.ts');
+const { computeTaskMetrics, effectiveTeamLimit, formatTaskHandoff, teamSpendUSD, Teams } = await import('../teams.ts');
 const { computeAlerts } = await import('../alerts.ts');
 const { Scheduler, ScheduleError } = await import('../scheduler.ts');
 const { applyLine, totalWithCarry } = await import('../transcripts.ts');
@@ -40,6 +40,65 @@ class FakeStore extends EventEmitter {
   setProgress(): void {}
   nudge(): void {}
 }
+
+test('o repasse automático usa apenas referências do plano, resultado e métricas', () => {
+  const task: TeamTask = {
+    id: 'T1', title: 'título privado', description: 'conversa sintética',
+    role: 'papel-privado', status: 'done', dependsOn: [],
+    report: '/Users/privado/relatorio.md', traceId: 'id-da-sessao',
+    costUSD: 0.25, durationMs: 800, toolCalls: 2,
+  };
+  const tasks: TeamTask[] = [
+    task,
+    { ...task, id: '/Users/privado/tarefa', costUSD: undefined, durationMs: undefined, toolCalls: 0 },
+    { ...task, id: 'T3', role: 'revisor' },
+    { ...task, id: 'T4', status: 'todo' },
+  ];
+  assert.equal(formatTaskHandoff(tasks, { exceptRole: 'revisor' }), [
+    '- T1 · concluída · US$ 0.2500 · 800 ms · 2 chamadas de ferramenta',
+    '- Tarefa 2 do plano · concluída · 0 chamadas de ferramenta',
+  ].join('\n'));
+  const synthesis = formatTaskHandoff(tasks, { reviews: [
+    { taskId: 'T3', roleId: 'revisor-privado', verdict: 'refina' },
+  ] });
+  assert.match(synthesis, /- T3 · concluída.*pareceres \(refina 1\)/);
+  assert.doesNotMatch(synthesis, /privad[oa]/);
+});
+
+test('fabrica review valida, atualiza e restaura o parecer de cada revisor', async (t) => {
+  const store = new FakeStore();
+  const roles = ['autor', 'qa', 'revisor'].map((id) => ({ id, title: id, emoji: '', mission: '' }));
+  const team: Team = {
+    id: 'tm-parecer', name: 'piloto', goal: 'testar', cwd: TMP, runDir: TMP,
+    createdAt: Date.now(), phase: 'challenge', roles, questions: [], outOfScope: [], acceptance: [],
+    tasks: [
+      { id: 'T1', role: 'autor', status: 'done', dependsOn: [], title: 'Entrega' },
+      { id: 'T2', role: 'qa', status: 'done', dependsOn: [], title: 'Testes' },
+    ],
+    agentKeys: { autor: 'ag-autor', qa: 'ag-qa', revisor: 'ag-revisor' },
+    options: { challenge: true, worktrees: false, permissionMode: 'plan' },
+  };
+  for (const key of Object.values(team.agentKeys)) store.managed.set(key, { name: key });
+  db.kvPut('teams', team.id, team);
+  t.after(() => db.kvDelete('teams', team.id));
+
+  const teams = new Teams(store as never);
+  assert.match(await teams.cli('ag-qa', 'review', ['T1', '/Users/privado/log']), /^uso:/);
+  assert.match(await teams.cli('ag-qa', 'review', ['T2', 'contesta']), /^erro:/);
+  assert.match(await teams.cli('ag-qa', 'review', ['T1', 'refina']), /^ok:/);
+  assert.match(await teams.cli('ag-qa', 'review', ['T1', 'concorda']), /^ok:/);
+  assert.match(await teams.cli('ag-revisor', 'review', ['T1', 'contesta']), /^ok:/);
+  assert.match(await teams.cli('ag-qa', 'done', ['CHALLENGE']), /^ok:/);
+  assert.match(await teams.cli('ag-qa', 'review', ['T1', 'refina']), /^erro:/);
+
+  const restored = new Teams(store as never).list().find((value) => value.id === team.id);
+  assert.ok(restored);
+  assert.deepEqual(restored.challengeReviews, [
+    { taskId: 'T1', roleId: 'qa', verdict: 'concorda' },
+    { taskId: 'T1', roleId: 'revisor', verdict: 'contesta' },
+  ]);
+  assert.match(formatTaskHandoff(restored.tasks, { reviews: restored.challengeReviews }), /T1 · concluída · pareceres \(concorda 1, contesta 1\)/);
+});
 
 describe('Residente: pausa automática por orçamento e crédito extra', () => {
   test('com capAction=pause dispara onBudgetPause ao atingir 100%, e resumeBudget libera +US$ e desbloqueia', () => {

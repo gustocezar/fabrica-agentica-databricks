@@ -2,10 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { insertEvent } from '../db.ts';
 import { costAt, spentSince, planAlertTransitions, isNotable, groupNotable, buildDigest, parseSummaryOutput, startOfDay, Residente } from '../residente.ts';
 import type { Store } from '../store.ts';
 import type { Teams } from '../teams.ts';
-import type { Agent, AgentEvent, Alert } from '../../shared/types.ts';
+import type { Agent, AgentEvent, Alert, TeamTask } from '../../shared/types.ts';
 
 const T = Date.parse('2026-12-02T12:00:00.000Z');
 const H = 3600_000;
@@ -53,24 +57,34 @@ test('groupNotable: contagens por tipo, itens mais recentes primeiro', () => {
   assert.equal(groups[0].lastTs >= groups[1].lastTs, true);
 });
 
-test('buildDigest: seções em texto puro e corte no limite', () => {
-  const events: AgentEvent[] = Array.from({ length: 40 }, (_, i) => ({ uid: `e${i}`, agentKey: 'k', agentName: 'Ana', ts: T + i * 1000, kind: 'say', title: 'x', detail: 'y'.repeat(500) }));
-  const text = buildDigest({
+test('buildDigest: compartilha métricas e categorias, com limite de tamanho', () => {
+  const events: AgentEvent[] = Array.from({ length: 40 }, (_, i) => ({
+    uid: `e${i}`, agentKey: 'agente-privado', agentName: 'Ana', ts: T + i * 1000,
+    kind: i === 0 ? 'tool_error' : 'say', title: 'resposta sintética privada', detail: '/Users/privado/log',
+  }));
+  const task: TeamTask = { id: 'T1', role: 'qa', status: 'done', title: 'título privado', dependsOn: [], costUSD: 1.25, durationMs: 300, toolCalls: 2 };
+  const alert: Alert = { id: 'alerta-privado', kind: 'needs_you', severity: 'high', since: T, agentKey: 'agente-privado', agentName: 'Ana', message: 'pergunta privada' };
+  const input = {
     now: T + H,
     since: T,
     counts: { prompts: 2, tasksDone: 1, alerts: 1, costUSD: 1.5 },
     spend: { today: 3, cap: 10 },
-    tasks: ['Time · T1 Teste (qa)'],
-    openAlerts: ['Ana (urgente): precisa de você'],
+    tasks: [task],
+    openAlerts: [alert],
     resolvedAlerts: [],
-    groups: [{ name: 'Ana', project: 'app', events }],
-  });
+    groups: [events],
+  };
+  const text = buildDigest(input);
   assert.match(text, /Contagens: 2 pedidos; 1 tarefas concluídas; 1 avisos; US\$ 1,50 gastos/);
   assert.match(text, /## Tarefas concluídas/);
-  assert.match(text, /## Agente Ana \(projeto app\)/);
+  assert.match(text, /US\$ 1,25 · 300 ms · 2 chamadas de ferramenta/);
+  assert.match(text, /precisa de intervenção \(urgente\)/);
+  assert.match(text, /## Agente 1/);
+  assert.match(text, /\d\d:\d\d erro/);
+  assert.doesNotMatch(text, /Ana|privad[oa]|\/Users\//);
   assert.doesNotMatch(text, /Avisos resolvidos/);
-  const small = buildDigest({ now: T + H, since: T, counts: { prompts: 0, tasksDone: 0, alerts: 0, costUSD: 0 }, spend: { today: 0, cap: 10 }, tasks: [], openAlerts: [], resolvedAlerts: [], groups: [{ name: 'Ana', events }] }, 1200);
-  assert.ok(small.length <= 1200);
+  const small = buildDigest(input, 500);
+  assert.ok(small.length <= 500);
   assert.match(small, /truncado/);
 });
 
@@ -86,6 +100,7 @@ test('parseSummaryOutput: saída estruturada, texto livre e erros', () => {
 
   assert.throws(() => parseSummaryOutput(JSON.stringify({ subtype: 'error_max_budget_usd', is_error: true })), /limite/);
   assert.throws(() => parseSummaryOutput(JSON.stringify({ subtype: 'error_during_execution', is_error: true })), /erro/);
+  assert.throws(() => parseSummaryOutput(JSON.stringify({ subtype: '/Users/privado/log', is_error: true })), { message: 'o modelo devolveu erro' });
   assert.throws(() => parseSummaryOutput('não é json'), /JSON/);
   assert.throws(() => parseSummaryOutput(JSON.stringify({ subtype: 'success', structured_output: { summary: '  ' } })), /vazio/);
 });
@@ -115,6 +130,33 @@ class FakeStore extends EventEmitter {
 
 const dbOk = !!process.env.FABRICA_HOME;
 const skip = dbOk ? false : 'defina FABRICA_HOME para não gravar no ~/.fabrica';
+
+test('Residente: o processo de resumo recebe categorias, sem o texto dos eventos', { skip }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fabrica-test-resumo-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = join(dir, 'claude-test.mjs');
+  const capture = join(dir, 'entrada.txt');
+  writeFileSync(cli, [
+    '#!/usr/bin/env node',
+    "import { readFileSync, writeFileSync } from 'node:fs';",
+    `writeFileSync(${JSON.stringify(capture)}, readFileSync(0, 'utf8'));`,
+    'console.log(JSON.stringify({ structured_output: { summary: "Houve uma falha.", nextSteps: [] } }));',
+    '',
+  ].join('\n'), { mode: 0o700 });
+  const store = new FakeStore();
+  store.resolveClaude = async () => cli;
+  const r = new Residente(store as unknown as Store, { list: () => [] } as unknown as Teams);
+  const now = Date.now();
+  const agentKey = 'agente-sintetico-privado';
+  insertEvent({ uid: randomUUID(), agentKey, ts: now - 100, kind: 'say', title: 'conversa sintética', detail: '/Users/privado/conversa' });
+  insertEvent({ uid: randomUUID(), agentKey, ts: now - 50, kind: 'tool_error', title: 'falha sintética', detail: '/Users/privado/log' });
+  const result = await r.summarize(now);
+  assert.equal(result?.summary, 'Houve uma falha.');
+  const sent = readFileSync(capture, 'utf8');
+  assert.match(sent, /\d\d:\d\d resposta/);
+  assert.match(sent, /\d\d:\d\d erro/);
+  assert.doesNotMatch(sent, /sintétic[ao]|privado|\/Users\//);
+});
 
 test('Residente: aviso ignorado some da lista e vai para o histórico marcado', { skip }, () => {
   const store = new FakeStore();

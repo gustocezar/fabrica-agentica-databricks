@@ -10,7 +10,7 @@ import { getDb, kvAll, kvDelete, kvGet, kvPut, queryEvents } from './db.ts';
 import { cleanEnv } from './tmux.ts';
 import { stateLabel, type Store } from './store.ts';
 import type { Teams } from './teams.ts';
-import type { Agent, AgentEvent, Alert, EventKind } from '../shared/types.ts';
+import type { Agent, AgentEvent, Alert, EventKind, TeamTask } from '../shared/types.ts';
 
 type RouteFn = (
   method: string,
@@ -128,18 +128,21 @@ interface CostRow {
 interface Gathered {
   since: number;
   events: AgentEvent[];
+  tasks: TeamTask[];
   counts: ResidenteCounts;
 }
+
+type DigestAlert = Pick<Alert, 'kind' | 'severity'>;
 
 export interface DigestInput {
   now: number;
   since: number;
   counts: ResidenteCounts;
   spend: { today: number; cap: number };
-  tasks: string[];
-  openAlerts: string[];
-  resolvedAlerts: string[];
-  groups: { name: string; project?: string; events: AgentEvent[] }[];
+  tasks: Pick<TeamTask, 'costUSD' | 'durationMs' | 'toolCalls'>[];
+  openAlerts: DigestAlert[];
+  resolvedAlerts: DigestAlert[];
+  groups: Pick<AgentEvent, 'ts' | 'kind'>[][];
 }
 
 // ---------------- constantes ----------------
@@ -186,6 +189,16 @@ const KIND_LABEL: Record<EventKind, string> = {
   denied: 'negado pelo modo auto',
 };
 const SEV_LABEL: Record<Alert['severity'], string> = { high: 'urgente', medium: 'atenção', low: 'info' };
+const ALERT_LABEL: Record<Alert['kind'], string> = {
+  needs_you: 'precisa de intervenção',
+  stuck: 'travado',
+  waiting: 'aguardando',
+  ended: 'encerrado',
+  cost: 'gasto',
+  question: 'pergunta pendente',
+  budget: 'orçamento',
+  efficiency: 'eficiência',
+};
 
 const SUMMARY_SCHEMA = {
   type: 'object',
@@ -319,7 +332,11 @@ function section(out: string[], title: string, items: string[]): void {
   out.push('', `## ${title}`, ...items.map((i) => `- ${clip(i, 240)}`));
 }
 
-/** Registro compacto, em texto puro, do que aconteceu na janela (vai ao modelo pela entrada padrão). */
+function describeDigestAlert(alert: DigestAlert): string {
+  return `${ALERT_LABEL[alert.kind]} (${SEV_LABEL[alert.severity]})`;
+}
+
+/** Registro para o modelo com rótulos fixos, horários e métricas. */
 export function buildDigest(input: DigestInput, maxChars = DIGEST_MAX_CHARS): string {
   const { now, since, counts: c, spend } = input;
   const out: string[] = [
@@ -327,16 +344,18 @@ export function buildDigest(input: DigestInput, maxChars = DIGEST_MAX_CHARS): st
     `Contagens: ${c.prompts} pedidos; ${c.tasksDone} tarefas concluídas; ${c.alerts} avisos; ${usd(c.costUSD)} gastos na janela.`,
     `Gasto de hoje: ${usd(spend.today)} de um teto de ${usd(spend.cap)}.`,
   ];
-  section(out, 'Tarefas concluídas', input.tasks);
-  section(out, 'Avisos abertos agora', input.openAlerts);
-  section(out, 'Avisos resolvidos na janela', input.resolvedAlerts);
-  for (const g of input.groups) {
-    out.push('', `## Agente ${g.name}${g.project ? ` (projeto ${g.project})` : ''}`);
-    for (const e of g.events) {
-      const body = e.kind === 'prompt' || e.kind === 'say' ? e.detail ?? e.title : e.title;
-      out.push(`- ${hhmm(e.ts)} ${KIND_LABEL[e.kind]}: ${clip(body, 240)}`);
-    }
-  }
+  section(out, 'Tarefas concluídas', input.tasks.map((task, i) => [
+    `Tarefa ${i + 1}`,
+    typeof task.costUSD === 'number' && Number.isFinite(task.costUSD) ? usd(task.costUSD) : '',
+    Number.isFinite(task.durationMs) ? `${task.durationMs} ms` : '',
+    Number.isFinite(task.toolCalls) ? `${task.toolCalls} chamadas de ferramenta` : '',
+  ].filter(Boolean).join(' · ')));
+  section(out, 'Avisos abertos agora', input.openAlerts.map(describeDigestAlert));
+  section(out, 'Avisos resolvidos na janela', input.resolvedAlerts.map(describeDigestAlert));
+  input.groups.forEach((events, i) => {
+    out.push('', `## Agente ${i + 1}`);
+    for (const event of events) out.push(`- ${hhmm(event.ts)} ${KIND_LABEL[event.kind]}`);
+  });
   let text = out.join('\n');
   if (text.length > maxChars) text = text.slice(0, maxChars - 30).trimEnd() + '\n… (registro truncado)';
   return text;
@@ -352,7 +371,7 @@ export function parseSummaryOutput(stdout: string): { summary: string; nextSteps
   }
   const subtype = typeof out.subtype === 'string' ? out.subtype : '';
   if (out.is_error === true || (subtype && subtype !== 'success')) {
-    throw new Error(subtype === 'error_max_budget_usd' ? `o resumo passou do limite de ${usd(SUMMARY_BUDGET_USD)}` : `o modelo devolveu erro${subtype ? ` (${subtype})` : ''}`);
+    throw new Error(subtype === 'error_max_budget_usd' ? `o resumo passou do limite de ${usd(SUMMARY_BUDGET_USD)}` : 'o modelo devolveu erro');
   }
   let raw: unknown = out.structured_output;
   if (!raw && typeof out.result === 'string') {
@@ -406,9 +425,9 @@ export async function runSummaryModel(claude: string, digest: string): Promise<{
       claude,
       args,
       { cwd: HOME, env: cleanEnv({ FABRICA_HOME: HEADLESS_HOME }), timeout: 150_000, maxBuffer: 4 * 1024 * 1024 },
-      (err, out, stderr) => {
+      (_err, out) => {
         if (out?.trim()) return resolve(out);
-        reject(new Error(clip(String(stderr || err?.message || 'sem resposta do modelo'), 300)));
+        reject(new Error('sem resposta do modelo'));
       },
     );
     child.stdin?.on('error', () => {});
@@ -661,11 +680,11 @@ export class Residente {
     return Math.max(this.lastSeen ?? now - DAY, now - WINDOW_MAX_MS);
   }
 
-  private doneTasksSince(since: number): string[] {
-    const out: string[] = [];
+  private doneTasksSince(since: number): TeamTask[] {
+    const out: TeamTask[] = [];
     for (const t of this.teams.list()) {
       for (const task of t.tasks) {
-        if (task.doneAt && task.doneAt >= since) out.push(`${t.name} · ${task.id} ${task.title} (${task.role})`);
+        if (task.doneAt && task.doneAt >= since) out.push(task);
       }
     }
     return out;
@@ -688,7 +707,7 @@ export class Residente {
       alerts: this.alertsSince(since),
       costUSD: this.spendSince(since),
     };
-    return { since, events, counts };
+    return { since, events, tasks, counts };
   }
 
   private efficiencyToday(dayStart: number): ResidenteEfficiency {
@@ -806,25 +825,24 @@ export class Residente {
   summarize(now = Date.now()): Promise<ResidenteSummary | null> {
     if (this.summarizing) return this.summarizing;
     const g = this.gather(now);
-    if (!g.events.length && !g.counts.tasksDone && !g.counts.alerts) return Promise.resolve(null);
-    const byAgent = new Map<string, { name: string; project?: string; events: AgentEvent[] }>();
-    for (const e of g.events) {
-      let grp = byAgent.get(e.agentKey);
-      if (!grp) {
-        grp = { name: e.agentName ?? e.agentKey, project: this.store.agents.find((a) => a.key === e.agentKey)?.project, events: [] };
-        byAgent.set(e.agentKey, grp);
-      }
-      grp.events.push(e);
+    const errors = queryEvents({ since: g.since, kinds: ['tool_error'], limit: 100 }).filter((event) => !event.sidechain);
+    const events = [...g.events, ...errors].sort((a, b) => a.ts - b.ts);
+    if (!events.length && !g.counts.tasksDone && !g.counts.alerts) return Promise.resolve(null);
+    const byAgent = new Map<string, Pick<AgentEvent, 'ts' | 'kind'>[]>();
+    for (const { agentKey, ts, kind } of events) {
+      const group = byAgent.get(agentKey);
+      if (group) group.push({ ts, kind });
+      else byAgent.set(agentKey, [{ ts, kind }]);
     }
     const digest = buildDigest({
       now,
       since: g.since,
       counts: g.counts,
       spend: { today: this.spendSince(startOfDay(now)), cap: this.cap },
-      tasks: this.doneTasksSince(g.since),
-      openAlerts: this.store.alerts.map((a) => `${a.agentName} (${SEV_LABEL[a.severity]}): ${a.message}`),
-      resolvedAlerts: this.resolved.filter((r) => r.resolvedAt >= g.since).map((r) => `${r.agentName}: ${r.message}`),
-      groups: [...byAgent.values()].map((grp) => ({ ...grp, events: grp.events.slice(-25) })),
+      tasks: g.tasks,
+      openAlerts: this.store.alerts,
+      resolvedAlerts: this.resolved.filter((r) => r.resolvedAt >= g.since),
+      groups: [...byAgent.values()].map((group) => group.slice(-25)),
     });
     const job: Promise<ResidenteSummary | null> = (async () => {
       const claude = await this.store.resolveClaude();
