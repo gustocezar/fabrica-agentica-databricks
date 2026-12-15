@@ -87,8 +87,7 @@ export function FolderBrowser({ start, onPick, onClose }: { start?: string; onPi
         </div>
         {isVolume && (
           <p className="muted small">
-            📦 Volume do Unity Catalog: os arquivos são copiados para perto do agente quando ele sobe, e cada arquivo que ele criar, alterar ou apagar volta para o Volume em
-            segundos, com a sua identidade. Limite de 2.000 arquivos / 500 MB.
+            📦 Os arquivos do Volume são copiados para o espelho local. A Fábrica só sincroniza alterações quando consegue verificar a versão remota. Limite de 2.000 arquivos e 500 MiB.
           </p>
         )}
         {list?.selectable && (

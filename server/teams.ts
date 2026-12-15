@@ -2,19 +2,25 @@
 // → rodada de desafio → síntese.
 import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { kvAll, kvPut, kvDelete } from './db.ts';
-import { HOME } from './config.ts';
+import { kvAll, kvPut, kvDelete, kvGet, kvReplace } from './db.ts';
+import { HOME, ON_APPS } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
+import { prepareWorktrees } from './worktrees.ts';
 import type { Store } from './store.ts';
+import type { TeamTaskReview } from '../shared/types.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Team, TeamPlan, TeamRole, TeamTask, Agent } from '../shared/types.ts';
+import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
+import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
+import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
 
 const execFileP = promisify(execFile);
+const PAYMENT_REQUESTS_NS = 'team-payment-requests';
 
 type RouteFn = (method: string, path: string, h: (req: IncomingMessage, res: ServerResponse, params: string[], url: URL) => Promise<void> | void, auth?: boolean) => void;
 interface Helpers {
@@ -86,7 +92,70 @@ function slug(s: string): string {
 
 export function readyTasks(team: Team, role?: string): TeamTask[] {
   const done = new Set(team.tasks.filter((t) => t.status === 'done').map((t) => t.id));
-  return team.tasks.filter((t) => t.status === 'todo' && (!role || t.role === role) && t.dependsOn.every((d) => done.has(d) || !team.tasks.some((x) => x.id === d)));
+  return team.tasks.filter((t) => t.status === 'todo' && (!role || t.role === role) && t.dependsOn.every((d) => done.has(d)));
+}
+
+function invalidPlan(message: string): never {
+  throw Object.assign(new Error(message), { status: 400 });
+}
+
+export function validatePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.roles) || !raw.roles.length) invalidPlan('o time precisa de ao menos um papel');
+  if (!Array.isArray(raw.tasks) || !raw.tasks.length) invalidPlan('o plano precisa de ao menos uma tarefa');
+  const strings = (value: unknown) => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+  if ([raw.goal, raw.name].some((value) => value !== undefined && typeof value !== 'string') ||
+      [raw.outOfScope, raw.acceptance].some((value) => value !== undefined && !strings(value))) {
+    invalidPlan('objetivo, nome ou critérios inválidos no plano');
+  }
+  const roles = new Set<string>();
+  for (const role of raw.roles) {
+    if (!role || typeof role.id !== 'string' || !role.id.trim() ||
+        [role.title, role.emoji, role.mission].some((value) => value !== undefined && typeof value !== 'string')) {
+      invalidPlan('identificador ou descrição do papel inválido');
+    }
+    const id = slug(role.id);
+    if (roles.has(id)) invalidPlan(`papel duplicado após normalização (${id})`);
+    roles.add(id);
+  }
+  // O comando fabrica done procura identificadores sem distinguir maiúsculas de minúsculas.
+  const tasks = new Map<string, TeamPlan['tasks'][number]>();
+  for (const task of raw.tasks) {
+    if (!task || typeof task.id !== 'string' || !task.id.trim() ||
+        typeof task.title !== 'string' || (task.description !== undefined && typeof task.description !== 'string') ||
+        !strings(task.dependsOn) || typeof task.role !== 'string' || !task.role.trim()) {
+      invalidPlan('identificador, papel ou dependências inválidas na tarefa');
+    }
+    if (!roles.has(slug(task.role))) invalidPlan(`tarefa ${task.id} tem papel desconhecido (${task.role})`);
+    const id = task.id.trim().toUpperCase();
+    if (tasks.has(id)) invalidPlan(`tarefa duplicada (${id})`);
+    tasks.set(id, { ...task, id, dependsOn: [...new Set(task.dependsOn.map((d) => d.trim().toUpperCase()))] });
+  }
+  const remaining = new Map<string, number>();
+  const downstream = new Map<string, string[]>();
+  const ready: string[] = [];
+  for (const task of tasks.values()) {
+    for (const dep of task.dependsOn) {
+      if (dep === task.id) invalidPlan(`tarefa ${task.id} depende de si mesma`);
+      if (!tasks.has(dep)) invalidPlan(`tarefa ${task.id} depende de uma tarefa que falta (${dep})`);
+      const dependents = downstream.get(dep) ?? [];
+      dependents.push(task.id);
+      downstream.set(dep, dependents);
+    }
+    if (task.dependsOn.length === 0) ready.push(task.id);
+    remaining.set(task.id, task.dependsOn.length);
+  }
+  for (const id of ready) {
+    for (const dependent of downstream.get(id) ?? []) {
+      const count = remaining.get(dependent)! - 1;
+      remaining.set(dependent, count);
+      if (count === 0) ready.push(dependent);
+    }
+  }
+  if (ready.length !== tasks.size) {
+    const blocked = [...remaining].filter(([, count]) => count > 0).map(([id]) => id);
+    invalidPlan(`dependência circular bloqueia as tarefas ${blocked.join(', ')}`);
+  }
+  return normalizePlan({ ...raw, tasks: [...tasks.values()] }, goal);
 }
 
 export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
@@ -111,6 +180,30 @@ export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
     tasks,
     outOfScope: raw.outOfScope ?? [],
     acceptance: raw.acceptance ?? [],
+  };
+}
+
+function paymentRevision(body: { goal?: unknown; sample?: unknown } | null, version: number): PaymentPlanRevision {
+  const goal = typeof body?.goal === 'string' ? body.goal.trim() : '';
+  if (!goal || goal.length > 2_000) invalidPlan('informe um objetivo de até 2.000 caracteres');
+  if (typeof body?.sample !== 'string' || !Object.hasOwn(PAYMENT_SAMPLES, body.sample)) invalidPlan('selecione um lote sintético');
+  const sample = body.sample as PaymentPlanRevision['sample'];
+  const role = { id: 'qualidade', title: 'Qualidade de dados', emoji: '🔎', mission: 'Conferir o lote sintético.' };
+  return {
+    version,
+    sample,
+    plan: validatePlan({
+      name: 'conferencia-pagamentos',
+      goal,
+      roles: [role],
+      tasks: [
+        { id: 'T1', title: 'Conferir esquema', role: role.id, dependsOn: [], description: 'Conferir o identificador do pagamento e o valor em centavos.' },
+        { id: 'T2', title: 'Reconciliar pagamentos', role: role.id, dependsOn: ['T1'], description: 'Comparar chaves, ocorrências e valores esperados.' },
+      ],
+      acceptance: ['Identificar chaves ausentes, duplicadas ou inesperadas e valores divergentes.'],
+      outOfScope: ['Consultar fontes externas ou alterar pagamentos.'],
+    }, goal),
+    scope: { contract: PAYMENT_CONTRACT, inputDigest: paymentInputDigest(sample), mode: 'local-read-only', maxBudgetUSD: 0, maxAttempts: 1 },
   };
 }
 
@@ -177,9 +270,32 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
   return { costUSD, toolCalls, durationMs };
 }
 
+const REVIEW_VERDICTS = ['concorda', 'refina', 'contesta', 'indisponivel'] as const satisfies readonly TeamTaskReview['verdict'][];
+
+/** Dados enviados aos colegas na rodada de desafio e na síntese. */
+export function formatTaskHandoff(tasks: TeamTask[], { exceptRole, reviews = [] }: { exceptRole?: string; reviews?: TeamTaskReview[] } = {}): string {
+  return tasks.map((task, index) => {
+    if (task.status !== 'done' || task.role === exceptRole) return '';
+    const ref = /^T[1-9]\d{0,5}$/.test(task.id) ? task.id : `Tarefa ${index + 1} do plano`;
+    const taskReviews = reviews.filter((review) => review.taskId === task.id);
+    const verdicts = REVIEW_VERDICTS.map((verdict) => {
+      const count = taskReviews.filter((review) => review.verdict === verdict).length;
+      return count ? `${verdict} ${count}` : '';
+    }).filter(Boolean);
+    return [
+      `- ${ref} · concluída`,
+      typeof task.costUSD === 'number' && Number.isFinite(task.costUSD) ? `US$ ${task.costUSD.toFixed(4)}` : '',
+      Number.isFinite(task.durationMs) ? `${task.durationMs} ms` : '',
+      Number.isFinite(task.toolCalls) ? `${task.toolCalls} chamadas de ferramenta` : '',
+      verdicts.length ? `pareceres (${verdicts.join(', ')})` : '',
+    ].filter(Boolean).join(' · ');
+  }).filter(Boolean).join('\n');
+}
+
 export class Teams extends EventEmitter {
   private teams = new Map<string, Team>();
   private store: Store;
+  private paymentSql: ReturnType<typeof createPaymentSql>;
   private timer: NodeJS.Timeout | null = null;
   private lastJson = '';
   /** Gate de orçamento global (Residente / squad): quando devolve um motivo, pausa o despacho de novas tarefas. */
@@ -187,9 +303,10 @@ export class Teams extends EventEmitter {
   /** Callback ao concluir ou pausar uma tarefa: permite emitir o trace unificado e gravar `task.traceId`. */
   onTaskFinished?: (info: { team: Team; task: TeamTask; role: TeamRole; agentKey: string; agent?: Agent; outcome: 'done' | 'paused' }) => string | undefined;
 
-  constructor(store: Store) {
+  constructor(store: Store, paymentSql = ON_APPS ? undefined : createPaymentSql()) {
     super();
     this.store = store;
+    this.paymentSql = paymentSql;
     for (const t of kvAll<Team>('teams')) this.teams.set(t.id, t);
   }
 
@@ -262,21 +379,18 @@ export class Teams extends EventEmitter {
       if (m) raw = JSON.parse(m[0]);
     }
     if (!raw) throw new Error('o planejador não devolveu um plano válido');
-    return { ...normalizePlan(raw, goal), costUSD: out.total_cost_usd };
+    return { ...validatePlan(raw, goal), costUSD: out.total_cost_usd };
   }
 
   // ---------------- subir o time ----------------
 
   async create(plan: TeamPlan, cwd: string, options: Team['options']): Promise<Team> {
-    const p = normalizePlan(plan, plan.goal);
-    if (!p.roles.length) throw Object.assign(new Error('o time precisa de ao menos um papel'), { status: 400 });
+    const p = validatePlan(plan, typeof plan?.goal === 'string' ? plan.goal : '');
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
-    const id = `${stamp}-${p.name}`;
+    const id = `${stamp}-${p.name}-${randomUUID().slice(0, 12)}`;
     const runDir = join(cwd, '.fabrica', 'runs', id);
-    for (const d of ['prompts', 'reports', 'status']) mkdirSync(join(runDir, d), { recursive: true });
-    await this.ignoreFabricaDir(cwd);
 
     const team: Team = {
       id,
@@ -294,14 +408,24 @@ export class Teams extends EventEmitter {
       agentKeys: {},
       options,
     };
+    const worktrees = options.worktrees ? await prepareWorktrees(cwd, id, p.roles) : undefined;
+    // Preparar os prompts e diretórios de todos os papéis antes de iniciar a primeira sessão.
+    let prepared: { role: TeamRole; workdir: string; sys: string }[];
+    try {
+      prepared = team.roles.map((role) => {
+        const workdir = worktrees ? worktrees.directories.get(role.id)! : cwd;
+        return { role, workdir, sys: teammateRules(team, role, workdir) };
+      });
+      for (const dir of ['prompts', 'reports', 'status']) mkdirSync(join(runDir, dir), { recursive: true });
+      for (const { role, sys } of prepared) writeFileSync(join(runDir, 'prompts', `${role.id}.md`), sys);
+      await this.ignoreFabricaDir(cwd);
+    } catch (err) {
+      const kept = await worktrees?.rollback();
+      const detail = kept?.length ? ` Áreas preservadas para inspeção: ${kept.join(', ')}.` : '';
+      throw new Error(`Falha ao preparar os arquivos do time.${detail}`, { cause: err });
+    }
     this.teams.set(id, team);
-
-    const isGit = options.worktrees && (await this.isGitRepo(cwd));
-    for (const role of team.roles) {
-      let workdir = cwd;
-      if (isGit) workdir = await this.addWorktree(cwd, team, role);
-      const sys = teammateRules(team, role, workdir);
-      writeFileSync(join(runDir, 'prompts', `${role.id}.md`), sys);
+    for (const { role, workdir, sys } of prepared) {
       const first = readyTasks(team, role.id)[0];
       const prompt = first
         ? taskPrompt(team, first, role)
@@ -332,35 +456,14 @@ export class Teams extends EventEmitter {
     return team;
   }
 
-  private async isGitRepo(cwd: string): Promise<boolean> {
-    try {
-      await execFileP('git', ['-C', cwd, 'rev-parse', '--is-inside-work-tree']);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   private async ignoreFabricaDir(cwd: string): Promise<void> {
     try {
-      const { stdout } = await execFileP('git', ['-C', cwd, 'rev-parse', '--git-common-dir']);
+      const { stdout } = await execFileP('git', ['-C', cwd, 'rev-parse', '--git-common-dir'], { env: cleanEnv() });
       const exclude = join(resolve(cwd, stdout.trim()), 'info', 'exclude');
       const cur = existsSync(exclude) ? readFileSync(exclude, 'utf8') : '';
       if (!cur.split('\n').includes('.fabrica/')) appendFileSync(exclude, `${cur.endsWith('\n') || !cur ? '' : '\n'}.fabrica/\n`);
     } catch {
       /* não é repositório git */
-    }
-  }
-
-  private async addWorktree(cwd: string, team: Team, role: TeamRole): Promise<string> {
-    const path = join(cwd, '.fabrica', 'worktrees', `${team.name}-${role.id}`);
-    const branch = `fabrica/${team.name}/${role.id}`;
-    try {
-      await execFileP('git', ['-C', cwd, 'worktree', 'add', '-b', branch, path]);
-      return path;
-    } catch (err) {
-      console.error('[fabrica] worktree falhou, usando a pasta principal:', (err as Error).message);
-      return cwd;
     }
   }
 
@@ -418,6 +521,22 @@ export class Teams extends EventEmitter {
         if (!ctx) return 'sem time';
         return ctx.team.tasks.map((t) => `${t.status === 'done' ? '✔' : t.status === 'doing' ? '▶' : '·'} ${t.id} [${t.role}] ${t.title}${t.dependsOn.length ? ` (depende de ${t.dependsOn.join(', ')})` : ''}`).join('\n');
       }
+      case 'review': {
+        if (!ctx || ctx.team.phase !== 'challenge' || ctx.team.challengeDone?.includes(ctx.role.id)) {
+          return 'erro: registre pareceres durante a sua rodada de desafio';
+        }
+        const [taskId, input] = args;
+        const verdict = REVIEW_VERDICTS.find((value) => value === input);
+        if (args.length !== 2 || !verdict) return `uso: fabrica review <tarefa> <${REVIEW_VERDICTS.join('|')}>`;
+        const task = ctx.team.tasks.find((item) => item.id === taskId);
+        if (!task || task.status !== 'done' || task.role === ctx.role.id) {
+          return 'erro: selecione uma tarefa concluída de outro papel';
+        }
+        const otherReviews = ctx.team.challengeReviews?.filter((review) => review.taskId !== task.id || review.roleId !== ctx.role.id) ?? [];
+        ctx.team.challengeReviews = [...otherReviews, { taskId: task.id, roleId: ctx.role.id, verdict }];
+        this.save(ctx.team);
+        return 'ok: parecer registrado';
+      }
       case 'done': {
         if (!ctx) return 'sem time';
         const id = (args[0] ?? '').toUpperCase();
@@ -465,7 +584,7 @@ export class Teams extends EventEmitter {
         return next ? `ok: ${task.id} concluída. A próxima tarefa (${next.id}) chegará em instantes.` : `ok: ${task.id} concluída. Sem mais tarefas para você agora; aguarde.`;
       }
       default:
-        return 'comandos: status | ask | msg | done | tasks | whoami (Mestre: agents | read | send | wait | spawn | teams)';
+        return 'comandos: status | ask | msg | done | tasks | review | whoami (Mestre: agents | read | send | wait | spawn | teams)';
     }
   }
 
@@ -695,24 +814,19 @@ export class Teams extends EventEmitter {
     this.emitIfChanged();
   }
 
-  private reportsList(team: Team, exceptRole?: string): string {
-    return team.tasks
-      .filter((t) => t.report && t.role !== exceptRole)
-      .map((t) => `- ${t.id} (${t.role}): ${t.report}`)
-      .join('\n');
-  }
-
   private async startChallenge(team: Team): Promise<void> {
     for (const role of team.roles) {
       const a = this.agentOf(team, role.id);
       if (!a?.tmux?.alive) continue;
-      const out = join(team.runDir, 'reports', `${role.id}-challenge.md`);
+      const out = '"$FABRICA_RUN_DIR/reports/$FABRICA_ROLE-challenge.md"';
       await sendPrompt(
         a.tmux.session,
         [
           '[Fábrica] Todas as tarefas foram concluídas. Rodada de DESAFIO:',
-          'Leia os relatórios dos colegas abaixo. Para cada achado/decisão relevante, diga se CONCORDA, CONTESTA ou REFINA, sempre com evidência (rode comandos, cite arquivo:linha).',
-          this.reportsList(team, role.id) || '(sem relatórios dos colegas)',
+          'Revise os resultados das tarefas dos colegas. Use o plano e verifique as entregas no seu contexto de trabalho. Registre o que você conseguiu confirmar, contestar ou refinar.',
+          formatTaskHandoff(team.tasks, { exceptRole: role.id }) || '(sem tarefas concluídas dos colegas)',
+          'Use fabrica tasks para consultar os IDs do plano.',
+          `Registre cada parecer com fabrica review <tarefa> <${REVIEW_VERDICTS.join('|')}>. Use indisponivel quando não puder verificar.`,
           `Escreva em ${out} e depois rode \`fabrica done CHALLENGE --report ${out}\`.`,
         ].join('\n'),
       );
@@ -723,21 +837,20 @@ export class Teams extends EventEmitter {
   private async startSynthesis(team: Team): Promise<void> {
     const leadRole = team.roles.find((r) => /lead|tech-lead|pm/.test(r.id)) ?? team.roles[0];
     const a = this.agentOf(team, leadRole.id) ?? team.roles.map((r) => this.agentOf(team, r.id)).find((x) => x?.tmux?.alive);
-    const out = join(team.runDir, 'synthesis.md');
+    const out = '"$FABRICA_RUN_DIR/synthesis.md"';
     if (!a?.tmux?.alive) {
       team.phase = 'done';
       this.save(team);
       return;
     }
-    const challenges = team.roles.map((r) => join(team.runDir, 'reports', `${r.id}-challenge.md`)).filter((p) => existsSync(p));
     await sendPrompt(
       a.tmux.session,
       [
-        '[Fábrica] Hora da SÍNTESE final do time. Leia os relatórios:',
-        this.reportsList(team),
-        challenges.length ? `E os desafios:\n${challenges.map((c) => `- ${c}`).join('\n')}` : '',
+        '[Fábrica] Hora da SÍNTESE final do time. Confira o resultado das tarefas:',
+        formatTaskHandoff(team.tasks, { reviews: team.challengeReviews }) || '(sem tarefas concluídas)',
+        team.options.challenge ? `Participantes que concluíram o desafio: ${team.challengeDone?.length ?? 0}.` : '',
         `Escreva ${out} com as seções: Resumo, Consenso, Divergências, Descartado, Próximos passos, Como verificar.`,
-        `Confira os critérios de aceite: ${team.acceptance.join('; ') || '(nenhum)'}.`,
+        'Confira os critérios de aceite do plano inicial e indique o que você conseguiu verificar.',
         `Depois rode \`fabrica done SYNTHESIS --report ${out}\`.`,
       ]
         .filter(Boolean)
@@ -750,11 +863,12 @@ export class Teams extends EventEmitter {
 
   registerRoutes(route: RouteFn, h: Helpers): void {
     route('GET', '/api/teams', (_req, res) => h.json(res, 200, this.list()));
+    if (!ON_APPS) this.registerPaymentRoutes(route, h);
 
     route('POST', '/api/teams/plan', async (req, res) => {
       const b = await h.readBody<{ goal?: string; cwd?: string; maxRoles?: number; hint?: string }>(req);
-      const goal = b.goal?.trim();
-      const cwd = resolve((b.cwd ?? '').trim().replace(/^~/, HOME) || HOME);
+      const goal = typeof b?.goal === 'string' ? b.goal.trim() : '';
+      const cwd = resolve((typeof b?.cwd === 'string' ? b.cwd.trim().replace(/^~/, HOME) : '') || HOME);
       if (!goal) throw new h.HttpError(400, 'descreva o objetivo do time');
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new h.HttpError(400, `pasta não existe: ${cwd}`);
       let plan;
@@ -768,9 +882,12 @@ export class Teams extends EventEmitter {
 
     route('POST', '/api/teams', async (req, res) => {
       const b = await h.readBody<{ plan: TeamPlan; cwd: string; options?: Partial<Team['options']> }>(req);
-      if (!b.plan || !b.cwd) throw new h.HttpError(400, 'plano e pasta são obrigatórios');
+      if (!b?.plan || typeof b.cwd !== 'string' || !b.cwd.trim()) throw new h.HttpError(400, 'plano e pasta são obrigatórios');
       const cwd = resolve(b.cwd.replace(/^~/, HOME));
       if (!existsSync(cwd)) throw new h.HttpError(400, `pasta não existe: ${cwd}`);
+      if (b.options?.worktrees !== undefined && typeof b.options.worktrees !== 'boolean') {
+        throw new h.HttpError(400, 'Worktree por papel deve ser uma opção booleana.');
+      }
       let maxBudgetUSD: number | undefined;
       if (b.options?.maxBudgetUSD !== undefined && b.options.maxBudgetUSD !== null && String(b.options.maxBudgetUSD) !== '') {
         if (typeof b.options.maxBudgetUSD !== 'number' || !Number.isFinite(b.options.maxBudgetUSD) || b.options.maxBudgetUSD < 0.5 || b.options.maxBudgetUSD > 10_000) {
@@ -845,5 +962,151 @@ export class Teams extends EventEmitter {
       h.json(res, 200, { path: p, text: readFileSync(p, 'utf8').slice(0, 200_000) });
     });
 
+  }
+
+  private registerPaymentRoutes(route: RouteFn, h: Helpers): void {
+    const base = '/api/teams/requests';
+    type RevisionInput = { version?: unknown; goal?: unknown; sample?: unknown } | null;
+    const conflict = () => new h.HttpError(409, 'o pedido mudou. Atualize e confira a versão antes de continuar.');
+
+    const getRequest = (id: string) => {
+      const request = kvGet<PaymentPlanRequest>(PAYMENT_REQUESTS_NS, id);
+      if (!request) throw new h.HttpError(404, 'pedido não encontrado');
+      return request;
+    };
+    const current = (id: string, version: unknown) => {
+      const request = getRequest(id);
+      const revision = request.revisions.at(-1)!;
+      if (!Number.isSafeInteger(version)) throw new h.HttpError(400, 'informe a versão do plano');
+      if (version !== revision.version) throw conflict();
+      return { request, revision };
+    };
+    const withRevision = (request: PaymentPlanRequest, revisions: PaymentPlanRevision[]) =>
+      ({ ...request, updatedAt: Date.now(), revisions });
+
+    const saveUpdate = (request: PaymentPlanRequest, update: PaymentPlanRequest) => {
+      if (!kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) throw conflict();
+      return update;
+    };
+
+    const recordComparison = (id: string, version: number, comparison: PaymentSqlComparison): PaymentPlanRequest => {
+      // Uma nova revisão pode ter sido criada enquanto a consulta externa aguardava.
+      // Registrar o resultado somente na revisão de origem e preservar um resultado final existente.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const request = getRequest(id);
+        const index = request.revisions.findIndex((revision) => revision.version === version);
+        const revision = request.revisions[index];
+        const previous = revision?.sqlComparison;
+        if (previous?.id !== comparison.id || revision.evidence?.attemptId !== comparison.attemptId) throw conflict();
+        if (previous.status !== 'enviando' && previous.status !== 'pendente') return request;
+        const revisions = request.revisions.slice();
+        revisions[index] = { ...revision, sqlComparison: comparison };
+        const update = withRevision(request, revisions);
+        if (kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) return update;
+      }
+      throw conflict();
+    };
+
+    route('GET', base, (_req, res) => {
+      h.json(res, 200, kvAll<PaymentPlanRequest>(PAYMENT_REQUESTS_NS).reverse());
+    });
+    route('GET', base + '/databricks', (_req, res) => {
+      h.json(res, 200, this.paymentSql ? { target: this.paymentSql.target, queryDigest: this.paymentSql.queryDigest } : null);
+    });
+    route('GET', base + '/:id', (_req, res, [id]) => h.json(res, 200, getRequest(id)));
+    route('POST', base, async (req, res) => {
+      const revision = paymentRevision(await h.readBody<RevisionInput>(req), 1);
+      const record = { id: randomUUID(), updatedAt: Date.now(), revisions: [revision] };
+      kvPut(PAYMENT_REQUESTS_NS, record.id, record);
+      h.json(res, 201, record);
+    });
+    route('POST', base + '/:id/revisions', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      const { request, revision } = current(id, input?.version);
+      const next = paymentRevision(input, revision.version + 1);
+      h.json(res, 201, saveUpdate(request, withRevision(request, [...request.revisions, next])));
+    });
+    route('POST', base + '/:id/authorize', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      const { request, revision } = current(id, input?.version);
+      const record = revision.authorizedAt !== undefined ? request : saveUpdate(request, withRevision(request, [
+        ...request.revisions.slice(0, -1),
+        { ...revision, authorizedAt: Date.now() },
+      ]));
+      h.json(res, 200, record);
+    });
+    route('POST', base + '/:id/start', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      const { request, revision } = current(id, input?.version);
+      if (revision.evidence) return h.json(res, 200, request);
+      if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de conferir');
+      const pause = this.isGloballyPaused?.();
+      if (pause) throw new h.HttpError(409, pause);
+      const inputDigest = paymentInputDigest(revision.sample);
+      if (revision.scope.contract !== PAYMENT_CONTRACT || (revision.scope.inputDigest && revision.scope.inputDigest !== inputDigest)) {
+        throw new h.HttpError(409, 'a entrada ou o contrato mudou. Salve e autorize uma nova versão.');
+      }
+      // O verificador é determinístico e não tem efeitos externos. A reserva e a evidência
+      // ficam na mesma gravação. Uma reserva antiga sem evidência reaproveita o identificador.
+      const reservation = revision.reservation ?? { id: randomUUID(), at: Date.now() };
+      const evidence = checkPaymentSample(revision.sample, revision.version, reservation.id);
+      const completed = { ...revision, scope: { ...revision.scope, inputDigest }, reservation, evidence };
+      const update = withRevision(request, [...request.revisions.slice(0, -1), completed]);
+      if (!kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) {
+        const latest = current(id, input?.version);
+        if (latest.revision.evidence) return h.json(res, 200, latest.request);
+        throw conflict();
+      }
+      h.json(res, revision.reservation ? 200 : 201, update);
+    });
+    route('POST', base + '/:id/databricks', async (req, res, [id]) => {
+      const input = await h.readBody<{ version?: unknown; host?: unknown; warehouseId?: unknown; queryDigest?: unknown } | null>(req);
+      const { request, revision } = current(id, input?.version);
+      const { sample, evidence, sqlComparison } = revision;
+      if (!evidence?.reconciliation || !isPaymentSqlSample(sample) ||
+          evidence.attemptId !== revision.reservation?.id || evidence.revision !== revision.version) {
+        throw new h.HttpError(409, 'esta versão precisa de uma reconciliação local que possa ser comparada no Databricks');
+      }
+      if (sqlComparison && sqlComparison.status !== 'enviando' && sqlComparison.status !== 'pendente') {
+        return h.json(res, 200, request);
+      }
+      if (sqlComparison?.status === 'enviando') {
+        if (Date.now() - sqlComparison.startedAt < 30000) return h.json(res, 200, request);
+        const record = recordComparison(id, revision.version, {
+          ...sqlComparison,
+          status: 'indisponivel',
+          checkedAt: Date.now(),
+          detail: 'O envio não foi confirmado. Consulte o histórico do warehouse antes de criar outra versão.',
+        });
+        return h.json(res, 200, record);
+      }
+      const runner = this.paymentSql;
+      if (!runner) throw new h.HttpError(503, 'configure o piloto local do Databricks SQL');
+      const target = sqlComparison?.target ?? { host: input?.host, warehouseId: input?.warehouseId };
+      if (target.host !== runner.target.host || target.warehouseId !== runner.target.warehouseId ||
+          (!sqlComparison && input?.queryDigest !== runner.queryDigest)) {
+        throw new h.HttpError(409, 'o destino ou a consulta mudou. Confira a configuração do piloto.');
+      }
+      if (!sqlComparison) {
+        if (evidence.inputDigest !== paymentInputDigest(sample)) throw conflict();
+        const pause = this.isGloballyPaused?.();
+        if (pause) throw new h.HttpError(409, pause);
+      }
+      const comparison: PaymentSqlComparison = sqlComparison ?? {
+        id: randomUUID(),
+        status: 'enviando',
+        startedAt: Date.now(),
+        attemptId: evidence.attemptId,
+        target: runner.target,
+        queryDigest: runner.queryDigest,
+      };
+      if (!sqlComparison) {
+        // Reservar antes do POST externo para impedir um segundo envio em caso de repetição.
+        saveUpdate(request, withRevision(request, [...request.revisions.slice(0, -1), { ...revision, sqlComparison: comparison }]));
+      }
+      const outcome = await runner.check(sample, evidence, comparison.statementId);
+      const record = recordComparison(id, revision.version, { ...comparison, ...outcome, checkedAt: Date.now() });
+      h.json(res, 200, record);
+    });
   }
 }

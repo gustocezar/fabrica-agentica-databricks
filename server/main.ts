@@ -13,7 +13,7 @@ import { Store } from './store.ts';
 import { initDurableState, queryEvents } from './db.ts';
 import { flush as flushLakebase, lakebaseStatus } from './lakebase.ts';
 import { iniciarConfiguracoes } from './settings.ts';
-import { browse, flushAllSyncs, isVolumePath, makeDir, pullVolume, startSync, stopSync, syncStatus, MIRROR_ROOT } from './volumes.ts';
+import { browse, changeVolumeSync, flushAllSyncs, isVolumePath, makeDir, pullVolume, startSync, stopSync, syncStatus, MIRROR_ROOT } from './volumes.ts';
 import { ROLE_PRESETS, checkPermissionMode, rolePreset, roleSystemPrompt } from './roles.ts';
 import { sendPrompt, sendKeys, killSession, capturePane, shq } from './tmux.ts';
 import { listSessions, getSession, isSessionId, type SessionInfo } from './sessions.ts';
@@ -89,6 +89,8 @@ if (ON_APPS) {
 }
 const store = new Store();
 const teams = new Teams(store);
+// O cliente de comparação já guardou a credencial. Retire-a do ambiente herdado por subprocessos.
+delete process.env.FABRICA_PILOTO_SQL_TOKEN;
 const mestre = new Mestre(store, teams);
 const residente = new Residente(store, teams);
 const scheduler = new Scheduler(store);
@@ -538,6 +540,10 @@ route('POST', '/api/agents/:key/forget', async (_req, res, [key]) => {
   const a = managedOr400(key);
   await killSession(a.tmux!.session);
   await stopSync(a.key);
+  if (syncStatus(a.key, a.volume)?.pending) {
+    store.nudge();
+    throw new HttpError(409, 'Concilie as alterações pendentes do Volume antes de remover o agente.');
+  }
   store.forgetAgent(a.key);
   json(res, 200, { ok: true });
 });
@@ -545,7 +551,16 @@ route('POST', '/api/agents/:key/forget', async (_req, res, [key]) => {
 // Espelho do Volume de um agente: baixados, devolvidos, apagados, pendentes, erros.
 route('GET', '/api/agents/:key/sync', (_req, res, [key]) => {
   const a = agentOr404(key);
-  json(res, 200, { volume: a.volume ?? null, sync: syncStatus(a.key) });
+  json(res, 200, { volume: a.volume ?? null, sync: syncStatus(a.key, a.volume) });
+});
+
+route('POST', '/api/agents/:key/sync', async (req, res, [key]) => {
+  const a = agentOr404(key);
+  if (!a.managed || !a.volume) throw new HttpError(404, 'O agente não tem um espelho de Volume.');
+  const { path, action, reviewId } = await readBody<{ path?: string; action?: string; reviewId?: string }>(req, 16 * 1024);
+  if (typeof path !== 'string' || typeof action !== 'string') throw new HttpError(400, 'Informe o arquivo e a ação.');
+  const review = await changeVolumeSync(a.key, a.volume, path, action, reviewId);
+  json(res, 200, { review, sync: syncStatus(a.key, a.volume) });
 });
 
 // ---------------- sessões (retomar conversas) ----------------
@@ -572,8 +587,8 @@ function volumeForMirror(cwd: string): string | undefined {
 }
 
 /**
- * Antes de retomar numa pasta espelhada do Volume: baixa de novo o que está no Volume (o container
- * pode ter sido trocado, ou alguém mexeu lá) e devolve o que é preciso para voltar a sincronizar.
+ * Ao retomar, recupera a base do espelho para preservar edições locais. Um container novo
+ * baixa o que está no Volume para montar o espelho.
  */
 async function prepareVolume(volume: string | undefined): Promise<{ path: string; local: string; files: number; bytes: number } | undefined> {
   if (!ON_APPS || !volume) return undefined;

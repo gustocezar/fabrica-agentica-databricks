@@ -170,6 +170,12 @@ export interface TeamQuestion {
 
 export type TeamPhase = 'working' | 'challenge' | 'synthesis' | 'paused' | 'done' | 'stopped';
 
+export interface TeamTaskReview {
+  taskId: string;
+  roleId: string;
+  verdict: 'concorda' | 'refina' | 'contesta' | 'indisponivel';
+}
+
 export interface TeamPlan {
   name: string;
   goal: string;
@@ -177,6 +183,78 @@ export interface TeamPlan {
   tasks: Omit<TeamTask, 'status'>[];
   outOfScope: string[];
   acceptance: string[];
+}
+
+export const PAYMENT_SAMPLES = {
+  saudavel: 'Lote saudável',
+  duplicata: 'Pagamento duplicado',
+  compensado: 'Valores divergentes com total correto',
+  chave_extra: 'Pagamento inesperado',
+  vazio: 'Lote vazio',
+  esquema_invalido: 'Lote sem coluna obrigatória',
+  tipo_incompativel: 'Lote com tipo incompatível',
+  coluna_opcional: 'Lote com coluna opcional',
+  indisponivel: 'Lote indisponível',
+} as const;
+
+export const PAYMENT_SQL_SAMPLES = ['saudavel', 'duplicata', 'compensado', 'chave_extra', 'vazio'] as const;
+export type PaymentSqlSample = typeof PAYMENT_SQL_SAMPLES[number];
+
+export interface PaymentSqlTarget {
+  host: string;
+  warehouseId: string;
+}
+
+export interface PaymentSqlComparison {
+  id: string;
+  status: 'enviando' | 'pendente' | 'coincide' | 'diverge' | 'indisponivel';
+  target: PaymentSqlTarget;
+  queryDigest: string;
+  attemptId: string;
+  startedAt: number;
+  checkedAt?: number;
+  statementId?: string;
+  detail?: string;
+}
+
+export interface PaymentReconciliationRow {
+  key: string;
+  lines: number[];
+  expectedCents: number | null;
+  observedCents: number | null;
+  reason: 'ok' | 'ausente' | 'duplicado' | 'inesperado' | 'valor_divergente';
+}
+
+export interface PaymentEvidence {
+  revision: number;
+  attemptId: string;
+  verifier: string;
+  inputDigest: string;
+  checkedAt: number;
+  verdict: 'conforme' | 'bloqueado' | 'indisponivel';
+  schema: { status: 'compativel' | 'incompativel' | 'indisponivel'; issues: string[] };
+  reconciliation?: {
+    expectedTotalCents: number;
+    observedTotalCents: number;
+    rows: PaymentReconciliationRow[];
+  };
+}
+
+export interface PaymentPlanRevision {
+  version: number;
+  sample: keyof typeof PAYMENT_SAMPLES;
+  plan: TeamPlan;
+  scope: { contract: string; inputDigest?: string; mode: 'local-read-only'; maxBudgetUSD: 0; maxAttempts: 1 };
+  authorizedAt?: number;
+  reservation?: { id: string; at: number };
+  evidence?: PaymentEvidence;
+  sqlComparison?: PaymentSqlComparison;
+}
+
+export interface PaymentPlanRequest {
+  id: string;
+  updatedAt: number;
+  revisions: PaymentPlanRevision[];
 }
 
 export interface TeamBudgetPause {
@@ -206,6 +284,7 @@ export interface Team {
   synthesisPath?: string;
   /** ids dos papéis que concluíram a rodada de desafio (persistido para sobreviver a restart do serviço). */
   challengeDone?: string[];
+  challengeReviews?: TeamTaskReview[];
   /** Quando os prompts de desafio foram enviados; ausente = ainda não enviados (ex.: após restart). */
   challengeSentAt?: number;
   /** Fase em que o time estava quando pausou por orçamento (para retomar exatamente de onde parou). */
@@ -258,6 +337,18 @@ export interface TaskTrace {
     traceUrl?: string;
     error?: string;
   };
+}
+
+export interface VolumeChange {
+  path: string;
+  kind: 'conflict' | 'unverified';
+  message: string;
+}
+
+export interface VolumeReview {
+  id: string;
+  path: string;
+  copy?: string;
 }
 
 export type ServerMessage =

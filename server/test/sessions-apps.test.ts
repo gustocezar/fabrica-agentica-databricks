@@ -24,9 +24,9 @@ function seed(cwd: string, text: string): string {
 }
 
 test('no Apps, conversas no /tmp do container são internas', async () => {
-  const work = join(TMP, 'projeto');
-  mkdirSync(work);
-  const mine = seed(work, 'trabalho de verdade');
+  // O cwd gravado simula o projeto no Apps. No Linux, os arquivos da fixture
+  // podem estar em /tmp, mas a sessão de trabalho fica fora dele.
+  const mine = seed('/home/fabrica/projeto', 'trabalho de verdade');
   const probe = seed('/tmp', 'Quanto é 2+2? Responda só o número.');
   const nested = seed('/tmp/fabrica-perf', 'agente de teste');
   assert.deepEqual((await listSessions()).map((s) => s.id), [mine]);

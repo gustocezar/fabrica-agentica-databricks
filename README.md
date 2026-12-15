@@ -2,6 +2,8 @@
 
 Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
 
+**Proposta em discussão** · [Arquitetura e MVP da Fábrica](docs/arquitetura-mvp.md) · [Exemplo local de pagamentos](docs/exemplos/pagamentos.sql) · [Avaliação da Free Edition](docs/piloto-databricks.md)
+
 ## O que é
 
 Times de dados e engenharia querem usar agentes de código como o Claude Code. Do jeito comum, cada pessoa roda o agente na própria máquina, com a própria chave, e nada disso passa pela governança do workspace. A Fábrica leva os agentes para dentro da plataforma:
@@ -19,7 +21,7 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 - `server/ptyhost.ts`: os terminais são PTYs (`@lydell/node-pty` + `@xterm/headless`), porque a imagem do Apps não tem tmux nem zsh.
 - `server/lakebase.ts`: o SQLite local continua sendo o banco do dia a dia, e toda escrita vai em lotes para o Lakebase (schema `fabrica`, com o dono em cada linha). Um container novo restaura dali.
 - `apps/volume.mjs`: snapshot em tar.gz da pasta de cada pessoa no Volume, restaurado na primeira visita e salvo a cada minuto, se mudou, e no desligamento.
-- `server/volumes.ts`: uma pasta de um Volume pode ser a pasta de trabalho de um agente. Ela é espelhada no container e as mudanças voltam ao Volume em cerca de 2 s, com a identidade da pessoa.
+- `server/volumes.ts`: uma pasta do Volume pode ser espelhada no container e usada como pasta de trabalho do agente.
 - `apps/config.mjs` e `server/settings.ts`: as Configurações do app (modelos, permissões, MCP, skills, fuso) ficam em `<Volume>/_config/fabrica.json`, e só os administradores salvam.
 - `apps/principal.mjs`: só o app com o nome de `FABRICA_APP_PRINCIPAL` grava estado. Uma cópia do mesmo pacote (uma homologação, um app de teste) sobe sem espelho no Lakebase e sem snapshots no Volume.
 - Skills: um Job serverless publica no Volume a última release de `databricks/databricks-agent-skills`. A pessoa dispara em Configurações → Skills → "Atualizar agora", e o app reinstala.
@@ -62,11 +64,28 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 
 As etapas são `verificar`, `lakebase`, `arquivos`, `skills`, `job`, `pacote`, `enviar`, `app`, `deploy` e `permissoes`. `--etapas` roda só algumas, e rodar de novo atualiza sem recriar o que já existe. O setup confere se o gateway tem modelos Claude, cria o projeto Lakebase, o schema e o Volume, publica as skills, cria o Job, monta o pacote com o `app.yaml` do ambiente e sobe o app standalone, MEDIUM, com os recursos (warehouse, Lakebase, Volume e Job) e os escopos de usuário (`ai-gateway`, `sql`, `genie`, `mcp.*`, `sandbox`, `catalog.*` e `files`).
 
+## Dados compartilhados
+
+- A exportação de traces para o MLflow inclui custo, duração, consumo de tokens, chamadas, resultado e a relação entre spans do mesmo trace. Nomes, e-mails, IDs de sessão, conteúdo de ferramentas e mensagens do destino ficam de fora do payload.
+- O resumo opcional do Residente envia ao modelo métricas, horários e categorias de eventos e avisos. Cada agente recebe um número dentro do resumo.
+- Na revisão e na síntese, os repasses automáticos usam referências de tarefas, estado e métricas. Durante o desafio, `fabrica review` registra um parecer por tarefa e por revisor. A síntese recebe a contagem de pareceres de cada tarefa. Os relatórios de tarefa seguem disponíveis pelo painel do time.
+
 ## Testar
 
+A CI roda em Linux com Node 24 e tmux. Em um checkout limpo, com essas duas dependências disponíveis, reproduza as verificações com:
+
 ```bash
-npm test    # testes do servidor (node --test)
+npm ci
+npm run typecheck
+npm run build
+(
+  test_dir="$(mktemp -d)" || exit 1
+  trap 'rm -rf -- "$test_dir"' EXIT
+  FABRICA_HOME="$test_dir/fabrica" FABRICA_CLAUDE_DIR="$test_dir/claude" npm test
+)
 ```
+
+O TypeScript confere o servidor e o frontend. A suíte do servidor cobre lógica, contratos HTTP e WebSocket, PTY e sessões tmux. Ela usa fixtures e serviços locais simulados, sem precisar de acesso ao Databricks nem ao Claude.
 
 Contra um app no ar, com um token OAuth da pessoa (o proxy do Apps recusa PAT):
 
@@ -78,6 +97,16 @@ node scripts/apps-sessoes-test.mjs <url-do-app>                # retomada de con
 ```
 
 Os testes de `tests/funcional` e `tests/performance` usam `FABRICA_APP_URL` e o perfil do ambiente testado.
+
+## Edições concorrentes no Volume
+
+Ative a prévia **Files API V3 with Large File Upload Support** no workspace e informe o hostname regional, sem protocolo, em `app.filesV3Host` na configuração do ambiente. Em configuração manual, use `FABRICA_FILES_V3_HOST`. A Fábrica compara o ETag da versão baixada com o ETag remoto e usa a mesma condição no PUT ou DELETE. Para criar um arquivo, exige que o caminho ainda esteja livre. [Files API do Databricks](https://docs.databricks.com/aws/en/volumes/files-api)
+
+No painel do agente, **Tentar novamente** refaz a conferência usando a versão de origem. **Conferir versão remota** guarda uma cópia em `.fabrica-volume-conflitos/` dentro do espelho. Compare e ajuste o arquivo local antes de escolher **Aplicar estado local**. Se outra sessão editar a versão revisada antes da confirmação, a alteração volta a ficar pendente.
+
+A Files API 2.0 permite baixar arquivos e criar arquivos novos sem sobrescrita. Alterações e exclusões de arquivos existentes ficam pendentes até estarem disponíveis a API 3.0 e uma versão verificável. Exclusões de diretórios existentes são conciliadas diretamente no Volume, porque diretórios não têm ETag. Enquanto o espelho local e seu estado estiverem disponíveis, retomar o agente preserva as edições locais pendentes.
+
+Sessões que usam a mesma pasta do Volume compartilham um espelho. Para trabalhar em uma pasta sobreposta, abra a mesma raiz do espelho e navegue até a subpasta.
 
 ## Armadilhas
 
@@ -95,6 +124,10 @@ Os testes de `tests/funcional` e `tests/performance` usam `FABRICA_APP_URL` e o 
 - Todas as pessoas dividem o mesmo container e o mesmo usuário Unix. A separação é de dados e de identidade, não é uma barreira contra um agente malicioso. Use com uma equipe confiável e passe por uma revisão de segurança antes de qualquer uso em produção.
 - O app não acrescenta controle de acesso a dados: o agente lê o que a identidade da pessoa já pode ler no Unity Catalog.
 - Cada agente consome tokens do gateway, cobrados no workspace. O painel mostra o custo por agente; os agendados e o Residente têm teto de gasto.
+
+Em **Configurações → Orçamento por Squad**, os botões de crédito correspondem aos tetos atingidos. Se o crédito resolver apenas um dos dois limites, a squad continua pausada enquanto o outro estiver atingido.
+
+O Lakebase é a fonte principal das definições de orçamento quando está configurado. O Volume recebe uma cópia. Quando a gravação principal funciona e a cópia falha, o painel informa que a alteração está confirmada e a cópia continua pendente. Se o Lakebase estiver indisponível, a cópia pode servir para consulta enquanto as alterações aguardam a recuperação da fonte principal. Instalações que usam apenas o Volume confirmam a gravação nesse destino. Sem esses recursos, o painel identifica o estado como efêmero.
 
 ## Também roda no Mac
 

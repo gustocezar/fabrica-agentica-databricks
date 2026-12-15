@@ -6,6 +6,7 @@ import { Avatar } from './AgentCard.tsx';
 import { Terminal } from './Terminal.tsx';
 import { Chat } from './Chat.tsx';
 import { PromptBox } from './PromptBox.tsx';
+import { VolumeSync } from './VolumeSync.tsx';
 
 type Tab = 'term' | 'screen' | 'feed';
 
@@ -184,7 +185,7 @@ export function AgentDrawer({
           )}
           <div className="card-sub">
             {a.volume ? (
-              <span title={`Espelho local: ${a.cwd} — cada mudança volta para o Volume em segundos`}>📦 {a.volume}</span>
+              <span title={`Espelho local: ${a.cwd}`}>📦 {a.volume}</span>
             ) : (
               <span title={a.cwd}>{a.cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/app\/users\/[^/]+/, '~')}</span>
             )}
@@ -212,6 +213,8 @@ export function AgentDrawer({
 
       {a.title && <div className="drawer-title">{a.title}</div>}
       {(a.stateDetail || a.activity) && <div className={`drawer-detail st-${a.state}`}>{a.state === 'working' ? a.activity : a.stateDetail}</div>}
+
+      {managed && a.volume && <VolumeSync key={a.key} agentKey={a.key} />}
 
       <div className="drawer-actions">
         {canResume && (
