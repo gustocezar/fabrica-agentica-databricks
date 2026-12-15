@@ -6,6 +6,8 @@ Uma pessoa pede ao time que confira um lote de pagamentos. Na mesma tela, ela re
 
 **Piloto local.** Abra **Times → Planos de conferência de pagamentos**. Selecione um lote fictício, prepare o plano, autorize a versão e clique em **Conferir lote**. O painel apresenta o resultado de esquema e, quando ele for compatível, os valores e as divergências por pagamento. O SQLite guarda a evidência vinculada à revisão e à tentativa. Salvar uma nova versão leva o resultado anterior ao histórico. O [exemplo SQL](exemplos/pagamentos.sql) pode ser executado isoladamente.
 
+Para os cinco lotes do exemplo, a Fábrica local também oferece uma comparação opcional em um warehouse. O clique de comparação autoriza uma consulta sintética e guarda seu identificador na revisão. [Piloto no Databricks SQL](piloto-databricks.md#comparar-o-resultado-do-piloto-pelo-painel-local)
+
 ## O que a pessoa verá
 
 1. Em **Times**, escolher “Conferir lote de pagamentos”. O formulário apresenta o objetivo, um contrato e uma amostra fictícia. O primeiro plano vem de um modelo fixo.
@@ -136,6 +138,6 @@ As fases abaixo indicam dependências de entrega. O [backlog](https://github.com
 | B · #1, em paralelo | Preservar os gastos do mês e o ponto anterior ao início da janela, incluindo sessões encerradas. | Com relógio simulado, US$ 6 no dia 2 e US$ 5 no dia 20 resultam em US$ 11 no mês e US$ 5 no dia, inclusive após recarregar o SQLite. A virada do mês preserva a semana recente. |
 | C · #21, #22 e #23, após A | Salvar o plano fixo de pagamentos, registrar a revisão autorizada e reservar o início. | Editar invalida a autorização. Dois pedidos simultâneos para a mesma versão criam uma reserva. Nenhum teste invoca um modelo. |
 
-**Alcance da conferência.** O fluxo implementa a validação local do esquema (#12), a reconciliação por chave (#29) e a prova vinculada à revisão no painel (#10 e #26). A conferência usa dados sintéticos e persiste a tentativa em uma única operação. A retomada de uma reserva anterior reutiliza seu identificador. Avaliação por agentes, aceite humano de entregas reais, limites para executores externos e integração com Databricks seguem no roadmap.
+**Alcance da conferência.** O fluxo implementa a validação local do esquema (#12), a reconciliação por chave (#29) e a prova vinculada à revisão no painel (#10 e #26). A conferência usa dados sintéticos e persiste a tentativa em uma única operação. A retomada de uma reserva anterior reutiliza seu identificador. A comparação opcional usa somente Databricks SQL. Avaliação por agentes, aceite humano de entregas reais, limites para executores externos e implantação no Databricks Apps seguem no roadmap.
 
 **Ativação e reversão.** Oferecer a nova opção de Times apenas em modo local de demonstração. Desativá-la deve impedir novos disparos e manter o histórico legível sem afetar o uso atual. Antes de conectar serviços ou permitir escrita, aplicar a [avaliação do ambiente Databricks](piloto-databricks.md).

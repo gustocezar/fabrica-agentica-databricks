@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { after, test } from 'node:test';
+import type { PaymentPlanRequest } from '../../shared/types.ts';
+import { checkPaymentSample } from '../payment-check.ts';
+import { createPaymentSql } from '../payment-sql.ts';
+
+const temp = mkdtempSync(join(tmpdir(), 'fabrica-payment-sql-'));
+process.env.FABRICA_HOME = temp;
+const { Teams } = await import('../teams.ts');
+after(() => rmSync(temp, { recursive: true, force: true }));
+
+const host = 'https://dbc-teste.cloud.databricks.com';
+const fakeEnv = {
+  FABRICA_PILOTO_SQL_HOST: host,
+  FABRICA_PILOTO_SQL_WAREHOUSE: 'teste',
+  FABRICA_PILOTO_SQL_TOKEN: 'credencial-de-teste',
+};
+const statementId = 'consulta-teste';
+const columns = ['lote', 'pagamento_id', 'ocorrencias', 'esperado_centavos', 'recebido_centavos', 'motivo', 'decisao_lote'];
+const remote = {
+  statement_id: statementId,
+  status: { state: 'SUCCEEDED' },
+  manifest: { format: 'JSON_ARRAY', truncated: false, total_chunk_count: 1, total_row_count: 2, schema: { columns: columns.map((name) => ({ name })) } },
+  result: { data_array: [
+    ['duplicata', 'A', '2', '1200', '2400', 'duplicado', 'bloqueado'],
+    ['duplicata', 'B', '1', '800', '800', 'ok', 'bloqueado'],
+  ] },
+};
+
+test('usa um destino explícito e distingue resultado divergente, truncado e erro de acesso', async () => {
+  assert.equal(createPaymentSql({}), undefined);
+  assert.equal(createPaymentSql({ ...fakeEnv, FABRICA_PILOTO_SQL_HOST: host + '/?autoLogin=true' }), undefined);
+  const evidence = checkPaymentSample('duplicata', 1, 'tentativa');
+  for (const [response, status] of [
+    [Response.json(remote), 'coincide'],
+    [Response.json({ ...remote, result: { data_array: [...remote.result.data_array.slice(0, 1), ['duplicata', 'B', '1', '800', '801', 'valor_divergente', 'bloqueado']] } }), 'diverge'],
+    [Response.json({ ...remote, manifest: { ...remote.manifest, truncated: true } }), 'indisponivel'],
+    [Response.json({ ...remote, result: { ...remote.result, next_chunk_index: 1 } }), 'indisponivel'],
+    [Response.json({ error: 'conteúdo que não deve ser exibido' }, { status: 403 }), 'indisponivel'],
+  ] as const) {
+    const client = createPaymentSql(fakeEnv, async (url, init) => {
+      assert.equal(url, host + '/api/2.0/sql/statements');
+      assert.equal(init?.redirect, 'error');
+      assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer credencial-de-teste');
+      const body = JSON.parse(String(init?.body));
+      assert.equal(body.warehouse_id, 'teste');
+      assert.match(body.statement, /WHERE lote = :lote/);
+      assert.deepEqual(body.parameters, [{ name: 'lote', value: 'duplicata', type: 'STRING' }]);
+      assert.equal(body.row_limit, 10);
+      const sqlite = new DatabaseSync(':memory:');
+      try {
+        const sentRows = sqlite.prepare(body.statement).all({ lote: body.parameters[0].value });
+        assert.deepEqual(sentRows.map((row) => columns.map((column) => row[column] === null ? null : String(row[column]))), remote.result.data_array);
+      } finally {
+        sqlite.close();
+      }
+      return response;
+    })!;
+    const result = await client.check('duplicata', evidence);
+    assert.equal(result.status, status);
+    assert.doesNotMatch(JSON.stringify(result), /credencial-de-teste|conteúdo que não deve/);
+  }
+});
+
+function routesFor(client: ReturnType<typeof createPaymentSql>) {
+  type Register = InstanceType<typeof Teams>['registerRoutes'];
+  type Route = Parameters<Register>[0];
+  type Helpers = Parameters<Register>[1];
+  const handlers = new Map<string, Parameters<Route>[2]>();
+  const reply = { status: 0, json: undefined as unknown };
+  class HttpError extends Error {
+    status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
+    }
+  }
+  new Teams({} as never, client).registerRoutes((method, path, handle) => handlers.set(`${method} ${path}`, handle), {
+    json: (res, status, json) => Object.assign(res, { status, json }),
+    readBody: async <T>(req: Parameters<Helpers['readBody']>[0]) => (req as unknown as { body: T }).body,
+    HttpError,
+  });
+  return async function invoke<T = PaymentPlanRequest>(method: string, path: string, body?: object, id?: string) {
+    const response = { ...reply };
+    await handlers.get(`${method} ${path}`)!({ body } as never, response as never, id ? [id] : [], new URL('http://localhost'));
+    return response.json as T;
+  };
+}
+
+test('reserva um único envio remoto e consulta o statement registrado após recriar o serviço', async () => {
+  let submitted = 0;
+  let reads = 0;
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  const client = createPaymentSql(fakeEnv, async (url, init) => {
+    if (init?.method === 'POST') {
+      submitted++;
+      await waiting;
+      return Response.json({ statement_id: statementId, status: { state: 'PENDING' } });
+    }
+    reads++;
+    assert.equal(url, host + '/api/2.0/sql/statements/' + statementId);
+    return Response.json(remote);
+  })!;
+  const invoke = routesFor(client);
+  const base = '/api/teams/requests';
+  const config = await invoke<{ target: typeof client.target; queryDigest: string }>('GET', base + '/databricks');
+  assert.deepEqual(config, { target: client.target, queryDigest: client.queryDigest });
+  const goal = 'Pedido que fica no SQLite local';
+  const created = await invoke('POST', base, { goal, sample: 'duplicata' });
+  const version = { version: 1 };
+  const sql = { ...version, ...config.target, queryDigest: config.queryDigest };
+  await assert.rejects(invoke('POST', base + '/:id/databricks', sql, created.id), { status: 409 });
+  await invoke('POST', base + '/:id/authorize', version, created.id);
+  await invoke('POST', base + '/:id/start', version, created.id);
+  await assert.rejects(invoke('POST', base + '/:id/databricks', { ...sql, warehouseId: 'outro' }, created.id), { status: 409 });
+  const action = invoke('POST', base + '/:id/databricks', sql, created.id);
+  const repeated = await invoke('POST', base + '/:id/databricks', sql, created.id);
+  assert.equal(submitted, 1);
+  assert.equal(repeated.revisions[0].sqlComparison?.status, 'enviando');
+  release();
+  assert.equal((await action).revisions[0].sqlComparison?.status, 'pendente');
+
+  const restarted = routesFor(client);
+  const finished = await restarted('POST', base + '/:id/databricks', version, created.id);
+  assert.equal(finished.revisions[0].sqlComparison?.status, 'coincide');
+  assert.equal(finished.revisions[0].evidence?.verdict, 'bloqueado');
+  assert.equal(finished.revisions[0].sqlComparison?.statementId, statementId);
+  assert.equal(finished.revisions[0].sqlComparison?.attemptId, finished.revisions[0].evidence?.attemptId);
+  assert.deepEqual(await restarted('POST', base + '/:id/databricks', version, created.id), finished);
+  assert.equal(submitted, 1);
+  assert.equal(reads, 1);
+  const next = await restarted('POST', base + '/:id/revisions', { ...version, goal, sample: 'saudavel' }, created.id);
+  assert.equal(next.revisions[0].sqlComparison?.status, 'coincide');
+  assert.equal(next.revisions[1].sqlComparison, undefined);
+});
+
+test('preserva a evidência local e bloqueia reenvio quando a confirmação do POST se perde', async () => {
+  let submissions = 0;
+  const client = createPaymentSql(fakeEnv, async () => {
+    submissions++;
+    throw new Error('falha de rede simulada após o envio');
+  })!;
+  const invoke = routesFor(client);
+  const base = '/api/teams/requests';
+  const created = await invoke('POST', base, { goal: 'Conferir lote vazio', sample: 'vazio' });
+  const version = { version: 1 };
+  await invoke('POST', base + '/:id/authorize', version, created.id);
+  const local = await invoke('POST', base + '/:id/start', version, created.id);
+  const input = { ...version, ...client.target, queryDigest: client.queryDigest };
+  const compared = await invoke('POST', base + '/:id/databricks', input, created.id);
+  assert.equal(compared.revisions[0].sqlComparison?.status, 'indisponivel');
+  assert.equal(compared.revisions[0].sqlComparison?.statementId, undefined);
+  assert.deepEqual(local.revisions[0].evidence, compared.revisions[0].evidence);
+  assert.deepEqual(await invoke('POST', base + '/:id/databricks', input, created.id), compared);
+  assert.equal(submissions, 1);
+});
