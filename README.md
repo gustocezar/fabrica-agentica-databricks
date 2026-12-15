@@ -19,7 +19,7 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 - `server/ptyhost.ts`: os terminais são PTYs (`@lydell/node-pty` + `@xterm/headless`), porque a imagem do Apps não tem tmux nem zsh.
 - `server/lakebase.ts`: o SQLite local continua sendo o banco do dia a dia, e toda escrita vai em lotes para o Lakebase (schema `fabrica`, com o dono em cada linha). Um container novo restaura dali.
 - `apps/volume.mjs`: snapshot em tar.gz da pasta de cada pessoa no Volume, restaurado na primeira visita e salvo a cada minuto, se mudou, e no desligamento.
-- `server/volumes.ts`: uma pasta de um Volume pode ser a pasta de trabalho de um agente. Ela é espelhada no container e as mudanças voltam ao Volume em cerca de 2 s, com a identidade da pessoa.
+- `server/volumes.ts`: uma pasta do Volume pode ser espelhada no container e usada como pasta de trabalho do agente.
 - `apps/config.mjs` e `server/settings.ts`: as Configurações do app (modelos, permissões, MCP, skills, fuso) ficam em `<Volume>/_config/fabrica.json`, e só os administradores salvam.
 - `apps/principal.mjs`: só o app com o nome de `FABRICA_APP_PRINCIPAL` grava estado. Uma cópia do mesmo pacote (uma homologação, um app de teste) sobe sem espelho no Lakebase e sem snapshots no Volume.
 - Skills: um Job serverless publica no Volume a última release de `databricks/databricks-agent-skills`. A pessoa dispara em Configurações → Skills → "Atualizar agora", e o app reinstala.
@@ -89,6 +89,16 @@ node scripts/apps-sessoes-test.mjs <url-do-app>                # retomada de con
 ```
 
 Os testes de `tests/funcional` e `tests/performance` usam `FABRICA_APP_URL` e o perfil do ambiente testado.
+
+## Edições concorrentes no Volume
+
+Ative a prévia **Files API V3 with Large File Upload Support** no workspace e informe o hostname regional, sem protocolo, em `app.filesV3Host` na configuração do ambiente. Em configuração manual, use `FABRICA_FILES_V3_HOST`. A Fábrica compara o ETag da versão baixada com o ETag remoto e usa a mesma condição no PUT ou DELETE. Para criar um arquivo, exige que o caminho ainda esteja livre. [Files API do Databricks](https://docs.databricks.com/aws/en/volumes/files-api)
+
+No painel do agente, **Tentar novamente** refaz a conferência usando a versão de origem. **Conferir versão remota** guarda uma cópia em `.fabrica-volume-conflitos/` dentro do espelho. Compare e ajuste o arquivo local antes de escolher **Aplicar estado local**. Se outra sessão editar a versão revisada antes da confirmação, a alteração volta a ficar pendente.
+
+A Files API 2.0 permite baixar arquivos e criar arquivos novos sem sobrescrita. Alterações e exclusões de arquivos existentes ficam pendentes até estarem disponíveis a API 3.0 e uma versão verificável. Exclusões de diretórios existentes são conciliadas diretamente no Volume, porque diretórios não têm ETag. Enquanto o espelho local e seu estado estiverem disponíveis, retomar o agente preserva as edições locais pendentes.
+
+Sessões que usam a mesma pasta do Volume compartilham um espelho. Para trabalhar em uma pasta sobreposta, abra a mesma raiz do espelho e navegue até a subpasta.
 
 ## Armadilhas
 

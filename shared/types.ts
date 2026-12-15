@@ -260,6 +260,18 @@ export interface TaskTrace {
   };
 }
 
+export interface VolumeChange {
+  path: string;
+  kind: 'conflict' | 'unverified';
+  message: string;
+}
+
+export interface VolumeReview {
+  id: string;
+  path: string;
+  copy?: string;
+}
+
 export type ServerMessage =
   | { type: 'snapshot'; agents: Agent[]; alerts: Alert[]; teams: Team[] }
   | { type: 'agents'; agents: Agent[] }
