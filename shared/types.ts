@@ -185,15 +185,43 @@ export const PAYMENT_SAMPLES = {
   compensado: 'Valores divergentes com total correto',
   chave_extra: 'Pagamento inesperado',
   vazio: 'Lote vazio',
+  esquema_invalido: 'Lote sem coluna obrigatória',
+  tipo_incompativel: 'Lote com tipo incompatível',
+  coluna_opcional: 'Lote com coluna opcional',
+  indisponivel: 'Lote indisponível',
 } as const;
+
+export interface PaymentReconciliationRow {
+  key: string;
+  lines: number[];
+  expectedCents: number | null;
+  observedCents: number | null;
+  reason: 'ok' | 'ausente' | 'duplicado' | 'inesperado' | 'valor_divergente';
+}
+
+export interface PaymentEvidence {
+  revision: number;
+  attemptId: string;
+  verifier: string;
+  inputDigest: string;
+  checkedAt: number;
+  verdict: 'conforme' | 'bloqueado' | 'indisponivel';
+  schema: { status: 'compativel' | 'incompativel' | 'indisponivel'; issues: string[] };
+  reconciliation?: {
+    expectedTotalCents: number;
+    observedTotalCents: number;
+    rows: PaymentReconciliationRow[];
+  };
+}
 
 export interface PaymentPlanRevision {
   version: number;
   sample: keyof typeof PAYMENT_SAMPLES;
   plan: TeamPlan;
-  scope: { contract: string; mode: 'local-read-only'; maxBudgetUSD: 0; maxAttempts: 1 };
+  scope: { contract: string; inputDigest?: string; mode: 'local-read-only'; maxBudgetUSD: 0; maxAttempts: 1 };
   authorizedAt?: number;
   reservation?: { id: string; at: number };
+  evidence?: PaymentEvidence;
 }
 
 export interface PaymentPlanRequest {

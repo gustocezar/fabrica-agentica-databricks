@@ -1,13 +1,69 @@
 import { useEffect, useState } from 'react';
-import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision } from '../../../shared/types.ts';
+import { PAYMENT_SAMPLES, type PaymentEvidence, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentReconciliationRow } from '../../../shared/types.ts';
 import { api } from '../api.ts';
 
 const BASE = '/api/teams/requests';
 const INITIAL_GOAL = 'Conferir se o lote corresponde aos pagamentos esperados.';
 
-function revisionStatus(revision: PaymentPlanRevision): string {
+const verdictLabels: Record<PaymentEvidence['verdict'], string> = {
+  conforme: 'Lote conforme',
+  bloqueado: 'Lote bloqueado',
+  indisponivel: 'Entrada indisponível',
+};
+
+const reasonLabels: Record<PaymentReconciliationRow['reason'], string> = {
+  ok: 'Conforme',
+  ausente: 'Pagamento ausente',
+  duplicado: 'Pagamento duplicado',
+  inesperado: 'Pagamento inesperado',
+  valor_divergente: 'Valor divergente',
+};
+
+function revisionStatus(revision: PaymentPlanRevision, evidence?: PaymentEvidence): string {
+  if (evidence) return verdictLabels[evidence.verdict];
+  if (revision.evidence) return 'Evidência incompatível com a versão';
   if (revision.reservation) return 'Execução reservada';
-  return revision.authorizedAt !== undefined ? 'Autorizado para reserva' : 'Aguardando autorização';
+  return revision.authorizedAt !== undefined ? 'Autorizado para conferência' : 'Aguardando autorização';
+}
+
+function PaymentReport({ evidence }: { evidence: PaymentEvidence }) {
+  const { schema, reconciliation } = evidence;
+  const cents = (value: number | null) => value === null ? '—' : value.toLocaleString('pt-BR');
+  const schemaLabel = {
+    compativel: 'Esquema compatível',
+    incompativel: 'Esquema incompatível',
+    indisponivel: 'Esquema indisponível',
+  }[schema.status];
+  return (
+    <div>
+      <p><strong>{schemaLabel}</strong></p>
+      {schema.issues.length > 0 && <ul>{schema.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>}
+      {reconciliation ? (
+        <>
+          <p>Total em centavos · Esperado {cents(reconciliation.expectedTotalCents)} · Recebido {cents(reconciliation.observedTotalCents)}</p>
+          <div className="payment-table-scroll">
+            <table className="table payment-evidence-table" aria-label="Reconciliação por pagamento">
+              <thead>
+                <tr><th scope="col">Pagamento</th><th scope="col">Linhas</th><th scope="col">Esperado (centavos)</th><th scope="col">Recebido (centavos)</th><th scope="col">Resultado</th></tr>
+              </thead>
+              <tbody>
+                {reconciliation.rows.map((row) => (
+                  <tr key={row.key}>
+                    <th scope="row">{row.key}</th><td>{row.lines.join(', ') || '—'}</td><td>{cents(row.expectedCents)}</td>
+                    <td>{cents(row.observedCents)}</td><td>{reasonLabels[row.reason]}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : <p>Reconciliação bloqueada na etapa de esquema.</p>}
+      <p className="muted small">
+        Versão {evidence.revision} · Tentativa {evidence.attemptId} · Entrada <span title={evidence.inputDigest}>{evidence.inputDigest.slice(0, 12)}</span>
+        {' · '}{evidence.verifier} · <time dateTime={new Date(evidence.checkedAt).toISOString()}>{new Date(evidence.checkedAt).toLocaleString('pt-BR')}</time>
+      </p>
+    </div>
+  );
 }
 
 export function PaymentPlans() {
@@ -20,6 +76,10 @@ export function PaymentPlans() {
   const request = requests.find((item) => item.id === selected);
   const revision = request?.revisions.at(-1);
   const dirty = !revision || revision.plan.goal !== goal.trim() || revision.sample !== sample;
+  const savedEvidence = revision?.evidence;
+  const evidence = savedEvidence && savedEvidence.revision === revision?.version &&
+    savedEvidence.attemptId === revision.reservation?.id &&
+    (!revision.scope.inputDigest || savedEvidence.inputDigest === revision.scope.inputDigest) ? savedEvidence : undefined;
 
   useEffect(() => {
     let mounted = true;
@@ -89,7 +149,7 @@ export function PaymentPlans() {
           </select>
         </label>
         <div className="row wrap">
-          <button className="btn" disabled={busy || !dirty || !goal.trim()} onClick={() => submit('save')}>
+          <button className="btn" disabled={busy || !goal.trim() || (!dirty && revision?.authorizedAt === undefined)} onClick={() => submit('save')}>
             {revision ? 'Salvar nova versão' : 'Preparar plano'}
           </button>
           {error && <button className="btn ghost" disabled={busy} onClick={reload}>Atualizar pedidos</button>}
@@ -99,7 +159,7 @@ export function PaymentPlans() {
       {revision && (
         <>
           <h3>Versão {revision.version} · {PAYMENT_SAMPLES[revision.sample]}</h3>
-          <p role="status">{dirty ? 'Salve a edição antes de autorizar ou reservar.' : revisionStatus(revision)}</p>
+          <p role="status">{dirty ? 'Salve a edição antes de autorizar ou conferir.' : revisionStatus(revision, evidence)}</p>
           <ol>
             {revision.plan.tasks.map((task) => (
               <li key={task.id}>{task.title}. {task.description}{task.dependsOn.length > 0 && ` Depende de ${task.dependsOn.join(', ')}.`}</li>
@@ -110,15 +170,23 @@ export function PaymentPlans() {
           </p>
           <div className="row wrap">
             <button className="btn" disabled={busy || dirty || revision.authorizedAt !== undefined} onClick={() => submit('authorize')}>Autorizar esta versão</button>
-            <button className="btn primary" disabled={busy || dirty || revision.authorizedAt === undefined || Boolean(revision.reservation)} onClick={() => submit('start')}>Reservar execução</button>
+            <button className="btn primary" disabled={busy || dirty || revision.authorizedAt === undefined || Boolean(revision.evidence)} onClick={() => submit('start')}>
+              {busy ? 'Aguarde…' : revision.reservation && !revision.evidence ? 'Conferir execução reservada' : 'Conferir lote'}
+            </button>
           </div>
-          {revision.reservation && <p className="muted small">Reserva {revision.reservation.id} · Conferência pendente</p>}
+          {!dirty && evidence && <PaymentReport evidence={evidence} />}
+          {!dirty && revision.reservation && !revision.evidence && <p className="muted small">Reserva {revision.reservation.id} · Conferência pendente</p>}
           {request && request.revisions.length > 1 && (
             <details>
               <summary>Versões anteriores</summary>
               <ul>{request.revisions.slice(0, -1).map((old) => (
                 <li key={old.version}>
-                  Versão {old.version} · {PAYMENT_SAMPLES[old.sample]} · {old.reservation ? 'Reserva histórica' : 'Versão substituída'}
+                  {old.evidence ? (
+                    <details>
+                      <summary>Versão {old.version} · {verdictLabels[old.evidence.verdict]} · Evidência histórica</summary>
+                      <PaymentReport evidence={old.evidence} />
+                    </details>
+                  ) : <>Versão {old.version} · {PAYMENT_SAMPLES[old.sample]} · {old.reservation ? 'Reserva histórica' : 'Versão substituída'}</>}
                 </li>
               ))}</ul>
             </details>

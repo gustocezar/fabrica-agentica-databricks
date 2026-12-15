@@ -130,6 +130,23 @@ export function kvPut<T>(ns: string, id: string, value: T): void {
   mirror({ t: 'kv', ns, id, json, at });
 }
 
+export function kvGet<T>(ns: string, id: string): T | undefined {
+  const row = getDb().prepare('SELECT json FROM kv WHERE ns = ? AND id = ?').get(ns, id) as { json: string } | undefined;
+  return row ? JSON.parse(row.json) as T : undefined;
+}
+
+/** Substitui o registro somente se nenhum outro processo gravou desde a leitura. */
+export function kvReplace<T>(ns: string, id: string, previous: T, value: T): boolean {
+  const json = JSON.stringify(value);
+  const at = Date.now();
+  const result = getDb()
+    .prepare('UPDATE kv SET json = ?, updated_at = ? WHERE ns = ? AND id = ? AND json = ?')
+    .run(json, at, ns, id, JSON.stringify(previous));
+  if (!result.changes) return false;
+  mirror({ t: 'kv', ns, id, json, at });
+  return true;
+}
+
 export function kvAll<T>(ns: string): T[] {
   const rows = getDb().prepare(`SELECT json FROM kv WHERE ns = ? ORDER BY updated_at`).all(ns) as { json: string }[];
   return rows.map((r) => JSON.parse(r.json) as T);
