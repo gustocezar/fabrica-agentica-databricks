@@ -528,12 +528,17 @@ export class ScheduleError extends Error {
   }
 }
 
-interface QueueItem {
-  scheduleId: string;
+interface RunRequest {
   reason: string;
   kind: TriggerType;
   agentKey?: string;
   extra: string[];
+}
+
+interface QueueItem {
+  scheduleId: string;
+  manual?: RunRequest;
+  automatic?: RunRequest;
 }
 
 interface Watch {
@@ -567,6 +572,7 @@ function slug(s: string): string {
 
 export class Scheduler {
   private readonly store: Store;
+  private readonly runClaude: typeof runProcess;
   private readonly schedules = new Map<string, Schedule>();
   /** Runs por agendado, mais recente primeiro. */
   private readonly runs = new Map<string, Run[]>();
@@ -583,9 +589,11 @@ export class Scheduler {
   onRunFinished?: (schedule: Schedule, run: Run) => void;
   private agentStates = new Map<string, AgentState>();
   private timer: NodeJS.Timeout | null = null;
+  private stopped = false;
 
-  constructor(store: Store) {
+  constructor(store: Store, runClaude = runProcess) {
     this.store = store;
+    this.runClaude = runClaude;
     for (const s of kvAll<Schedule>('schedules')) this.schedules.set(s.id, s);
     for (const r of kvAll<Run>('runs')) {
       if (!this.schedules.has(r.scheduleId)) {
@@ -610,6 +618,7 @@ export class Scheduler {
 
   start(): void {
     if (this.timer) return;
+    this.stopped = false;
     for (const s of this.schedules.values()) {
       this.resetClock(s);
       this.watchFiles(s);
@@ -619,6 +628,7 @@ export class Scheduler {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.store.off('agents', this.onAgents);
@@ -649,6 +659,13 @@ export class Scheduler {
     const s: Schedule = { ...old, ...input, id, createdAt: old.createdAt, lastRunAt: old.lastRunAt };
     this.schedules.set(id, s);
     kvPut('schedules', id, s);
+    if (!s.enabled) {
+      const waiting = this.queue.find((q) => q.scheduleId === id);
+      if (waiting) {
+        if (waiting.manual) delete waiting.automatic;
+        else this.queue = this.queue.filter((q) => q !== waiting);
+      }
+    }
     this.resetClock(s);
     this.watchFiles(s);
     return this.view(s);
@@ -689,11 +706,14 @@ export class Scheduler {
   }
 
   private view(s: Schedule): ScheduleView {
+    const waiting = this.queue.find((q) => q.scheduleId === s.id);
     return {
       ...s,
       lastRun: this.runs.get(s.id)?.[0],
       running: this.active.has(s.id),
-      queued: this.queue.some((q) => q.scheduleId === s.id),
+      queued: Boolean(waiting),
+      queuedManual: Boolean(waiting?.manual),
+      queuePauseReason: waiting ? this.isPaused?.() ?? undefined : undefined,
       nextRunAt: this.nextRunAt(s),
     };
   }
@@ -714,6 +734,7 @@ export class Scheduler {
   // ---------------- gatilhos ----------------
 
   private tick(): void {
+    this.pump();
     const now = new Date();
     for (const s of this.schedules.values()) {
       if (!s.enabled) continue;
@@ -829,40 +850,50 @@ export class Scheduler {
    */
   enqueue(scheduleId: string, reason: string, kind: TriggerType, opts: { agentKey?: string; extra?: string[] } = {}): Queued {
     const s = this.require(scheduleId);
+    if (this.stopped) {
+      if (kind === 'manual') throw new ScheduleError(503, 'O agendador está encerrando.');
+      return 'coalesced';
+    }
+    if (kind !== 'manual' && !s.enabled) return 'coalesced';
     const paused = this.isPaused?.();
     if (paused) {
       if (kind === 'manual') throw new ScheduleError(429, `Pausado por orçamento: ${paused}`);
       return 'coalesced';
     }
-    const item: QueueItem = { scheduleId, reason, kind, agentKey: opts.agentKey, extra: opts.extra ?? [] };
     const waiting = this.queue.find((q) => q.scheduleId === scheduleId);
-    if (waiting) {
-      waiting.reason = reason;
-      waiting.kind = kind;
-      waiting.agentKey = opts.agentKey ?? waiting.agentKey;
-      waiting.extra = [...waiting.extra, ...item.extra].slice(-20);
-      return 'coalesced';
-    }
-    if (!this.active.has(scheduleId) && this.active.size < MAX_PARALLEL) {
-      this.startRun(s, item);
-      return 'started';
-    }
-    this.queue.push(item);
-    return 'queued';
+    const item: QueueItem = waiting ?? { scheduleId };
+    const source = kind === 'manual' ? 'manual' : 'automatic';
+    const previous = item[source];
+    item[source] = {
+      reason, kind,
+      agentKey: opts.agentKey ?? (previous?.kind === kind ? previous.agentKey : undefined),
+      extra: [...(previous?.extra ?? []), ...(opts.extra ?? [])].slice(-20),
+    };
+    if (!waiting) this.queue.push(item);
+    // Toda solicitação passa pela mesma fila e respeita os pedidos elegíveis que já esperavam.
+    this.pump();
+    if (!this.queue.includes(item)) return 'started';
+    return waiting ? 'coalesced' : 'queued';
   }
 
   private pump(): void {
-    if (this.isPaused?.()) return;
-    this.queue = this.queue.filter((q) => this.schedules.has(q.scheduleId));
-    while (this.active.size < MAX_PARALLEL) {
+    if (this.stopped || !this.queue.length) return;
+    this.queue = this.queue.filter((q) => {
+      const schedule = this.schedules.get(q.scheduleId);
+      return schedule && (q.manual || (schedule.enabled && q.automatic));
+    });
+    while (this.active.size < MAX_PARALLEL && !this.isPaused?.()) {
       const i = this.queue.findIndex((q) => !this.active.has(q.scheduleId));
       if (i < 0) return;
       const [item] = this.queue.splice(i, 1);
-      this.startRun(this.schedules.get(item.scheduleId)!, item);
+      const request = item.manual && item.automatic
+        ? { ...item.manual, extra: [...item.automatic.extra, ...item.manual.extra].slice(-20) }
+        : item.manual ?? item.automatic!;
+      this.startRun(this.schedules.get(item.scheduleId)!, request);
     }
   }
 
-  private startRun(s: Schedule, item: QueueItem): void {
+  private startRun(s: Schedule, item: RunRequest): void {
     const startedAt = Date.now();
     const run: Run = {
       id: randomUUID(),
@@ -893,14 +924,17 @@ export class Scheduler {
     );
   }
 
-  private async execute(s: Schedule, run: Run, item: QueueItem): Promise<Outcome> {
+  private async execute(s: Schedule, run: Run, item: RunRequest): Promise<Outcome> {
     const claude = await this.store.resolveClaude();
+    if (this.stopped || !this.schedules.has(s.id)) {
+      return { status: 'error', summary: 'Rodada interrompida antes de iniciar.', needs: [] };
+    }
     const sessionId = randomUUID();
     this.ownSessions.set(sessionId, Date.now() + 30 * 60_000);
     const previous = (this.runs.get(s.id) ?? []).find((r) => r.id !== run.id && r.status !== 'running' && r.summary)?.summary;
     const args = buildClaudeArgs({ scope: s.scope, model: s.model || defaultModel(), maxBudgetUSD: s.limits.maxBudgetUSD, sessionId });
     const prompt = buildPrompt(s, { reason: item.reason, extra: item.extra, previous });
-    const ex = await runProcess(claude, args, prompt, {
+    const ex = await this.runClaude(claude, args, prompt, {
       cwd: s.cwd,
       timeoutMs: s.limits.timeoutMin * 60_000,
       onSpawn: (child) => {
