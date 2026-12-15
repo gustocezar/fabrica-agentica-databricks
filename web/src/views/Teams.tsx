@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { RolePreset, TaskTrace, Team, TeamPlan, TeamTask } from '../../../shared/types.ts';
-import { api, useLive } from '../api.ts';
+import { api, onApps, useLive } from '../api.ts';
 import { PERMISSION_MODES, ago, usd } from '../util.ts';
 import { ModelOptions, useModels } from '../models.ts';
 import { StateDot } from '../components/StatePill.tsx';
 import { FolderInput } from '../components/FolderInput.tsx';
+import { PaymentPlans } from './PaymentPlans.tsx';
 
 const PHASE: Record<Team['phase'], { label: string; color: string }> = {
   working: { label: 'Trabalhando', color: '#0aac23' },
@@ -369,6 +370,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
   const [opts, setOpts] = useState({ challenge: true, worktrees: false, permissionMode: 'default', model: '', maxBudgetUSD: '' });
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const issuedTaskIds = useRef(new Set<string>());
 
   useEffect(() => {
     api<RolePreset[]>('/api/roles').then(setRoles).catch(() => {});
@@ -381,6 +383,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
       const r = await api<{ cwd: string; plan: TeamPlan & { costUSD?: number } }>('/api/teams/plan', { body: { goal, cwd, maxRoles, hint } });
       setCwd(r.cwd);
       setPlan(r.plan);
+      issuedTaskIds.current = new Set(r.plan.tasks.map((task) => task.id.trim().toUpperCase()));
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -447,6 +450,15 @@ function NewTeam({ onDone }: { onDone: () => void }) {
   }
 
   const roleIds = plan.roles.map((r) => r.id);
+  const taskIds = new Set(plan.tasks.map((task) => task.id.trim().toUpperCase()));
+  const addTask = () => {
+    const used = new Set([...issuedTaskIds.current, ...plan.tasks.flatMap((task) => task.dependsOn.map((dep) => dep.trim().toUpperCase()))]);
+    let number = 1;
+    while (used.has(`T${number}`)) number++;
+    const id = `T${number}`;
+    issuedTaskIds.current.add(id);
+    upd({ tasks: [...plan.tasks, { id, title: 'Nova tarefa', role: plan.roles[0]?.id ?? '', dependsOn: [] }] });
+  };
   return (
     <div className="team new-team">
       <h2>🧩 Revise o time “{plan.name}”</h2>
@@ -523,12 +535,17 @@ function NewTeam({ onDone }: { onDone: () => void }) {
               <td>
                 <input
                   className="mono"
+                  aria-label={`Dependências de ${t.id}`}
+                  aria-invalid={t.dependsOn.some((dep) => !taskIds.has(dep.trim().toUpperCase()))}
                   value={t.dependsOn.join(', ')}
                   onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, dependsOn: e.target.value.split(/[,\s]+/).filter(Boolean) } : x)) })}
                 />
+                {t.dependsOn.some((dep) => !taskIds.has(dep.trim().toUpperCase())) && (
+                  <small>Faltam {t.dependsOn.filter((dep) => !taskIds.has(dep.trim().toUpperCase())).join(', ')}</small>
+                )}
               </td>
               <td>
-                <button className="btn ghost small" onClick={() => upd({ tasks: plan.tasks.filter((_, j) => j !== i) })}>
+                <button className="btn ghost small" aria-label={`Remover tarefa ${t.id}`} onClick={() => upd({ tasks: plan.tasks.filter((_, j) => j !== i) })}>
                   ✕
                 </button>
               </td>
@@ -538,7 +555,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
       </table>
       <button
         className="btn ghost small"
-        onClick={() => upd({ tasks: [...plan.tasks, { id: `T${plan.tasks.length + 1}`, title: 'Nova tarefa', role: plan.roles[0]?.id ?? '', dependsOn: [] }] })}
+        onClick={addTask}
       >
         ＋ tarefa
       </button>
@@ -601,10 +618,17 @@ function NewTeam({ onDone }: { onDone: () => void }) {
 
 export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: string) => void; creating: boolean; setCreating: (v: boolean) => void }) {
   const { teams } = useLive();
+  const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
   return (
     <section className="view">
       {creating && <NewTeam onDone={() => setCreating(false)} />}
-      {!creating && !teams.length && (
+      {!creating && !onApps() && (
+        <button className="btn ghost" aria-expanded={paymentPlansOpen} onClick={() => setPaymentPlansOpen(!paymentPlansOpen)}>
+          Planos de conferência de pagamentos
+        </button>
+      )}
+      {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
+      {!creating && !teams.length && !paymentPlansOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.
         </div>

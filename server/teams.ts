@@ -2,19 +2,21 @@
 // → rodada de desafio → síntese.
 import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
 import { kvAll, kvPut, kvDelete } from './db.ts';
-import { HOME } from './config.ts';
+import { HOME, ON_APPS } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import type { Store } from './store.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { Team, TeamPlan, TeamRole, TeamTask, Agent } from '../shared/types.ts';
+import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 
 const execFileP = promisify(execFile);
+const PAYMENT_REQUESTS_NS = 'team-payment-requests';
 
 type RouteFn = (method: string, path: string, h: (req: IncomingMessage, res: ServerResponse, params: string[], url: URL) => Promise<void> | void, auth?: boolean) => void;
 interface Helpers {
@@ -86,7 +88,70 @@ function slug(s: string): string {
 
 export function readyTasks(team: Team, role?: string): TeamTask[] {
   const done = new Set(team.tasks.filter((t) => t.status === 'done').map((t) => t.id));
-  return team.tasks.filter((t) => t.status === 'todo' && (!role || t.role === role) && t.dependsOn.every((d) => done.has(d) || !team.tasks.some((x) => x.id === d)));
+  return team.tasks.filter((t) => t.status === 'todo' && (!role || t.role === role) && t.dependsOn.every((d) => done.has(d)));
+}
+
+function invalidPlan(message: string): never {
+  throw Object.assign(new Error(message), { status: 400 });
+}
+
+export function validatePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.roles) || !raw.roles.length) invalidPlan('o time precisa de ao menos um papel');
+  if (!Array.isArray(raw.tasks) || !raw.tasks.length) invalidPlan('o plano precisa de ao menos uma tarefa');
+  const strings = (value: unknown) => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+  if ([raw.goal, raw.name].some((value) => value !== undefined && typeof value !== 'string') ||
+      [raw.outOfScope, raw.acceptance].some((value) => value !== undefined && !strings(value))) {
+    invalidPlan('objetivo, nome ou critérios inválidos no plano');
+  }
+  const roles = new Set<string>();
+  for (const role of raw.roles) {
+    if (!role || typeof role.id !== 'string' || !role.id.trim() ||
+        [role.title, role.emoji, role.mission].some((value) => value !== undefined && typeof value !== 'string')) {
+      invalidPlan('identificador ou descrição do papel inválido');
+    }
+    const id = slug(role.id);
+    if (roles.has(id)) invalidPlan(`papel duplicado após normalização (${id})`);
+    roles.add(id);
+  }
+  // O comando fabrica done procura identificadores sem distinguir maiúsculas de minúsculas.
+  const tasks = new Map<string, TeamPlan['tasks'][number]>();
+  for (const task of raw.tasks) {
+    if (!task || typeof task.id !== 'string' || !task.id.trim() ||
+        typeof task.title !== 'string' || (task.description !== undefined && typeof task.description !== 'string') ||
+        !strings(task.dependsOn) || typeof task.role !== 'string' || !task.role.trim()) {
+      invalidPlan('identificador, papel ou dependências inválidas na tarefa');
+    }
+    if (!roles.has(slug(task.role))) invalidPlan(`tarefa ${task.id} tem papel desconhecido (${task.role})`);
+    const id = task.id.trim().toUpperCase();
+    if (tasks.has(id)) invalidPlan(`tarefa duplicada (${id})`);
+    tasks.set(id, { ...task, id, dependsOn: [...new Set(task.dependsOn.map((d) => d.trim().toUpperCase()))] });
+  }
+  const remaining = new Map<string, number>();
+  const downstream = new Map<string, string[]>();
+  const ready: string[] = [];
+  for (const task of tasks.values()) {
+    for (const dep of task.dependsOn) {
+      if (dep === task.id) invalidPlan(`tarefa ${task.id} depende de si mesma`);
+      if (!tasks.has(dep)) invalidPlan(`tarefa ${task.id} depende de uma tarefa que falta (${dep})`);
+      const dependents = downstream.get(dep) ?? [];
+      dependents.push(task.id);
+      downstream.set(dep, dependents);
+    }
+    if (task.dependsOn.length === 0) ready.push(task.id);
+    remaining.set(task.id, task.dependsOn.length);
+  }
+  for (const id of ready) {
+    for (const dependent of downstream.get(id) ?? []) {
+      const count = remaining.get(dependent)! - 1;
+      remaining.set(dependent, count);
+      if (count === 0) ready.push(dependent);
+    }
+  }
+  if (ready.length !== tasks.size) {
+    const blocked = [...remaining].filter(([, count]) => count > 0).map(([id]) => id);
+    invalidPlan(`dependência circular bloqueia as tarefas ${blocked.join(', ')}`);
+  }
+  return normalizePlan({ ...raw, tasks: [...tasks.values()] }, goal);
 }
 
 export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
@@ -111,6 +176,29 @@ export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
     tasks,
     outOfScope: raw.outOfScope ?? [],
     acceptance: raw.acceptance ?? [],
+  };
+}
+
+function paymentRevision(body: { goal?: unknown; sample?: unknown } | null, version: number): PaymentPlanRevision {
+  const goal = typeof body?.goal === 'string' ? body.goal.trim() : '';
+  if (!goal || goal.length > 2_000) invalidPlan('informe um objetivo de até 2.000 caracteres');
+  if (typeof body?.sample !== 'string' || !Object.hasOwn(PAYMENT_SAMPLES, body.sample)) invalidPlan('selecione um lote sintético');
+  const role = { id: 'qualidade', title: 'Qualidade de dados', emoji: '🔎', mission: 'Conferir o lote sintético.' };
+  return {
+    version,
+    sample: body.sample as PaymentPlanRevision['sample'],
+    plan: validatePlan({
+      name: 'conferencia-pagamentos',
+      goal,
+      roles: [role],
+      tasks: [
+        { id: 'T1', title: 'Conferir esquema', role: role.id, dependsOn: [], description: 'Conferir o identificador do pagamento e o valor em centavos.' },
+        { id: 'T2', title: 'Reconciliar pagamentos', role: role.id, dependsOn: ['T1'], description: 'Comparar chaves, ocorrências e valores esperados.' },
+      ],
+      acceptance: ['Identificar chaves ausentes, duplicadas ou inesperadas e valores divergentes.'],
+      outOfScope: ['Consultar fontes externas ou alterar pagamentos.'],
+    }, goal),
+    scope: { contract: 'pagamentos-v1', mode: 'local-read-only', maxBudgetUSD: 0, maxAttempts: 1 },
   };
 }
 
@@ -178,6 +266,7 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
 }
 
 export class Teams extends EventEmitter {
+  private paymentRequests = new Map<string, PaymentPlanRequest>();
   private teams = new Map<string, Team>();
   private store: Store;
   private timer: NodeJS.Timeout | null = null;
@@ -191,6 +280,15 @@ export class Teams extends EventEmitter {
     super();
     this.store = store;
     for (const t of kvAll<Team>('teams')) this.teams.set(t.id, t);
+    if (!ON_APPS) {
+      for (const request of kvAll<PaymentPlanRequest>(PAYMENT_REQUESTS_NS)) this.paymentRequests.set(request.id, request);
+    }
+  }
+
+  private savePaymentRequest(request: PaymentPlanRequest): PaymentPlanRequest {
+    kvPut(PAYMENT_REQUESTS_NS, request.id, request);
+    this.paymentRequests.set(request.id, request);
+    return request;
   }
 
   list(): Team[] {
@@ -262,14 +360,13 @@ export class Teams extends EventEmitter {
       if (m) raw = JSON.parse(m[0]);
     }
     if (!raw) throw new Error('o planejador não devolveu um plano válido');
-    return { ...normalizePlan(raw, goal), costUSD: out.total_cost_usd };
+    return { ...validatePlan(raw, goal), costUSD: out.total_cost_usd };
   }
 
   // ---------------- subir o time ----------------
 
   async create(plan: TeamPlan, cwd: string, options: Team['options']): Promise<Team> {
-    const p = normalizePlan(plan, plan.goal);
-    if (!p.roles.length) throw Object.assign(new Error('o time precisa de ao menos um papel'), { status: 400 });
+    const p = validatePlan(plan, typeof plan?.goal === 'string' ? plan.goal : '');
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
@@ -750,11 +847,12 @@ export class Teams extends EventEmitter {
 
   registerRoutes(route: RouteFn, h: Helpers): void {
     route('GET', '/api/teams', (_req, res) => h.json(res, 200, this.list()));
+    if (!ON_APPS) this.registerPaymentRoutes(route, h);
 
     route('POST', '/api/teams/plan', async (req, res) => {
       const b = await h.readBody<{ goal?: string; cwd?: string; maxRoles?: number; hint?: string }>(req);
-      const goal = b.goal?.trim();
-      const cwd = resolve((b.cwd ?? '').trim().replace(/^~/, HOME) || HOME);
+      const goal = typeof b?.goal === 'string' ? b.goal.trim() : '';
+      const cwd = resolve((typeof b?.cwd === 'string' ? b.cwd.trim().replace(/^~/, HOME) : '') || HOME);
       if (!goal) throw new h.HttpError(400, 'descreva o objetivo do time');
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new h.HttpError(400, `pasta não existe: ${cwd}`);
       let plan;
@@ -768,7 +866,7 @@ export class Teams extends EventEmitter {
 
     route('POST', '/api/teams', async (req, res) => {
       const b = await h.readBody<{ plan: TeamPlan; cwd: string; options?: Partial<Team['options']> }>(req);
-      if (!b.plan || !b.cwd) throw new h.HttpError(400, 'plano e pasta são obrigatórios');
+      if (!b?.plan || typeof b.cwd !== 'string' || !b.cwd.trim()) throw new h.HttpError(400, 'plano e pasta são obrigatórios');
       const cwd = resolve(b.cwd.replace(/^~/, HOME));
       if (!existsSync(cwd)) throw new h.HttpError(400, `pasta não existe: ${cwd}`);
       let maxBudgetUSD: number | undefined;
@@ -845,5 +943,58 @@ export class Teams extends EventEmitter {
       h.json(res, 200, { path: p, text: readFileSync(p, 'utf8').slice(0, 200_000) });
     });
 
+  }
+
+  private registerPaymentRoutes(route: RouteFn, h: Helpers): void {
+    const base = '/api/teams/requests';
+    type RevisionInput = { version?: unknown; goal?: unknown; sample?: unknown } | null;
+
+    const getRequest = (id: string) => {
+      const request = this.paymentRequests.get(id);
+      if (!request) throw new h.HttpError(404, 'pedido não encontrado');
+      return request;
+    };
+    const current = (id: string, version: unknown) => {
+      const request = getRequest(id);
+      const revision = request.revisions.at(-1)!;
+      if (!Number.isSafeInteger(version)) throw new h.HttpError(400, 'informe a versão do plano');
+      if (version !== revision.version) throw new h.HttpError(409, 'o plano mudou. Atualize o pedido antes de continuar.');
+      return { request, revision };
+    };
+    const replaceRevision = (request: PaymentPlanRequest, revision: PaymentPlanRevision) =>
+      this.savePaymentRequest({ ...request, updatedAt: Date.now(), revisions: [...request.revisions.slice(0, -1), revision] });
+
+    route('GET', base, (_req, res) => {
+      h.json(res, 200, [...this.paymentRequests.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+    });
+    route('GET', base + '/:id', (_req, res, [id]) => h.json(res, 200, getRequest(id)));
+    route('POST', base, async (req, res) => {
+      const revision = paymentRevision(await h.readBody<RevisionInput>(req), 1);
+      const record = this.savePaymentRequest({ id: randomUUID(), updatedAt: Date.now(), revisions: [revision] });
+      h.json(res, 201, record);
+    });
+    route('POST', base + '/:id/revisions', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      const { request, revision } = current(id, input?.version);
+      const next = paymentRevision(input, revision.version + 1);
+      h.json(res, 201, this.savePaymentRequest({ ...request, updatedAt: Date.now(), revisions: [...request.revisions, next] }));
+    });
+    route('POST', base + '/:id/authorize', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      const { request, revision } = current(id, input?.version);
+      const record = revision.authorizedAt !== undefined ? request : replaceRevision(request, { ...revision, authorizedAt: Date.now() });
+      h.json(res, 200, record);
+    });
+    route('POST', base + '/:id/start', async (req, res, [id]) => {
+      const input = await h.readBody<RevisionInput>(req);
+      // Conferência e reserva são síncronas no mesmo processo, após ler a requisição.
+      const { request, revision } = current(id, input?.version);
+      if (revision.reservation) return h.json(res, 200, request);
+      if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de reservar');
+      const pause = this.isGloballyPaused?.();
+      if (pause) throw new h.HttpError(409, pause);
+      const record = replaceRevision(request, { ...revision, reservation: { id: randomUUID(), at: Date.now() } });
+      h.json(res, 201, record);
+    });
   }
 }
