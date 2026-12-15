@@ -392,10 +392,10 @@ export function jwtExpiry(token: string | undefined): number | undefined {
 export async function probeUserToken(token: string): Promise<Record<string, unknown>> {
   const host = workspaceUrl();
   const auth = { Authorization: `Bearer ${token}` };
-  const t = async (name: string, fn: () => Promise<unknown>) => {
+  const t = async (name: string, fn: () => Promise<object>): Promise<[string, object]> => {
     const t0 = Date.now();
     try {
-      return [name, { ...(await fn() as object), ms: Date.now() - t0 }];
+      return [name, { ...await fn(), ms: Date.now() - t0 }];
     } catch (e) {
       return [name, { error: (e as Error).message, ms: Date.now() - t0 }];
     }
@@ -435,7 +435,7 @@ export async function probeUserToken(token: string): Promise<Record<string, unkn
     t('mcp_gmail', mcp('system.ai.gmail')),
     t('mcp_microsoft_365', mcp('system.ai.microsoft_365')),
   ]);
-  return Object.fromEntries(results as [string, unknown][]);
+  return Object.fromEntries(results);
 }
 
 // ---------------- MCPs do Unity Gateway ----------------
