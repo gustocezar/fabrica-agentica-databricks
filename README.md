@@ -64,6 +64,12 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 
 As etapas são `verificar`, `lakebase`, `arquivos`, `skills`, `job`, `pacote`, `enviar`, `app`, `deploy` e `permissoes`. `--etapas` roda só algumas, e rodar de novo atualiza sem recriar o que já existe. O setup confere se o gateway tem modelos Claude, cria o projeto Lakebase, o schema e o Volume, publica as skills, cria o Job, monta o pacote com o `app.yaml` do ambiente e sobe o app standalone, MEDIUM, com os recursos (warehouse, Lakebase, Volume e Job) e os escopos de usuário (`ai-gateway`, `sql`, `genie`, `mcp.*`, `sandbox`, `catalog.*` e `files`).
 
+## Dados compartilhados
+
+- A exportação de traces para o MLflow inclui custo, duração, consumo de tokens, chamadas, resultado e a relação entre spans do mesmo trace. Nomes, e-mails, IDs de sessão, conteúdo de ferramentas e mensagens do destino ficam de fora do payload.
+- O resumo opcional do Residente envia ao modelo métricas, horários e categorias de eventos e avisos. Cada agente recebe um número dentro do resumo.
+- Na revisão e na síntese, os repasses automáticos usam referências de tarefas, estado e métricas. Durante o desafio, `fabrica review` registra um parecer por tarefa e por revisor. A síntese recebe a contagem de pareceres de cada tarefa. Os relatórios de tarefa seguem disponíveis pelo painel do time.
+
 ## Testar
 
 A CI roda em Linux com Node 24 e tmux. Em um checkout limpo, com essas duas dependências disponíveis, reproduza as verificações com:
