@@ -191,6 +191,26 @@ export const PAYMENT_SAMPLES = {
   indisponivel: 'Lote indisponível',
 } as const;
 
+export const PAYMENT_SQL_SAMPLES = ['saudavel', 'duplicata', 'compensado', 'chave_extra', 'vazio'] as const;
+export type PaymentSqlSample = typeof PAYMENT_SQL_SAMPLES[number];
+
+export interface PaymentSqlTarget {
+  host: string;
+  warehouseId: string;
+}
+
+export interface PaymentSqlComparison {
+  id: string;
+  status: 'enviando' | 'pendente' | 'coincide' | 'diverge' | 'indisponivel';
+  target: PaymentSqlTarget;
+  queryDigest: string;
+  attemptId: string;
+  startedAt: number;
+  checkedAt?: number;
+  statementId?: string;
+  detail?: string;
+}
+
 export interface PaymentReconciliationRow {
   key: string;
   lines: number[];
@@ -222,6 +242,7 @@ export interface PaymentPlanRevision {
   authorizedAt?: number;
   reservation?: { id: string; at: number };
   evidence?: PaymentEvidence;
+  sqlComparison?: PaymentSqlComparison;
 }
 
 export interface PaymentPlanRequest {
