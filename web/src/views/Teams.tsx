@@ -114,12 +114,21 @@ function FileModal({ teamId, path, onClose }: { teamId: string; path: string; on
   );
 }
 
+const EVIDENCE_LABEL = {
+  passed: 'Evidência aprovada',
+  missing: 'Arquivo ausente no commit',
+  failed: 'O SHA-256 do arquivo diverge',
+  stale: 'Envio desatualizado',
+  unavailable: 'Não foi possível verificar o arquivo',
+};
+
 function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void }) {
   const { agents } = useLive();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [file, setFile] = useState<string | null>(null);
   const [traceId, setTraceId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nick, setNick] = useState('');
@@ -148,6 +157,19 @@ function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void 
     await api(`/api/teams/${encodeURIComponent(team.id)}/nick`, { body: { nick } }).catch((e) => setErr((e as Error).message));
   };
 
+  const verify = async (task: TeamTask) => {
+    const attempt = task.verificationAttempt;
+    if (!attempt?.submission) return;
+    setVerifying(task.id);
+    try {
+      await post('tasks/' + encodeURIComponent(task.id) + '/verify', {
+        attemptId: attempt.id, submissionId: attempt.submission.id,
+      });
+    } finally {
+      setVerifying(null);
+    }
+  };
+
   const col = (status: TeamTask['status'][], title: string) => (
     <div className="kcol">
       <div className="kcol-head">
@@ -157,6 +179,8 @@ function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void 
         .filter((t) => status.includes(t.status))
         .map((t) => {
           const role = team.roles.find((r) => r.id === t.role);
+          const submission = t.verificationAttempt?.submission;
+          const receipt = t.evidence?.find((item) => item.submission.id === submission?.id);
           return (
             <div key={t.id} className={`kcard ks-${t.status}`}>
               <div className="kcard-top">
@@ -164,6 +188,30 @@ function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void 
                 <span title={role?.title}>{role?.emoji}</span>
               </div>
               <div>{t.title}</div>
+              {t.verification && (
+                <div className="small">
+                  <div title={'SHA-256 esperado: ' + t.verification.sha256}>Verificação de <code>{t.verification.path}</code></div>
+                  <div>{receipt ? EVIDENCE_LABEL[receipt.result] : submission ? 'Aguardando verificação' : 'Aguardando envio do commit'}</div>
+                  {receipt && receipt.result !== 'passed' && <div className="muted">O agente precisa enviar novamente após a correção.</div>}
+                  {submission && !receipt && team.phase === 'working' && (
+                    <button className="btn small" disabled={verifying !== null} onClick={() => void verify(t)}>Verificar entrega</button>
+                  )}
+                  {!!t.evidence?.length && (
+                    <details>
+                      <summary>Histórico de evidências</summary>
+                      <ul>
+                        {[...t.evidence].reverse().map((item) => (
+                          <li key={item.submission.id}>
+                            {EVIDENCE_LABEL[item.result]} · commit <code title={item.submission.commit}>{item.submission.commit.slice(0, 10)}</code>
+                            {' · tentativa '}<code title={item.attemptId}>{item.attemptId.slice(0, 8)}</code>
+                            {' · contrato '}<code title={item.contractDigest}>{item.contractDigest.slice(0, 8)}</code>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
               {t.dependsOn.length > 0 && t.status === 'todo' && <div className="muted small">depende de {t.dependsOn.join(', ')}</div>}
               {(t.costUSD !== undefined || t.toolCalls !== undefined || t.durationMs !== undefined) && (
                 <div className="muted small mono">
@@ -522,6 +570,32 @@ function NewTeam({ onDone }: { onDone: () => void }) {
               <td>
                 <input value={t.title} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
                 {t.description && <div className="muted small">{t.description}</div>}
+                <details open={t.verification ? true : undefined}>
+                  <summary>Verificação de entrega</summary>
+                  <label className="row">
+                    <input type="checkbox" checked={!!t.verification} onChange={(e) => {
+                      const verification = e.target.checked ? { path: '', sha256: '' } : undefined;
+                      upd({ tasks: plan.tasks.map((task, j) => j === i ? { ...task, verification } : task) });
+                    }} />
+                    Exigir arquivo no commit
+                  </label>
+                  {t.verification && (
+                    <>
+                      <label>Arquivo relativo à raiz do Git
+                        <input value={t.verification.path} onChange={(e) => {
+                          const path = e.target.value;
+                          upd({ tasks: plan.tasks.map((task, j) => j === i && task.verification ? { ...task, verification: { ...task.verification, path } } : task) });
+                        }} />
+                      </label>
+                      <label>SHA-256 esperado
+                        <input className="mono" value={t.verification.sha256} maxLength={64} onChange={(e) => {
+                          const sha256 = e.target.value;
+                          upd({ tasks: plan.tasks.map((task, j) => j === i && task.verification ? { ...task, verification: { ...task.verification, sha256 } } : task) });
+                        }} />
+                      </label>
+                    </>
+                  )}
+                </details>
               </td>
               <td>
                 <select value={t.role} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)) })}>
