@@ -1,6 +1,6 @@
 {
   "name": "fabrica-agentica",
-  "version": "0.2.0-rc.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Runtime da Fábrica Agêntica no Databricks Apps (o package.json da raiz é o de desenvolvimento)",
   "type": "module",
