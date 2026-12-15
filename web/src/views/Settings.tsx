@@ -1,7 +1,7 @@
 // ⚙️ Configurações (Databricks Apps): ajustes que valem para o app inteiro, as skills oficiais da
 // Databricks (com o botão que dispara o Job de atualização) e os dados da instalação, só leitura.
 // Só administradores (FABRICA_ADMINS) salvam; os demais veem os valores.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.ts';
 import { useModels } from '../models.ts';
 
@@ -30,6 +30,9 @@ interface SquadStatus {
   effectiveMonthlyCapUSD: number | null;
   bonusMonthUSD: number;
   spentMonthUSD: number;
+  dailyHit: boolean;
+  monthlyHit: boolean;
+  periodKeys: Record<'day' | 'month', string>;
   limitHit: boolean;
   paused: boolean;
   reason: string | null;
@@ -270,16 +273,32 @@ export function SettingsView() {
 
 const fmtUsd = (v: number) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' }).format(v);
 
+interface SquadMutation {
+  persistence: { status: 'saved' | 'partial' | 'memory'; primary: 'lakebase' | 'volume' | null };
+}
+
+function persistenceNote({ persistence }: SquadMutation): string {
+  if (persistence.status === 'partial') return ' Alteração confirmada no Lakebase. A cópia no Volume ficou pendente.';
+  if (persistence.status === 'memory') return ' Alteração apenas em memória. Ela será perdida ao reiniciar.';
+  return '';
+}
+
 function SquadBudgetsCard({ admin }: { admin: boolean }) {
   const [squads, setSquads] = useState<SquadStatus[]>([]);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ id: '', name: '', members: '', dailyCapUSD: '50', monthlyCapUSD: '', action: 'pause' as 'warn' | 'pause' });
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
+  const [storage, setStorage] = useState<'ready' | 'pending' | 'memory'>('ready');
+  const [busy, setBusy] = useState(false);
+  const creditIds = useRef(new Map<string, string>());
 
   const load = () =>
-    api<{ squads: SquadStatus[] }>('/api/squads')
-      .then((r) => setSquads(r.squads ?? []))
+    api<{ squads: SquadStatus[]; storage: 'ready' | 'pending' | 'memory' }>('/api/squads')
+      .then((r) => {
+        setSquads(r.squads ?? []);
+        setStorage(r.storage ?? 'ready');
+      })
       .catch(() => {});
 
   useEffect(() => {
@@ -291,8 +310,9 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
   const save = async () => {
     setErr('');
     setMsg('');
+    setBusy(true);
     try {
-      await api('/api/squads', {
+      const saved = await api<SquadMutation>('/api/squads', {
         body: {
           id: draft.id || undefined,
           name: draft.name,
@@ -303,32 +323,65 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
         },
       });
       setEditing(false);
-      setMsg('Squad salva.');
+      setMsg('Orçamento da squad atualizado.' + persistenceNote(saved));
       await load();
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const resume = async (id: string, addUSD: number, period: 'day' | 'month') => {
+  const resume = async (squad: SquadStatus, period: 'day' | 'month') => {
     setErr('');
+    setMsg('');
+    setBusy(true);
     try {
-      await api(`/api/squads/${encodeURIComponent(id)}/resume`, { body: { addUSD, period } });
-      setMsg(`+${fmtUsd(addUSD)} liberados e agentes da squad retomados.`);
+      const periodKey = squad.periodKeys[period];
+      const key = `fabrica.squad-credit.${squad.id}.${period}.${periodKey}`;
+      let requestId = creditIds.current.get(key);
+      try { requestId ??= sessionStorage.getItem(key) ?? undefined; } catch {}
+      requestId ??= crypto.randomUUID();
+      creditIds.current.set(key, requestId);
+      try { sessionStorage.setItem(key, requestId); } catch {}
+      const result = await api<SquadMutation & {
+        squad: SquadStatus;
+        credit: { period: 'day' | 'month'; addUSD: number; replayed: boolean };
+        resumed: boolean;
+      }>(`/api/squads/${encodeURIComponent(squad.id)}/resume`, { body: { addUSD: 10, period, periodKey, requestId } });
+      creditIds.current.delete(key);
+      try { sessionStorage.removeItem(key); } catch {}
+      const periodName = result.credit.period === 'day' ? 'dia' : 'mês';
+      const credit = `${fmtUsd(result.credit.addUSD)} ${result.credit.replayed ? 'já registrados' : 'liberados'} para o ${periodName}.`;
+      const status = result.squad.paused
+        ? ` A squad continua pausada. ${result.squad.reason ?? ''}`
+        : result.resumed
+          ? ' Bloqueio de orçamento da squad removido.'
+          : result.squad.limitHit ? ` ${result.squad.reason ?? ''} A ação configurada é de aviso.` : '';
+      setMsg(credit + status + persistenceNote(result));
       await load();
     } catch (e) {
       setErr((e as Error).message);
+      await load();
+    } finally {
+      setBusy(false);
     }
   };
 
   const remove = async (id: string, name: string) => {
     if (!confirm(`Remover o orçamento da squad "${name}"?`)) return;
     setErr('');
+    setMsg('');
+    setBusy(true);
     try {
-      await api(`/api/squads/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const removed = await api<SquadMutation>(`/api/squads/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setMsg('Orçamento da squad removido.' + persistenceNote(removed));
       await load();
     } catch (e) {
       setErr((e as Error).message);
+      await load();
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -339,6 +392,7 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
         {admin && (
           <button
             className="btn small"
+            disabled={busy}
             onClick={() => {
               setDraft({ id: '', name: '', members: '', dailyCapUSD: '50', monthlyCapUSD: '', action: 'pause' });
               setEditing((v) => !v);
@@ -351,8 +405,10 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
       <p className="muted small">
         Consolida o gasto dos usuários da squad no Lakebase. Quando a ação é “Pausar agentes”, todos os agentes da squad param automaticamente ao atingir 100% mantendo o contexto para retomar.
       </p>
-      {msg && <div className="small muted">{msg}</div>}
-      {err && <div className="error small">{err}</div>}
+      {storage === 'pending' && <p className="error small" role="status">O destino principal do orçamento está indisponível. Os valores exibidos podem estar desatualizados.</p>}
+      {storage === 'memory' && <p className="muted small">As alterações de orçamento deste app ficam apenas em memória.</p>}
+      {msg && <div className="small muted" role="status">{msg}</div>}
+      {err && <div className="error small" role="alert">{err}</div>}
 
       {editing && admin && (
         <div className="cfg-fields" style={{ marginBottom: '12px', padding: '10px', border: '1px solid var(--line)', borderRadius: '8px' }}>
@@ -380,7 +436,7 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
             </select>
           </label>
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <button className="btn small primary" onClick={() => void save()}>
+            <button className="btn small primary" disabled={busy} onClick={() => void save()}>
               Salvar squad
             </button>
           </div>
@@ -415,6 +471,7 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
                   </span>
                 )}
               </div>
+              {s.limitHit && s.reason && <p className="muted small">{s.reason}</p>}
               {s.byUser.length > 0 && (
                 <div className="small muted">
                   Por pessoa: {s.byUser.map((u) => `${u.email}: ${fmtUsd(u.todayUSD)} hoje`).join(' · ')}
@@ -422,13 +479,19 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
               )}
               {admin && (
                 <div className="row wrap" style={{ gap: '6px' }}>
-                  {(s.paused || s.limitHit) && (
-                    <button className="btn small primary" onClick={() => void resume(s.id, 10, s.effectiveDailyCapUSD !== null ? 'day' : 'month')}>
-                      ▶ Liberar +US$ 10 e retomar
+                  {s.dailyHit && (
+                    <button className="btn small primary" disabled={busy} onClick={() => void resume(s, 'day')}>
+                      Liberar +US$ 10 no dia
+                    </button>
+                  )}
+                  {s.monthlyHit && (
+                    <button className="btn small primary" disabled={busy} onClick={() => void resume(s, 'month')}>
+                      Liberar +US$ 10 no mês
                     </button>
                   )}
                   <button
                     className="btn small ghost"
+                    disabled={busy}
                     onClick={() => {
                       setDraft({
                         id: s.id,
@@ -443,7 +506,7 @@ function SquadBudgetsCard({ admin }: { admin: boolean }) {
                   >
                     Editar
                   </button>
-                  <button className="btn small ghost" onClick={() => void remove(s.id, s.name)}>
+                  <button className="btn small ghost" disabled={busy} onClick={() => void remove(s.id, s.name)}>
                     Remover
                   </button>
                 </div>

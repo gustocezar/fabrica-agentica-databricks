@@ -340,6 +340,8 @@ class Setup:
             if m.get(k):
                 env[var] = m[k]
         env["TZ"] = self.cfg["app"].get("fuso") or "UTC"
+        if self.cfg["app"].get("filesV3Host"):
+            env["FABRICA_FILES_V3_HOST"] = self.cfg["app"]["filesV3Host"]
         p = self.cfg.get("permissoes", {})
         if p.get("modoPadrao"):
             env["FABRICA_DEFAULT_PERMISSION_MODE"] = p["modoPadrao"]

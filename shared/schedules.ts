@@ -68,6 +68,8 @@ export interface ScheduleView extends Schedule {
   lastRun?: Run;
   running: boolean;
   queued: boolean;
+  queuedManual?: boolean;
+  queuePauseReason?: string;
   nextRunAt?: number;
 }
 

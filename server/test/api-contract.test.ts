@@ -612,6 +612,11 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
   const SID = randomUUID();
   const encoded = TMP.replace(/[^a-zA-Z0-9]/g, '-');
   let agentId = '';
+  const waitForSessionState = (open: boolean) => until(async () => {
+    const sessions = (await api('/api/sessions', { headers: auth() })).json as { id: string; agentKey?: string; liveAgentKey?: string }[];
+    const session = sessions.find((item) => item.id === SID);
+    return session?.agentKey === agentId && (open ? session.liveAgentKey === agentId : !session.liveAgentKey);
+  }, 6000);
 
   before(() => {
     const dir = join(CLAUDE_DIR, 'projects', encoded);
@@ -675,6 +680,7 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
 
   test('encerrado, o agente retoma a própria conversa pelo painel (mesmo id, mesmo modo)', async () => {
     assert.equal((await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() })).status, 200);
+    assert.ok(await waitForSessionState(false), 'a lista deveria publicar o encerramento antes da retomada');
     const r = await api(`/api/agents/${agentId}/resume`, { method: 'POST', headers: auth(), body: { prompt: 'continue' } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(r.json.reused, true);
@@ -688,14 +694,13 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
   });
 
   test('pela lista, uma conversa encerrada reaproveita o agente que a usou', async () => {
-    await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() });
-    const s = await until(async () => {
-      const x = ((await api('/api/sessions', { headers: auth() })).json as any[]).find((y) => y.id === SID);
-      return !x.liveAgentKey && x.agentKey === agentId;
-    }, 6000);
-    assert.ok(s, 'depois de encerrar, a sessão deveria apontar o agente sem estar aberta');
+    // O store publica o agente retomado no próximo ciclo. Observe esse estado antes
+    // de encerrá-lo para o polling abaixo não aceitar a janela da sessão anterior.
+    assert.ok(await waitForSessionState(true), 'a lista deveria mostrar a sessão retomada antes do encerramento');
+    assert.equal((await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() })).status, 200);
+    assert.ok(await waitForSessionState(false), 'depois de encerrar, a sessão deveria apontar o agente sem estar aberta');
     const r = await api(`/api/sessions/${SID}/resume`, { method: 'POST', headers: auth(), body: {} });
-    assert.equal(r.status, 201);
+    assert.equal(r.status, 201, JSON.stringify(r.json));
     assert.equal(r.json.reused, true);
     assert.equal(r.json.agent.id, agentId);
   });
@@ -892,6 +897,24 @@ describe('times (teams)', () => {
     assert.deepEqual(r.json, []);
   });
 
+  test('worktree solicitada fora de um Git devolve 400 antes de registrar ou iniciar time', async () => {
+    const cwd = mkdtempSync(join(TMP, 'sem-git-'));
+    const r = await api('/api/teams', { method: 'POST', headers: auth(), body: {
+      cwd,
+      plan: {
+        name: 'Teste',
+        goal: 'Isolar trabalho',
+        roles: [{ id: 'dev', title: 'Dev' }],
+        tasks: [{ id: 'T1', title: 'Testar isolamento', role: 'dev', dependsOn: [] }],
+      },
+      options: { worktrees: true },
+    } });
+    assert.equal(r.status, 400);
+    assert.match(r.json.error, /repositório Git/);
+    assert.equal(existsSync(join(cwd, '.fabrica')), false);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+  });
+
   test('plan sem objetivo devolve 400 (sem chamar o Claude)', async () => {
     for (const body of [{}, { goal: '   ' }]) {
       const r = await api('/api/teams/plan', { method: 'POST', headers: auth(), body });
@@ -924,6 +947,99 @@ describe('times (teams)', () => {
   test('criar time com pasta inexistente devolve 400', async () => {
     const r = await api('/api/teams', { method: 'POST', headers: auth(), body: { plan: { roles: [] }, cwd: join(TMP, 'nao-existe') } });
     assert.equal(r.status, 400);
+  });
+
+  test('rejeita dependências, papéis e IDs inválidos antes de criar sessões ou diretórios', async () => {
+    const cwd = mkdtempSync(join(TMP, 'plano-invalido-'));
+    const task = (id: string, ...dependsOn: string[]) => ({ id, title: id, role: 'dados', dependsOn });
+    const plan = { name: 'teste', goal: 'Avaliar plano', roles: [{ id: 'dados', title: 'Dados' }] };
+    const cases = [
+      { tasks: [task('T1'), task('t1')], reason: /duplicada.*T1/ },
+      { tasks: [task('T1', 'T2')], reason: /T1.*falta.*T2/ },
+      { tasks: [task('T1', 'T1')], reason: /T1.*si mesma/ },
+      { tasks: [task('T1', 'T2'), task('T2', 'T1')], reason: /circular.*T1.*T2/ },
+      { tasks: [{ ...task('T1'), role: 'outro' }], reason: /T1.*papel desconhecido/ },
+      { roles: [...plan.roles, { id: 'Dados' }], tasks: [task('T1')], reason: /papel duplicado/ },
+    ];
+    for (const { reason, ...input } of cases) {
+      const result = await api('/api/teams', { method: 'POST', headers: auth(), body: { cwd, plan: { ...plan, ...input } } });
+      assert.equal(result.status, 400);
+      assert.match(result.json.error, reason);
+    }
+    assert.equal(existsSync(join(cwd, '.fabrica')), false);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+  });
+
+  test('persiste planos sintéticos e reserva somente a revisão atual autorizada', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const input = { goal: 'Conferir pagamentos', sample: 'duplicata' };
+    assert.equal((await post(base, { ...input, sample: '__proto__' })).status, 400);
+    const created = await post(base, { ...input, authorizedAt: 1 });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.json.revisions[0].plan.tasks.map((task: { dependsOn: string[] }) => task.dependsOn), [[], ['T1']]);
+    const path = `${base}/${created.json.id}`;
+    assert.equal((await post(path + '/start', { version: 1, authorizedAt: 1 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 1 })).status, 200);
+    const revised = await post(path + '/revisions', { ...input, sample: 'saudavel', version: 1 });
+    assert.equal(revised.status, 201);
+    assert.equal(revised.json.revisions[1].authorizedAt, undefined);
+    assert.equal((await post(path + '/authorize', { version: 1 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 1 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 2 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 2 })).status, 200);
+    const starts = await Promise.all([post(path + '/start', { version: 2 }), post(path + '/start', { version: 2 })]);
+    assert.deepEqual(starts.map((r) => r.status).sort(), [200, 201]);
+    const reservation = starts[0].json.revisions[1].reservation.id;
+    assert.equal(starts[1].json.revisions[1].reservation.id, reservation);
+    const evidence = starts[0].json.revisions[1].evidence;
+    assert.equal(evidence.verdict, 'conforme');
+    assert.equal(evidence.attemptId, reservation);
+    assert.equal(evidence.revision, 2);
+    assert.equal(evidence.inputDigest, starts[0].json.revisions[1].scope.inputDigest);
+    assert.deepEqual(starts[1].json.revisions[1].evidence, evidence);
+    assert.deepEqual((await api(path, { headers: auth() })).json.revisions[1].evidence, evidence);
+    const next = await post(path + '/revisions', { ...input, version: 2, evidence });
+    assert.equal(next.status, 201);
+    assert.deepEqual(next.json.revisions[1].evidence, evidence);
+    assert.equal(next.json.revisions[2].evidence, undefined);
+    assert.equal((await post(path + '/start', { version: 2 })).status, 409);
+    assert.equal((await post(path + '/start', { version: 3 })).status, 409);
+    assert.equal((await post(path + '/authorize', { version: 3 })).status, 200);
+    const checked = await post(path + '/start', { version: 3 });
+    assert.equal(checked.status, 201);
+    assert.equal(checked.json.revisions[2].evidence.verdict, 'bloqueado');
+    assert.deepEqual(checked.json.revisions[2].evidence.reconciliation.rows[0].lines, [1, 2]);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+    const persisted = db.kvAll<import('../../shared/types.ts').PaymentPlanRequest>('team-payment-requests');
+    assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
+  });
+
+  test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const created = await post(base, { goal: 'Conferir pagamentos', sample: 'esquema_invalido' });
+    assert.equal(created.status, 201);
+    const record = created.json;
+    const path = `${base}/${record.id}`;
+    const [revision] = record.revisions;
+    revision.authorizedAt = 1;
+    const originalDigest = revision.scope.inputDigest;
+    revision.scope.inputDigest = 'entrada-alterada';
+    db.kvPut('team-payment-requests', record.id, record);
+    assert.equal((await post(path + '/start', { version: 1 })).status, 409);
+    assert.equal(db.kvGet<typeof record>('team-payment-requests', record.id)?.revisions[0].reservation, undefined);
+    delete revision.scope.inputDigest;
+    revision.reservation = { id: randomUUID(), at: 2 };
+    db.kvPut('team-payment-requests', record.id, record);
+    const recovered = await post(path + '/start', { version: 1 });
+    assert.equal(recovered.status, 200);
+    const evidence = recovered.json.revisions[0].evidence;
+    assert.equal(evidence.attemptId, revision.reservation.id);
+    assert.equal(evidence.inputDigest, originalDigest);
+    assert.equal(evidence.schema.status, 'incompativel');
+    assert.equal(evidence.reconciliation, undefined);
+    assert.deepEqual((await post(path + '/start', { version: 1 })).json.revisions[0].evidence, evidence);
   });
 
   test(
