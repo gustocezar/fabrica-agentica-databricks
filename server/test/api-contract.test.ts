@@ -892,6 +892,24 @@ describe('times (teams)', () => {
     assert.deepEqual(r.json, []);
   });
 
+  test('worktree solicitada fora de um Git devolve 400 antes de registrar ou iniciar time', async () => {
+    const cwd = mkdtempSync(join(TMP, 'sem-git-'));
+    const r = await api('/api/teams', { method: 'POST', headers: auth(), body: {
+      cwd,
+      plan: {
+        name: 'Teste',
+        goal: 'Isolar trabalho',
+        roles: [{ id: 'dev', title: 'Dev' }],
+        tasks: [{ id: 'T1', title: 'Testar isolamento', role: 'dev', dependsOn: [] }],
+      },
+      options: { worktrees: true },
+    } });
+    assert.equal(r.status, 400);
+    assert.match(r.json.error, /repositório Git/);
+    assert.equal(existsSync(join(cwd, '.fabrica')), false);
+    assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
+  });
+
   test('plan sem objetivo devolve 400 (sem chamar o Claude)', async () => {
     for (const body of [{}, { goal: '   ' }]) {
       const r = await api('/api/teams/plan', { method: 'POST', headers: auth(), body });
