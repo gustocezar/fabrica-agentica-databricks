@@ -249,9 +249,9 @@ function ScheduleCard({ s, onEdit, onChanged, onOpen }: { s: ScheduleView; onEdi
           </div>
           <div className="muted small mono">{tilde(s.cwd)}</div>
         </div>
-        <label className="check switch" title={s.enabled ? 'Pausar: os gatilhos param; “Rodar agora” continua' : 'Ativar os gatilhos'}>
+        <label className="check switch" title={s.enabled ? 'Pausar gatilhos automáticos e manter pedidos manuais' : 'Ativar os gatilhos'}>
           <input type="checkbox" checked={s.enabled} disabled={busy} onChange={() => act(() => api(`/api/schedules/${enc(s.id)}`, { body: { ...toInput(s), enabled: !s.enabled } }))} />
-          {s.enabled ? 'ativo' : 'pausado'}
+          {s.enabled ? 'gatilhos ativos' : 'gatilhos desligados'}
         </label>
       </div>
 
@@ -291,12 +291,17 @@ function ScheduleCard({ s, onEdit, onChanged, onOpen }: { s: ScheduleView; onEdi
           <span className="spinner" /> rodando agora…
         </div>
       )}
-      {!s.running && s.queued && <div className="muted small">⏳ na fila: entra quando houver vaga</div>}
+      {s.queued && (
+        <div className="muted small">
+          ⏳ {s.queuedManual ? 'Rodada manual na fila' : 'Rodada automática na fila'}
+          {s.queuePauseReason ? ` · aguarda orçamento (${s.queuePauseReason})` : ' · aguarda uma vaga'}
+        </div>
+      )}
       {s.enabled && s.nextRunAt && <div className="muted small">Próxima rodada em {until(s.nextRunAt)}</div>}
 
       <div className="sched-actions">
-        <button className="btn primary small" disabled={busy || s.running || s.queued} onClick={() => act(() => api(`/api/schedules/${enc(s.id)}/run`, { body: {} }))}>
-          ▶ Rodar agora
+        <button className="btn primary small" disabled={busy || s.queuedManual} onClick={() => act(() => api(`/api/schedules/${enc(s.id)}/run`, { body: {} }))}>
+          {s.queuedManual ? 'Rodada manual na fila' : s.running || s.queued ? '＋ Enfileirar rodada manual' : '▶ Rodar agora'}
         </button>
         <button className="btn ghost small" onClick={onEdit}>
           Editar
@@ -493,7 +498,7 @@ function TriggersEditor({ triggers, agents, onChange }: { triggers: Trigger[]; a
           ＋ Agente parar
         </button>
       </div>
-      <div className="muted small">“Rodar agora” está sempre disponível, mesmo sem gatilhos.</div>
+      <div className="muted small">“Rodar agora” também funciona com os gatilhos desligados, quando há orçamento.</div>
     </div>
   );
 }
@@ -619,7 +624,7 @@ function ScheduleForm({ initial, editingId, recipes, onDone, onCancel }: { initi
         </div>
 
         <label className="check sched-enabled">
-          <input type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Gatilhos ativos (“Rodar agora” funciona mesmo pausado)
+          <input type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Gatilhos ativos. Os pedidos manuais continuam disponíveis com orçamento.
         </label>
 
         {err && <div className="error">{err}</div>}
