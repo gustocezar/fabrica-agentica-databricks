@@ -185,6 +185,10 @@ select:focus, input:focus, textarea:focus { border-color: var(--accent); }
 .drawer-detail.st-needs_you { border-left-color: var(--critical); }
 .drawer-detail.st-working { border-left-color: var(--good); }
 .drawer-detail.st-waiting { border-left-color: var(--warn); }
+.volume-sync { max-height: min(40vh, 320px); overflow: auto; overflow-wrap: anywhere; border-left-color: var(--warn); }
+.volume-change { margin-top: 8px; display: grid; gap: 4px; }
+.volume-change .row { flex-wrap: wrap; gap: 6px; }
+.volume-review p { margin: 6px 0; }
 .drawer-actions { display: flex; gap: 8px; padding: 10px 16px; flex-wrap: wrap; align-items: center; }
 .tabs { display: flex; gap: 2px; padding: 0 16px; border-bottom: 1px solid var(--line); }
 .tab { background: none; border: 0; padding: 8px 12px; cursor: pointer; color: var(--text-2); border-bottom: 2px solid transparent; }
