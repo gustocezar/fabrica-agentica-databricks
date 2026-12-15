@@ -64,9 +64,20 @@ As etapas são `verificar`, `lakebase`, `arquivos`, `skills`, `job`, `pacote`, `
 
 ## Testar
 
+A CI roda em Linux com Node 24 e tmux. Em um checkout limpo, com essas duas dependências disponíveis, reproduza as verificações com:
+
 ```bash
-npm test    # testes do servidor (node --test)
+npm ci
+npm run typecheck
+npm run build
+(
+  test_dir="$(mktemp -d)" || exit 1
+  trap 'rm -rf -- "$test_dir"' EXIT
+  FABRICA_HOME="$test_dir/fabrica" FABRICA_CLAUDE_DIR="$test_dir/claude" npm test
+)
 ```
+
+O TypeScript confere o servidor e o frontend. A suíte do servidor cobre lógica, contratos HTTP e WebSocket, PTY e sessões tmux. Ela usa fixtures e serviços locais simulados, sem precisar de acesso ao Databricks nem ao Claude.
 
 Contra um app no ar, com um token OAuth da pessoa (o proxy do Apps recusa PAT):
 
