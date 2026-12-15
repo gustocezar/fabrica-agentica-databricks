@@ -332,3 +332,32 @@ describe('Transcripts: conta toolCalls e captura spans LLM + ferramentas', () =>
     assert.equal(summary.spans?.[1].endedAt, Date.parse(t2));
   });
 });
+
+test('gasto mensal sobrevive à limpeza, à recarga e à virada do mês', (t) => {
+  const day = (month: number, date: number, hour = 12) => new Date(2033, month - 1, date, hour).getTime();
+  t.mock.timers.enable({ apis: ['Date'], now: day(1, 31) });
+  const store = new FakeStore();
+  const teams = { list: () => [] } as never;
+  const residente = new Residente(store as never, teams);
+  residente.start();
+  const session = (id: string, startedAt: number, costUSD: number) =>
+    ({ key: id, sessionId: id, name: id, startedAt, costUSD }) as Agent;
+  const continuing = (cost: number) => session('mensal-a', day(1, 31, 8), cost);
+  store.emit('agents', [continuing(4)]);
+  t.mock.timers.setTime(day(2, 2));
+  store.emit('agents', [continuing(10)]);
+  assert.equal(residente.spendThisMonth(), 6);
+  t.mock.timers.setTime(day(2, 20));
+  store.emit('agents', [session('mensal-b', day(2, 20, 8), 5)]);
+  assert.equal(residente.spendThisMonth(), 11);
+  assert.equal(residente.state().spend.today, 5);
+  const restored = new Residente(new FakeStore() as never, teams);
+  assert.equal(restored.spendThisMonth(), 11);
+  assert.equal(restored.state().spend.today, 5);
+  t.mock.timers.setTime(day(2, 27));
+  store.emit('agents', [session('mensal-c', day(2, 27, 8), 3)]);
+  t.mock.timers.setTime(day(3, 1));
+  store.emit('agents', []);
+  assert.equal(residente.spendThisMonth(), 0);
+  assert.equal(residente.spendSince(day(2, 25)), 3);
+});
