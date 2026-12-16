@@ -8,6 +8,7 @@ interface Source {
   dimensions: Field[];
   amount: Field;
   minimumGroup: number;
+  dateKey?: Field;
 }
 const column = /^[a-z_][a-z0-9_]*$/;
 const qualified = /^[a-z_]\w*\.[a-z_]\w*\.[a-z_]\w*$/;
@@ -25,18 +26,24 @@ export function catalogSources(raw = process.env.FABRICA_RELATORIO_UC_FONTES): S
     const sources: Source[] = [];
     for (const entry of value as Source[]) {
       if (!entry || typeof entry.table !== 'string' || !qualified.test(entry.table) ||
-          sources.some((other) => other.table === entry.table) || !label(entry.label) || !field(entry.amount) ||
+          sources.some((other) => other.table === entry.table) || !label(entry.label) || !field(entry.amount) || (entry.dateKey !== undefined && !field(entry.dateKey)) ||
           !Array.isArray(entry.dimensions) || !entry.dimensions.length || entry.dimensions.length > 12 ||
           !entry.dimensions.every(field) || !Number.isSafeInteger(entry.minimumGroup) ||
           entry.minimumGroup < 2 || entry.minimumGroup > 1000) return [];
       sources.push({ table: entry.table, label: entry.label, dimensions: entry.dimensions.map(cleanField),
-        amount: cleanField(entry.amount), minimumGroup: entry.minimumGroup });
+        amount: cleanField(entry.amount), minimumGroup: entry.minimumGroup, ...(entry.dateKey && { dateKey: cleanField(entry.dateKey) }) });
     }
     return sources;
   } catch { return []; }
 }
 
-export function planCatalogReport(prompt: string, sources: Source[], warehouse?: PaymentSqlTarget): CatalogReportSpec | string {
+function validDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const stamp = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value;
+}
+
+export function planCatalogReport(prompt: string, sources: Source[], warehouse?: PaymentSqlTarget, range?: unknown): CatalogReportSpec | string {
   if (!warehouse || !sources.length) return 'Configure as tabelas autorizadas e o warehouse para consultar o Unity Catalog.';
   const text = normalize(prompt);
   const names: string[] = text.match(/\b[a-z_]\w*\.[a-z_]\w*\.[a-z_]\w*\b/g) ?? [];
@@ -51,17 +58,30 @@ export function planCatalogReport(prompt: string, sources: Source[], warehouse?:
   const dimensions = source.dimensions.filter((item) => group === normalize(item.label) || group === item.column);
   if (dimensions.length !== 1) return 'Indique uma dimensão autorizada com “por”, usando um dos rótulos da fonte.';
   if (!/\b(?:quantidade|contagem|total|soma|valor|volume|compare|comparar|resum[oa])\b/.test(intent)) return 'Peça a quantidade ou a soma por uma dimensão autorizada.';
-  return { source: 'catalog', title: source.label + ' por ' + dimensions[0].label, period: 'Captura integral no momento da consulta',
-    table: source.table, dimension: dimensions[0], amount: source.amount, minimumGroup: source.minimumGroup, warehouse };
+  const { from, to } = (range ?? {}) as { from?: unknown; to?: unknown };
+  const hasRange = range !== undefined;
+  if (hasRange && (!source.dateKey || !validDate(from) || !validDate(to) || from > to)) {
+    return 'Informe um período válido, com início e fim, para uma fonte com filtro por data.';
+  }
+  const dateRange = validDate(from) && validDate(to) ? { from, to } : undefined;
+  const period = dateRange && source.dateKey
+    ? source.dateKey.label + ' · ' + dateRange.from + ' a ' + dateRange.to + ' (inclusive)'
+    : 'Captura integral no momento da consulta';
+  return { source: 'catalog', title: source.label + ' por ' + dimensions[0].label, period,
+    table: source.table, dimension: dimensions[0], amount: source.amount, minimumGroup: source.minimumGroup,
+    ...(source.dateKey && { dateKey: source.dateKey }), ...(dateRange && { dateRange }), warehouse };
 }
 
 export function catalogQuery(spec: CatalogReportSpec) {
+  const dates = spec.dateKey && spec.dateRange;
+  const where = dates ? ' WHERE IDENTIFIER(:dateKey) BETWEEN CAST(:from AS INT) AND CAST(:to AS INT)' : '';
+  const rangeParams = dates ? { dateKey: spec.dateKey!.column, from: dates.from.replaceAll('-', ''), to: dates.to.replaceAll('-', '') } : {};
   return {
     statement: 'SELECT CAST(IDENTIFIER(:dimension) AS STRING) AS grupo, COUNT(*) AS quantidade, ' +
       'CAST(COALESCE(SUM(IDENTIFIER(:amount)), 0) AS STRING) AS valor ' +
-      'FROM IDENTIFIER(:table) GROUP BY 1 HAVING COUNT(*) >= CAST(:minimum AS BIGINT) ORDER BY quantidade DESC, grupo',
+      'FROM IDENTIFIER(:table)' + where + ' GROUP BY 1 HAVING COUNT(*) >= CAST(:minimum AS BIGINT) ORDER BY quantidade DESC, grupo',
     parameters: Object.entries({ dimension: spec.dimension.column, amount: spec.amount.column,
-      table: spec.table, minimum: String(spec.minimumGroup) }).map(([name, value]) => ({ name, value, type: 'STRING' as const })),
+      table: spec.table, minimum: String(spec.minimumGroup), ...rangeParams }).map(([name, value]) => ({ name, value, type: 'STRING' as const })),
   };
 }
 
