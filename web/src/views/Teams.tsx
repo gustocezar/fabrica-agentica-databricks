@@ -624,7 +624,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
 export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: string) => void; creating: boolean; setCreating: (v: boolean) => void }) {
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
-  const [paymentReportsOpen, setPaymentReportsOpen] = useState(() => reportLinkParams().has('pedido') || reportLinkParams().has('relatorio'));
+  const [paymentReportsOpen, setPaymentReportsOpen] = useState(() => reportLinkParams().has('pedido') || reportLinkParams().has('solicitacao') || reportLinkParams().has('relatorio'));
   const [reportsAvailable, setReportsAvailable] = useState(!onApps());
   useEffect(() => {
     if (onApps()) api<{ catalog?: unknown[] }>('/api/payment-reports/config')
@@ -645,7 +645,7 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
         </button>
       )}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
-      {!creating && reportsAvailable && paymentReportsOpen && <PaymentReports />}
+      {!creating && paymentReportsOpen && <PaymentReports />}
       {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.

@@ -123,7 +123,7 @@ Para abrir o painel com seleção automática de porta, execute `npm run start:l
 
 O Databricks Apps permite copiar o link de uma revisão verificada e abrir o relatório após autenticação. A revisão pertence à sessão de quem a gerou. Cada pessoa que tem acesso à fonte pode gerar sua própria revisão. Colar um link em um chat não concede acesso a uma revisão de outra pessoa.
 
-A integração com um bot do Teams pode abrir um pedido pré-preenchido via `#teams?pedido=<texto codificado com URLSearchParams>`. O fragmento é lido na interface; a consulta só começa após a autorização no painel. Esse caminho é para chat privado. O bot deve oferecer um botão para a página autenticada e evitar incluir dados sensíveis no cartão ou no endereço. Ligar a recepção de mensagens ao Teams depende do registro e da instalação do app no tenant. Uma aba incorporada também depende de HTTPS, configuração de domínios e autenticação aceitas pelo Teams.
+O [bot da Fábrica para Microsoft Teams](../integrations/teams/README.md) recebe pedidos em chat pessoal e devolve um cartão com o link do Databricks App. O link transporta um pedido cifrado, expira em 30 minutos e exige a sessão autorizada da galeria para abrir. A pessoa revisa o pedido e autoriza a consulta no Databricks. A recepção de mensagens ao vivo depende do registro e da instalação do bot no tenant.
 
 - [Receber mensagens de texto de um agente do Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/conversation-messages)
 - [Autenticação OAuth em abas do Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/authentication/auth-flow-tab)

@@ -1,3 +1,4 @@
+import { openTeamsPrompt } from './teams-handoff.ts';
 import type { CatalogAppearance } from '../shared/catalog-gallery.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -61,7 +62,7 @@ function digest(spec: PaymentReportRevision['spec']): string {
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
-export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sqlForRequest: Sql | ((req: IncomingMessage) => Sql), onApps = false) {
+export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sqlForRequest: Sql | ((req: IncomingMessage) => Sql), { onApps = false, teamsKey }: { onApps?: boolean; teamsKey?: Buffer } = {}) {
   const sources = catalogSources();
   const client = (req: IncomingMessage) => typeof sqlForRequest === 'function' ? sqlForRequest(req) : sqlForRequest;
   const ensureCatalog = (revision: PaymentReportRevision, sql: Sql) => {
@@ -101,6 +102,15 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
         teams: reportDelivery({ onApps, catalog, teams: true }),
       },
     });
+  });
+  if (teamsKey) route('POST', base + '/teams-request', async (req, res) => {
+    if (!client(req) || !sources.length) {
+      throw new HttpError(403, 'Entre no Databricks com uma sessão autorizada para acessar a galeria.');
+    }
+    const { token } = await readBody<{ token?: unknown }>(req, 3072);
+    const prompt = openTeamsPrompt(token, teamsKey);
+    if (!prompt) throw new HttpError(422, 'Este link é inválido ou expirou. Peça outro dashboard no Teams.');
+    json(res, 200, { prompt });
   });
   route('GET', base + '/:id', (req, res, [id]) => json(res, 200, read(id, client(req))));
   route('POST', base + '/plan', async (req, res) => {
