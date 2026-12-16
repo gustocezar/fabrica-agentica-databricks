@@ -250,3 +250,54 @@ test('valida o calendário e parametriza as duas datas inclusivas do relatório'
   if (typeof all === 'string') assert.fail(all);
   assert.doesNotMatch(catalogQuery(all).statement, /WHERE/);
 });
+
+test('compara períodos autorizados e preserva grupos omitidos e base zero', async () => {
+  const { catalogSources, planCatalogReport, catalogQuery, readCatalogComparison } = await import('../catalog-report.ts');
+  const sources = catalogSources(JSON.stringify([{
+    table: 'pos_venda.gold.movimento', label: 'Movimentos', minimumGroup: 5,
+    dimensions: [{ column: 'tipo', label: 'tipo' }], amount: { column: 'valor_pago', label: 'Valor pago' },
+    dateKey: { column: 'data_movimento_sk', label: 'Data do movimento' },
+  }]));
+  const target = { host, warehouseId: 'teste' };
+  const prompt = 'Quantidade de Movimentos por tipo';
+  const range = { from: '2026-10-01', to: '2026-10-31' };
+  const compared = { from: '2026-11-01', to: '2026-11-30' };
+  assert.equal(typeof planCatalogReport(prompt, sources, target, undefined, compared), 'string');
+  assert.equal(typeof planCatalogReport(prompt, sources, target, range, { from: '2026-11-31', to: '2026-12-01' }), 'string');
+  const spec = planCatalogReport(prompt, sources, target, range, compared);
+  if (typeof spec === 'string') assert.fail(spec);
+  const query = catalogQuery(spec);
+  assert.match(query.statement, /UNION ALL/);
+  assert.equal(query.parameters.find((p) => p.name === 'compareTo')?.value, '20261130');
+  assert.ok(!query.statement.includes('20261130'));
+  const rows = [
+    ['base', 'PAGAMENTO', '20', '10.05'],
+    ['comparison', 'PAGAMENTO', '30', '12.06'],
+    ['base', 'ESTORNO', '5', '0.00'],
+    ['comparison', 'ESTORNO', '10', '-50.00'],
+    ['comparison', 'NOVO', '8', '40.00'],
+  ];
+  const client = createPaymentSql(fakeEnv, async (_url, init) => {
+    assert.equal(JSON.parse(String(init?.body)).row_limit, 100);
+    return Response.json({ ...remote,
+      manifest: { ...remote.manifest, total_row_count: rows.length, schema: { columns:
+        ['periodo', 'grupo', 'quantidade', 'valor'].map((name) => ({ name })) } },
+      result: { data_array: rows },
+    });
+  })!;
+  const result = await client.runCatalog(query, undefined, true);
+  assert.equal(result.status, 'complete');
+  const items = readCatalogComparison(result.rows!, 5)!;
+  assert.deepEqual(items.map(({ label, countChange, amountChange }) => [label, countChange, amountChange]), [
+    ['PAGAMENTO', 50, 20], ['ESTORNO', 100, null], ['NOVO', null, null],
+  ]);
+  assert.equal(items[2].base, undefined);
+  const unclassified = readCatalogComparison([
+    ['base', null, '5', '10.00'],
+    ['comparison', 'Sem classificação', '10', '20.00'],
+  ], 5);
+  assert.deepEqual(unclassified?.map(({ label, countChange }) => [label, countChange]), [
+    ['Sem classificação (valor nulo)', null], ['Sem classificação', null],
+  ]);
+  assert.equal(readCatalogComparison([['outro', 'PAGAMENTO', '20', '10.05']], 5), undefined);
+});

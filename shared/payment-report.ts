@@ -39,6 +39,7 @@ export interface CatalogReportSpec {
   minimumGroup: number;
   dateKey?: { column: string; label: string };
   dateRange?: CatalogReportPeriod;
+  comparisonRange?: CatalogReportPeriod;
   warehouse: PaymentSqlTarget;
 }
 
@@ -46,6 +47,14 @@ export interface CatalogReportRow {
   label: string;
   count: number;
   amount: string;
+}
+
+export interface CatalogComparisonRow {
+  label: string;
+  base?: CatalogReportRow;
+  comparison?: CatalogReportRow;
+  countChange: number | null;
+  amountChange: number | null;
 }
 
 export interface PaymentReportRevision {
@@ -62,6 +71,7 @@ export interface PaymentReportRevision {
     detail?: string;
     batches?: PaymentReportBatch[];
     groups?: CatalogReportRow[];
+    comparison?: CatalogComparisonRow[];
   };
   exportedAt?: number;
 }
