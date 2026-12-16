@@ -5,6 +5,7 @@ import { PERMISSION_MODES, ago, usd } from '../util.ts';
 import { ModelOptions, useModels } from '../models.ts';
 import { StateDot } from '../components/StatePill.tsx';
 import { FolderInput } from '../components/FolderInput.tsx';
+import { PaymentReports } from './PaymentReports.tsx';
 import { PaymentPlans } from './PaymentPlans.tsx';
 
 const PHASE: Record<Team['phase'], { label: string; color: string }> = {
@@ -622,6 +623,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
 export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: string) => void; creating: boolean; setCreating: (v: boolean) => void }) {
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
+  const [paymentReportsOpen, setPaymentReportsOpen] = useState(false);
   return (
     <section className="view">
       {creating && <NewTeam onDone={() => setCreating(false)} />}
@@ -630,8 +632,14 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
           Planos de conferência de pagamentos
         </button>
       )}
+      {!creating && !onApps() && (
+        <button className="btn ghost" aria-expanded={paymentReportsOpen} onClick={() => setPaymentReportsOpen(!paymentReportsOpen)}>
+          Relatório HTML de pagamentos
+        </button>
+      )}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
-      {!creating && !teams.length && !paymentPlansOpen && (
+      {!creating && !onApps() && paymentReportsOpen && <PaymentReports />}
+      {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.
         </div>

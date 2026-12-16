@@ -26,7 +26,7 @@ function expectedRows(sample: PaymentSqlSample, evidence: PaymentEvidence) {
   ]);
 }
 
-function resultOutcome(response: StatementResponse, sample: PaymentSqlSample, evidence: PaymentEvidence): Outcome {
+function resultOutcome(response: StatementResponse, expected: unknown[] | undefined): Outcome {
   const statementId = response?.statement_id;
   if (typeof statementId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(statementId)) {
     return { status: 'indisponivel', detail: 'O Databricks não confirmou o identificador da consulta.' };
@@ -41,10 +41,9 @@ function resultOutcome(response: StatementResponse, sample: PaymentSqlSample, ev
       result?.next_chunk_index != null || result?.next_chunk_internal_link || result?.external_links?.length ||
       !Array.isArray(names) || names.length !== columns.length || !columns.every((name, index) => names[index]?.name === name) ||
       !Array.isArray(rows) || rows.length !== manifest.total_row_count ||
-      !rows.every((row) => Array.isArray(row) && row.length === columns.length && row.every((value) => value === null || typeof value === 'string') && row[0] === sample)) {
+      !rows.every((row) => Array.isArray(row) && row.length === columns.length && row.every((value) => value === null || typeof value === 'string'))) {
     return { status: 'indisponivel', statementId, detail: 'O Databricks retornou um resultado incompleto ou incompatível.' };
   }
-  const expected = expectedRows(sample, evidence);
   const stableRows = (value: unknown[]) => value.map((row) => JSON.stringify(row)).sort();
   const equal = expected && JSON.stringify(stableRows(rows)) === JSON.stringify(stableRows(expected));
   return equal
@@ -63,7 +62,8 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
   const query = `SELECT * FROM (\n${example.trim().replace(/;$/, '')}\n) AS pagamentos WHERE lote = :lote ORDER BY pagamento_id`;
   const queryDigest = createHash('sha256').update(query).digest('hex');
 
-  async function check(sample: PaymentSqlSample, evidence: PaymentEvidence, statementId?: string): Promise<Outcome> {
+  type Parameter = { name: string; value: string; type: 'STRING' };
+  async function execute(statement: string, parameters: Parameter[], expected: unknown[] | undefined, rowLimit: number, statementId?: string): Promise<Outcome> {
     const path = statementId ? `${endpoint}/${encodeURIComponent(statementId)}` : endpoint;
     try {
       const response = await transport(target.host + path, {
@@ -71,13 +71,13 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: statementId ? undefined : JSON.stringify({
           warehouse_id: target.warehouseId,
-          statement: query,
-          parameters: [{ name: 'lote', value: sample, type: 'STRING' }],
+          statement,
+          parameters,
           format: 'JSON_ARRAY',
           disposition: 'INLINE',
           wait_timeout: '15s',
           on_wait_timeout: 'CONTINUE',
-          row_limit: 10,
+          row_limit: rowLimit,
           byte_limit: 16384,
         }),
         signal: AbortSignal.timeout(22000),
@@ -94,7 +94,7 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
       if (statementId && result?.statement_id !== statementId) {
         return { status: 'indisponivel', statementId, detail: 'O identificador retornado diverge da consulta registrada.' };
       }
-      return resultOutcome(result, sample, evidence);
+      return resultOutcome(result, expected);
     } catch {
       return statementId
         ? { status: 'pendente', statementId, detail: 'Falha ao consultar o estado. Consulte novamente para recuperar o resultado.' }
@@ -102,5 +102,25 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     }
   }
 
-  return { target, queryDigest, check };
+  function check(sample: PaymentSqlSample, evidence: PaymentEvidence, statementId?: string) {
+    return execute(query, [{ name: 'lote', value: sample, type: 'STRING' }], expectedRows(sample, evidence), 10, statementId);
+  }
+
+  function reportQuery(samples: PaymentSqlSample[]) {
+    const placeholders = samples.map((_, index) => ':lote' + index).join(', ');
+    return `SELECT * FROM (\n${example.trim().replace(/;$/, '')}\n) AS pagamentos WHERE lote IN (${placeholders}) ORDER BY lote, pagamento_id`;
+  }
+
+  function reportDigest(samples: PaymentSqlSample[]) {
+    return createHash('sha256').update(JSON.stringify([reportQuery(samples), samples])).digest('hex');
+  }
+
+  function checkReport(entries: { sample: PaymentSqlSample; evidence: PaymentEvidence }[], statementId?: string) {
+    const samples = entries.map(({ sample }) => sample);
+    const parameters = samples.map((value, index) => ({ name: 'lote' + index, value, type: 'STRING' as const }));
+    const expected = entries.flatMap(({ sample, evidence }) => expectedRows(sample, evidence) ?? []);
+    return execute(reportQuery(samples), parameters, expected, 25, statementId);
+  }
+
+  return { target, queryDigest, check, reportDigest, checkReport };
 }
