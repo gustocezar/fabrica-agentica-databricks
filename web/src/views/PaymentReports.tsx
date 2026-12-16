@@ -3,6 +3,7 @@ import { PAYMENT_SAMPLES } from '../../../shared/types.ts';
 import type { PaymentSqlTarget } from '../../../shared/types.ts';
 import type { CatalogReportPeriod, PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
 import { CatalogDashboard } from './CatalogDashboard.tsx';
+import { catalogAppearance } from '../../../shared/catalog-gallery.ts';
 import { api } from '../api.ts';
 
 const base = '/api/payment-reports';
@@ -14,6 +15,7 @@ export function PaymentReports() {
   const [catalog, setCatalog] = useState<{ table: string; label: string; dimensions: { label: string }[] }[]>([]);
   const [warehouse, setWarehouse] = useState<PaymentSqlTarget | null>(null);
   const [record, setRecord] = useState<PaymentReportRequest>();
+  const [appearance, setAppearance] = useState(() => catalogAppearance());
   const [preview, setPreview] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +51,7 @@ export function PaymentReports() {
         return;
       }
       if (action === 'plan' || action === 'refresh') {
-        const planned = await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source, dateRange, comparisonRange } });
+        const planned = await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source, dateRange, comparisonRange, keepDashboardDates: action === 'refresh' } });
         remember(planned);
         setPreview('');
         if (action === 'refresh') {
@@ -65,7 +67,7 @@ export function PaymentReports() {
         remember(await api<PaymentReportRequest>(url, { body: key }));
         return;
       }
-      const { html } = await api<{ html: string }>(url, { body: key });
+      const { html } = await api<{ html: string }>(url, { body: { ...key, appearance } });
       if (action === 'preview') {
         setPreview(html);
       } else {
@@ -140,7 +142,7 @@ export function PaymentReports() {
           </p>}
           {verified && revision.spec.source === 'catalog' && (execution.groups || execution.comparison) &&
             <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
-              updatedAt={execution.checkedAt} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
+              updatedAt={execution.checkedAt} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />
