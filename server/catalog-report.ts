@@ -48,16 +48,25 @@ function readPeriod(input: unknown): CatalogReportPeriod | undefined {
   return validDate(from) && validDate(to) && from <= to ? { from, to } : undefined;
 }
 
-export function planCatalogReport(prompt: string, sources: Source[], warehouse?: PaymentSqlTarget, range?: unknown, comparison?: unknown): CatalogReportSpec | string {
+export function planCatalogReport(prompt: string, sources: Source[], warehouse?: PaymentSqlTarget, range?: unknown, comparison?: unknown, usePromptDates = true): CatalogReportSpec | string {
   if (!warehouse || !sources.length) return 'Configure as tabelas autorizadas e o warehouse para consultar o Unity Catalog.';
-  const text = normalize(prompt);
+  const dateToken = '(\\d{4}-\\d{2}-\\d{2})';
+  const fromPrompt = new RegExp('(?:,? +)de ' + dateToken + ' a ' + dateToken +
+    '(?:,? +compar(?:e|ando) com ' + dateToken + ' a ' + dateToken + ')?[.!?]?$', 'u');
+  const input = normalize(prompt.trim());
+  const explicit = input.match(fromPrompt);
+  const text = input.replace(fromPrompt, '');
+  if (usePromptDates && range === undefined && comparison === undefined && explicit) {
+    range = { from: explicit[1], to: explicit[2] };
+    if (explicit[3]) comparison = { from: explicit[3], to: explicit[4] };
+  }
   const names: string[] = text.match(/\b[a-z_]\w*\.[a-z_]\w*\.[a-z_]\w*\b/g) ?? [];
   const matches = sources.filter((entry) => names.length ? names.includes(entry.table) : text.includes(normalize(entry.label)));
   if (matches.length !== 1 || new Set(names).size > 1) return 'Indique uma única tabela autorizada pelo nome completo ou pelo rótulo exibido.';
   const source = matches[0];
   const intent = text.replaceAll(source.table, '').replaceAll(normalize(source.label), '');
   if (/\b(?:onde|somente|apenas|exceto|ultim\w+|desde|entre|hoje|ontem|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|\d{4}|select|insert|delete|update|drop|alter|join|top)\b|[;=<>]/.test(intent)) {
-    return 'Este relatório agrupa a captura disponível. Remova filtros, datas ou instruções SQL do pedido.';
+    return 'Use uma dimensão autorizada e, para datas, termine com “de AAAA-MM-DD a AAAA-MM-DD”.';
   }
   const group = intent.match(/\bpor\s+([a-z_][a-z_ ]*)/)?.[1]?.trim();
   const dimensions = source.dimensions.filter((item) => group === normalize(item.label) || group === item.column);

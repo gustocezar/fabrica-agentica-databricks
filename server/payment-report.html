@@ -8,16 +8,26 @@
 <style>
 :root{color:#e6edf4;background:#0e1723;font-family:system-ui,sans-serif;color-scheme:dark;--muted:#a8bacb;--line:#334858;--teal:#74e0cd;--blue:#9bbcff;--warn:#ffc18b}
 *{box-sizing:border-box}body{margin:0}main{max-width:1150px;margin:auto;padding:clamp(16px,4vw,48px)}h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,48px);letter-spacing:-.04em;margin:.2em 0}h2{font-size:1.17rem;margin-bottom:12px}small,.muted{color:var(--muted)}button,select,input{font:inherit;background:#1a2a3b;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 12px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.controls,.nav,.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.controls{margin:20px 0}.controls label{display:flex;gap:8px;align-items:center}.nav{margin-top:18px}.nav #slide-count{min-width:50px;text-align:center}.panel,.cards>div{padding:18px;background:#132230;border:1px solid var(--line);border-radius:12px}.panel{margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}.cards strong{display:block;font-size:clamp(20px,3vw,30px);margin-top:4px;color:var(--teal)}#insight{border-left:4px solid var(--warn);line-height:1.55}.legend{margin-bottom:10px;font-size:.88rem}.legend b:first-child{color:var(--blue)}.legend b:last-child{color:var(--teal)}.chart-row{display:grid;grid-template-columns:minmax(7rem,1fr) 3fr;gap:10px;align-items:center;margin:12px 0}.chart-pair{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:4px 8px;font-variant-numeric:tabular-nums;font-size:.82em}meter{width:100%;height:.94rem;appearance:none}meter::-webkit-meter-bar{background:#263a4a;border:0;border-radius:3px}meter.expected::-webkit-meter-optimum-value{background:var(--blue)}meter.received::-webkit-meter-optimum-value{background:var(--teal)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.6em;border-bottom:1px solid var(--line);white-space:nowrap}thead th{color:var(--muted);font-size:.83em}td:last-child{white-space:normal}.warn{color:var(--warn)}details p{margin:.55em 0;overflow-wrap:anywhere}summary{cursor:pointer}[hidden]{display:none!important}.present .controls>label{display:none}.present .panel{font-size:1.08rem}@media(max-width:480px){.chart-row{grid-template-columns:1fr}.controls{align-items:flex-start}}@media print{:root{color:#14242d;background:#fff;color-scheme:light}.controls,.nav{display:none!important}.panel,.cards>div{background:#fff;color:#14242d}}
+.gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px;margin-top:18px}
+.gallery button{text-align:left;display:grid;gap:5px}.gallery button[aria-pressed=true]{border-color:var(--teal);outline:1px solid var(--teal)}
+.catalog-series{display:grid;grid-template-columns:minmax(5rem,auto) minmax(3rem,1fr) auto;align-items:center;gap:.65rem;margin:.3rem 0}
+.track{position:relative;height:.65rem;border-radius:6px;background:#263a4a}.track span{position:absolute;background:var(--blue)}
+.track .compared{background:var(--teal)}.track .bars{height:100%;width:var(--position);border-radius:inherit}
+.track .dots{left:var(--position);top:50%;transform:translate(-50%,-50%);width:.75rem;height:.75rem;border-radius:50%}
+.catalog.present .controls>label{display:flex}.catalog.present .controls{margin-bottom:0}
 </style>
 </head>
 <body>
 <main>
 <header><small id="report-type">Conferência de pagamentos</small><h1 id="title"></h1><p id="period" class="muted"></p></header>
+<nav class="gallery" aria-label="Galeria de layouts" id="gallery" hidden></nav>
 <div class="controls">
 <label id="batch-filter">Lote <select id="batch"><option value="">Todos os lotes</option></select></label>
 <label id="decision-filter">Decisão <select id="decision"><option value="">Todas as decisões</option><option value="conforme">Conforme</option><option value="bloqueado">Bloqueado</option></select></label>
 <label id="catalog-filter" hidden>Buscar grupo <input type="search" id="group-search"></label>
 <label id="metric-filter" hidden>Métrica <select id="metric"><option value="count">Quantidade</option><option value="amount">Valor</option></select></label>
+<label id="chart-filter" hidden>Gráfico <select id="chart-type"></select></label>
+<label id="sort-filter" hidden>Ordenar por <select id="sort"><option value="size">Quantidade</option><option value="name">Nome do grupo</option></select></label>
 <button id="presentation" type="button" aria-pressed="false">Modo apresentação</button>
 </div>
 <nav class="nav" aria-label="Slides" id="slides" hidden>
@@ -57,97 +67,99 @@ const proof = [
   ['Consulta SQL', data.statementId], ['Identificador da consulta', data.queryDigest], ['Resultado truncado', data.truncated ? 'Sim' : 'Não'],
 ];
 for (const [label, value] of proof) if (value != null) el('proof').append(node('p', label + ' · ' + value));
+let layout = data.appearance?.layout ?? 'analysis';
+let dashboardLayout = layout === 'executive' ? 'executive' : 'analysis';
+const catalogGroups = data.comparison ?? data.groups?.map((row) => ({ label: row.label, base: row }));
+const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 function renderCatalog() {
-  const filter = el('group-search').value.trim().toLocaleLowerCase('pt-BR');
-  const groups = data.groups.filter((group) => group.label.toLocaleLowerCase('pt-BR').includes(filter));
-  const cards = [['Grupos visíveis', groups.length], ['Registros nos grupos', groups.reduce((n, group) => n + group.count, 0)]];
+  const metric = el('metric').value;
+  const chartType = el('chart-type').value;
+  const search = el('group-search').value.trim().toLocaleLowerCase('pt-BR');
+  const groups = catalogGroups.filter(({ label }) => label.toLocaleLowerCase('pt-BR').includes(search))
+    .sort((a, b) => el('sort').value === 'name' ? a.label.localeCompare(b.label, 'pt-BR') : (b.base?.count ?? 0) - (a.base?.count ?? 0));
+  const max = Math.max(1, ...groups.flatMap((row) =>
+    [row.base, row.comparison].map((side) => Math.abs(Number(side?.[metric] ?? 0)))));
+  const count = (key) => groups.reduce((total, row) => total + BigInt(row[key]?.count ?? 0), 0n);
+  const cards = [['Grupos visíveis', groups.length], [data.comparison ? 'Registros na base' : 'Registros nos grupos', count('base')]];
+  if (data.comparison) cards.push(['Registros na comparação', count('comparison')]);
   el('cards').replaceChildren(...cards.map(([label, value]) => {
     const card = node('div');
     card.append(node('span', label), node('strong', number(value)));
     return card;
   }));
   el('insight').textContent = groups.length
-    ? 'A captura inclui grupos com pelo menos ' + data.minimumGroup + ' registros.'
+    ? 'A captura inclui grupos com pelo menos ' + data.minimumGroup + ' registros. O gráfico usa a magnitude dos valores. Os rótulos mantêm o sinal.'
     : 'Nenhum grupo corresponde à seleção.';
-  const max = Math.max(1, ...groups.map((group) => group.count));
-  el('chart').replaceChildren(...groups.map((group) => {
-    const container = node('div', undefined, 'chart-row');
-    const meter = node('meter', undefined, 'received');
-    meter.max = max;
-    meter.value = group.count;
-    meter.setAttribute('aria-label', group.label + ' · ' + number(group.count) + ' registros');
-    container.append(node('strong', group.label), meter);
-    return container;
-  }));
-  el('rows').replaceChildren(...groups.map((group) => {
-    const tr = node('tr');
-    for (const text of [group.label, number(group.count), group.amount.replace('.', ',')]) tr.append(node('td', text));
-    return tr;
-  }));
-  el('empty').hidden = groups.length > 0;
-  el('empty').textContent = 'Nenhum grupo corresponde à seleção.';
-}
-function renderPeriodComparison() {
-  const metric = el('metric').value;
-  const filter = el('group-search').value.trim().toLocaleLowerCase('pt-BR');
-  const groups = data.comparison.filter((group) => group.label.toLocaleLowerCase('pt-BR').includes(filter));
-  const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-  const max = Math.max(1, ...data.comparison.flatMap((row) =>
-    [row.base, row.comparison].map((value) => Math.abs(Number(value?.[metric] ?? 0)))));
-  el('insight').textContent = groups.length
-    ? 'As barras mostram a magnitude. A variação divide a diferença pelo valor absoluto da base. Base zero ou grupo omitido deixa a variação indisponível.'
-    : 'Nenhum grupo corresponde à seleção.';
-  el('chart-title').textContent = (metric === 'count' ? 'Quantidade' : data.amount) + ' por ' + data.dimension;
+  const measure = metric === 'count' ? 'Quantidade' : data.amount;
+  const value = (side, key = metric) => side ? fmt.format(Number(side[key])) : '—';
+  el('chart-title').textContent = measure + ' por ' + data.dimension;
   el('chart').replaceChildren(...groups.map((group) => {
     const row = node('div', undefined, 'chart-row');
-    const pair = node('div', undefined, 'chart-pair');
-    for (const [style, label, side] of [['expected', 'Base', group.base], ['received', 'Comparação', group.comparison]]) {
+    const pair = node('div');
+    const sides = [[data.comparison ? 'Base' : measure, group.base]];
+    if (data.comparison) sides.push(['Comparação', group.comparison]);
+    sides.forEach(([label, side], index) => {
+      const series = node('div', undefined, 'catalog-series');
+      const track = node('div', undefined, 'track');
+      track.setAttribute('aria-hidden', 'true');
       if (side) {
-        const meter = node('meter', undefined, style);
-        meter.max = max;
-        meter.value = Math.abs(Number(side[metric]));
-        meter.setAttribute('aria-label', group.label + ' · ' + label);
-        pair.append(meter, node('span', fmt.format(Number(side[metric]))));
-      } else {
-        pair.append(node('span', label), node('span', '—'));
+        const mark = node('span', undefined, chartType + (index ? ' compared' : ''));
+        mark.style.setProperty('--position', (100 * Math.abs(Number(side[metric])) / max) + '%');
+        track.append(mark);
       }
-    }
+      series.append(node('span', label), track, node('span', value(side)));
+      pair.append(series);
+    });
     row.append(node('strong', group.label), pair);
     return row;
   }));
   el('rows').replaceChildren(...groups.map((group) => {
     const tr = node('tr');
-    const value = (side) => side ? fmt.format(Number(side[metric])) : '—';
+    const label = node('th', group.label);
+    label.scope = 'row';
+    tr.append(label);
     const change = metric === 'count' ? group.countChange : group.amountChange;
-    for (const text of [group.label, value(group.base), value(group.comparison), change == null ? 'Indisponível' : fmt.format(change) + '%']) {
-      tr.append(node('td', text));
-    }
+    const values = data.comparison
+      ? [value(group.base), value(group.comparison), change == null ? 'Indisponível' : fmt.format(change) + '%']
+      : [value(group.base, 'count'), value(group.base, 'amount')];
+    for (const text of values) tr.append(node('td', text));
     return tr;
   }));
   el('empty').hidden = groups.length > 0;
   el('empty').textContent = 'Nenhum grupo corresponde à seleção.';
+  const previews = { executive: groups.length + ' grupos', analysis: groups[0]?.label ?? 'Sem grupos', presentation: 'Resumo · Gráfico · Dados' };
+  for (const button of el('gallery').children) button.querySelector('small').textContent = previews[button.dataset.layout];
 }
-if (data.catalog) {
+
+function setupCatalog() {
+  document.body.classList.add('catalog');
   el('report-type').textContent = 'Relatório Unity Catalog';
   el('batch-filter').hidden = true;
   el('decision-filter').hidden = true;
-  el('catalog-filter').hidden = false;
-  el('chart-title').textContent = 'Quantidade por ' + data.dimension;
-  el('chart-legend').hidden = true;
-  el('table-title').textContent = 'Totais por ' + data.dimension;
-  el('columns').replaceChildren(...[data.dimension, 'Quantidade', data.amount].map((title) => node('th', title)));
-  if (data.comparison) {
-    el('metric-filter').hidden = false;
-    el('metric').options[1].textContent = data.amount;
-    el('table-title').textContent = 'Variação por ' + data.dimension;
-    el('columns').replaceChildren(...[data.dimension, 'Base', 'Comparação', 'Variação'].map((title) => node('th', title)));
-    el('chart-legend').hidden = false;
-    el('chart-legend').replaceChildren(node('b', 'Base'), node('b', 'Comparação'));
-    el('group-search').addEventListener('input', renderPeriodComparison);
-    el('metric').addEventListener('change', renderPeriodComparison);
-  } else {
-    el('group-search').addEventListener('input', renderCatalog);
+  for (const id of ['gallery', 'catalog-filter', 'metric-filter', 'chart-filter', 'sort-filter']) el(id).hidden = false;
+  el('metric').options[1].textContent = data.amount;
+  el('metric').value = data.appearance.metric;
+  for (const [id, label] of Object.entries(data.charts)) {
+    const option = node('option', label);
+    option.value = id;
+    el('chart-type').append(option);
   }
+  el('chart-type').value = data.appearance.chart;
+  for (const [id, { label, detail }] of Object.entries(data.layouts)) {
+    const button = node('button');
+    button.type = 'button';
+    button.dataset.layout = id;
+    button.append(node('strong', label), node('span', detail), node('small'));
+    button.addEventListener('click', () => selectLayout(id));
+    el('gallery').append(button);
+  }
+  el('table-title').textContent = data.comparison ? 'Variação por ' + data.dimension : 'Totais por ' + data.dimension;
+  if (data.comparison) el('table-title').after(node('p', 'A variação usa o valor absoluto da base. Com base zero ou grupo omitido, fica indisponível.', 'muted'));
+  el('chart-legend').hidden = true;
+  const columns = data.comparison ? ['Base', 'Comparação', 'Variação'] : ['Quantidade', data.amount];
+  el('columns').replaceChildren(...[data.dimension, ...columns].map((title) => node('th', title)));
+  el('group-search').addEventListener('input', renderCatalog);
+  for (const id of ['metric', 'chart-type', 'sort']) el(id).addEventListener('change', renderCatalog);
 }
 function render() {
   const batches = data.batches.filter((b) => (!el('batch').value || b.sample === el('batch').value) &&
@@ -189,13 +201,16 @@ function render() {
   el('empty').hidden = batches.length > 0;
 }
 const sections = ['overview', 'comparison', 'payments', 'evidence'];
-let presenting = false;
+let presenting = layout === 'presentation';
 let page = 0;
 function show() {
   document.body.classList.toggle('present', presenting);
   el('presentation').textContent = presenting ? 'Voltar ao dashboard' : 'Modo apresentação';
   el('presentation').setAttribute('aria-pressed', String(presenting));
-  for (const [index, id] of sections.entries()) el(id).hidden = presenting && page !== index;
+  for (const [index, id] of sections.entries()) {
+    el(id).hidden = presenting ? page !== index : data.catalog && layout === 'executive' && id === 'payments';
+  }
+  for (const button of el('gallery').children) button.setAttribute('aria-pressed', String(button.dataset.layout === layout));
   el('slides').hidden = !presenting;
   el('slide-count').textContent = (page + 1) + ' / ' + sections.length;
   el('previous').disabled = page === 0;
@@ -208,7 +223,14 @@ function move(skip) {
 }
 el('batch').addEventListener('change', render);
 el('decision').addEventListener('change', render);
-el('presentation').addEventListener('click', () => { presenting = !presenting; page = 0; show(); });
+function selectLayout(next) {
+  layout = next;
+  presenting = layout === 'presentation';
+  if (!presenting) dashboardLayout = layout;
+  page = 0;
+  show();
+}
+el('presentation').addEventListener('click', () => selectLayout(presenting ? dashboardLayout : 'presentation'));
 el('fullscreen').addEventListener('click', () => {
   const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
   action?.catch(() => {});
@@ -217,11 +239,12 @@ el('previous').addEventListener('click', () => move(-1));
 el('next').addEventListener('click', () => move(1));
 document.addEventListener('keydown', (event) => {
   if (!presenting) return;
+  if (event.key === 'Escape') { selectLayout(dashboardLayout); return; }
+  if (event.target.closest('input, select')) return;
   if (event.key === 'ArrowLeft') move(-1);
   if (event.key === 'ArrowRight') move(1);
-  if (event.key === 'Escape') { presenting = false; show(); }
 });
-if (data.comparison) renderPeriodComparison(); else if (data.catalog) renderCatalog(); else render();
+if (data.catalog) { setupCatalog(); renderCatalog(); } else render();
 show();
 </script>
 </body>
