@@ -50,6 +50,7 @@ PADRAO: dict[str, Any] = {
     # Warehouse do MCP de SQL. Vazio: um warehouse serverless do workspace.
     "warehouseId": "",
     "fontesRelatorio": [],
+    "teamsHandoff": {"escopo": "", "chave": ""},
     # Modelos padrão dos agentes. Vazio: o app escolhe o Opus/Sonnet/Haiku mais novo do gateway.
     "modelos": {"opus": "", "sonnet": "", "haiku": "", "schemasExtras": [], "planejador": "", "residente": "", "mestre": ""},
     # Permissões dos agentes: modo padrão (default pergunta antes de agir) e se "Sem perguntas" é permitido.
@@ -100,6 +101,9 @@ def carregar_config(caminho: str | None = None, sobrescrever: dict | None = None
         erros.append("permissoes.modoPadrao: default, acceptEdits, plan ou auto")
     if cfg["app"]["compute"] not in ("MEDIUM", "LARGE", "XLARGE"):
         erros.append("app.compute: MEDIUM, LARGE ou XLARGE")
+    teams = cfg["teamsHandoff"]
+    if not isinstance(teams, dict) or bool(teams.get("escopo")) != bool(teams.get("chave")):
+        erros.append("teamsHandoff: informe escopo e chave juntos")
     if erros:
         raise ValueError("configuração inválida:\n- " + "\n- ".join(erros))
     return cfg
@@ -357,6 +361,8 @@ class Setup:
         linhas = ["# Gerado pelo setup da Fábrica (setup/fabrica_setup.py) a partir da configuração do ambiente.", 'command: ["node", "apps/boot.mjs"]', "env:"]
         for k, v in env.items():
             linhas += [f"  - name: {k}", f"    value: {json.dumps(str(v), ensure_ascii=False)}"]
+        if self.cfg["teamsHandoff"].get("escopo"):
+            linhas += ["  - name: FABRICA_TEAMS_HANDOFF_KEY", "    valueFrom: teams-handoff"]
         return "\n".join(linhas) + "\n"
 
     def pacote(self) -> Path:
@@ -422,11 +428,16 @@ class Setup:
     def recursos(self) -> list[dict]:
         lb = self.estado.get("lakebase") or self.lakebase()
         a = self.cfg["arquivos"]
-        return [
+        recursos = [
             {"name": "sql-warehouse", "description": "Warehouse do MCP de SQL", "sql_warehouse": {"id": self.estado.setdefault("warehouse", self.warehouse()), "permission": "CAN_USE"}},
             {"name": "postgres", "description": "Estado da Fábrica (Lakebase)", "postgres": {"branch": lb["branch"], "database": lb["database"], "permission": "CAN_CONNECT_AND_CREATE"}},
             {"name": "arquivos", "description": "Arquivos de cada pessoa e skills", "uc_securable": {"securable_full_name": f"{a['catalogo']}.{a['schema']}.{a['volume']}", "securable_type": "VOLUME", "permission": "WRITE_VOLUME"}},
         ] + ([{"name": "skills-job", "description": "Atualizar as skills da Databricks", "job": {"id": str(jid), "permission": "CAN_MANAGE_RUN"}}] if (jid := self.estado.get("job") or self.job_id()) else [])
+
+        teams = self.cfg["teamsHandoff"]
+        if teams.get("escopo"):
+            recursos.append({"name": "teams-handoff", "secret": {"scope": teams["escopo"], "key": teams["chave"], "permission": "READ"}})
+        return recursos
 
     def app(self) -> dict:
         c = self.cfg["app"]
