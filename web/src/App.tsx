@@ -35,7 +35,7 @@ function navItems(): { id: View; icon: string; label: string }[] {
 }
 
 function initialView(): View {
-  const h = location.hash.replace('#', '') as View;
+  const h = location.hash.slice(1).split('?', 1)[0] as View;
   return navItems().some((n) => n.id === h) ? h : 'agents';
 }
 
@@ -104,7 +104,7 @@ export function App() {
   const [newTeam, setNewTeam] = useState(false);
 
   useEffect(() => {
-    if (location.hash !== `#${view}`) location.hash = view;
+    if (location.hash.slice(1).split('?', 1)[0] !== view) location.hash = view;
   }, [view]);
   useEffect(() => {
     const onHash = () => setView(initialView());
