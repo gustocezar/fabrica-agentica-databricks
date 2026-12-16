@@ -13,6 +13,28 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 - **Nada roda sem permissão.** Com o modo padrão, o agente pede antes de executar comandos, e a pessoa aprova no terminal, no navegador. O modo "Sem perguntas" vem desligado.
 - **Painel completo.** Lista de agentes com estado, custo e atividade; Chão de fábrica em pixel-art; times por papéis; agendados; retomada de sessões; Mestre de obras e Residente; Configurações.
 
+## Usar a galeria de relatórios
+
+- **No Databricks** — depois do deploy, abra **Apps → fabrica-agentica → Abrir app** no workspace. O setup imprime a URL da instalação.
+- **No Mac** — após iniciar o servidor, abra [Times no painel local](http://127.0.0.1:4777/#teams).
+- **Manual** — consulte a [configuração e o passo a passo da galeria](docs/piloto-databricks.md#relat%C3%B3rios-a-partir-de-tabelas-do-unity-catalog).
+
+1. Em **Times → Relatório HTML de dados**, selecione **Tabelas autorizadas · Unity Catalog**.
+2. Escreva o pedido. Exemplo: “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.”
+3. Clique em **Interpretar pedido**, confira a tabela, os períodos e o warehouse, depois escolha **Autorizar e conferir**.
+4. Escolha **Visão executiva**, **Análise por grupo** ou **Apresentação**. Alterne entre barras e pontos, quantidade e valor, ou filtre os grupos. Use **Atualizar dados** quando quiser consultar outro período.
+5. Use **Prévia** ou **Baixar HTML com agregados**. O HTML mantém os filtros, os gráficos e os slides offline com a captura da revisão.
+
+```mermaid
+flowchart LR
+    A["Pedido em texto"] --> B["Revisão de fonte, métrica e períodos"]
+    B --> C["Autorizar consulta"]
+    C --> D["Warehouse SQL e Unity Catalog"]
+    D --> E["Galeria React"]
+    E --> F["Visão executiva, análise ou apresentação"]
+    F --> G["HTML interativo offline"]
+```
+
 ## Como funciona
 
 - `apps/boot.mjs`: instala o plugin oficial da Databricks no Claude Code (a partir do Volume, com o pacote do app como reserva), sobe a Fábrica de sistema na porta 9000 (diagnóstico em `/apps-diag`) e o roteador na porta pública.
