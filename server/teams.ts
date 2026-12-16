@@ -18,6 +18,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
 import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
+import { PAYMENT_PILOT_EXECUTORS } from '../shared/types.ts';
+import { paymentPilotAvailable, paymentPilotCommitIsCurrent, paymentPilotDigest, paymentPilotInputCurrent, preparePaymentPilot, verifyPaymentPilot } from './payment-pilot.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -1039,6 +1041,11 @@ export class Teams extends EventEmitter {
       const input = await h.readBody<RevisionInput>(req);
       const { request, revision } = current(id, input?.version);
       if (revision.evidence) return h.json(res, 200, request);
+      const pilot = revision.pilot;
+      if (pilot && (pilot.contractDigest !== paymentPilotDigest(id, revision) ||
+          !pilot.attempts.some((attempt) => attempt.id === pilot.releasedBy && attempt.evidence?.result === 'passed'))) {
+        throw new h.HttpError(409, 'aguarde o aceite da consulta do piloto nesta revisão antes de conferir o lote de referência');
+      }
       if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de conferir');
       const pause = this.isGloballyPaused?.();
       if (pause) throw new h.HttpError(409, pause);
@@ -1059,6 +1066,63 @@ export class Teams extends EventEmitter {
       }
       h.json(res, revision.reservation ? 200 : 201, update);
     });
+    const pilotRevision = (id: string, version: unknown) => {
+      const record = current(id, version);
+      const { revision } = record;
+      if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão antes de preparar o piloto');
+      if (!paymentPilotInputCurrent(revision) ||
+          (revision.pilot && revision.pilot.contractDigest !== paymentPilotDigest(id, revision))) {
+        throw new h.HttpError(409, 'o contrato do piloto mudou. Salve e autorize uma nova versão.');
+      }
+      return record;
+    };
+    const savePilot = (request: PaymentPlanRequest, revision: PaymentPlanRevision, pilot: NonNullable<PaymentPlanRevision['pilot']>) =>
+      saveUpdate(request, withRevision(request, [...request.revisions.slice(0, -1), { ...revision, pilot }]));
+
+    route('POST', base + '/:id/pilot/prepare', async (req, res, [id]) => {
+      const input = await h.readBody<{ version?: unknown; executor?: unknown } | null>(req);
+      const executor = PAYMENT_PILOT_EXECUTORS.find((item) => item === input?.executor);
+      if (!executor) throw new h.HttpError(400, 'selecione Copilot ou Codex');
+      const { request, revision } = pilotRevision(id, input?.version);
+      if (revision.pilot?.attempts.some((attempt) => attempt.executor === executor)) return h.json(res, 200, request);
+      if (!revision.pilot && revision.reservation) {
+        throw new h.HttpError(409, 'salve uma nova versão para iniciar o piloto antes da conferência de referência');
+      }
+      const pause = this.isGloballyPaused?.();
+      if (pause) throw new h.HttpError(409, pause);
+      if (!paymentPilotAvailable()) throw new h.HttpError(503, 'use uma versão atualizada do Node 24 ou posterior para o piloto');
+      const pilot = preparePaymentPilot(id, revision, executor);
+      h.json(res, 201, savePilot(request, revision, pilot));
+    });
+
+    route('POST', base + '/:id/pilot/submit', async (req, res, [id]) => {
+      const input = await h.readBody<{ version?: unknown; attemptId?: unknown; commit?: unknown; notes?: unknown } | null>(req);
+      const { request, revision } = pilotRevision(id, input?.version);
+      const pilot = revision.pilot;
+      const attempt = pilot?.attempts.find((item) => item.id === input?.attemptId);
+      if (!pilot || !attempt) throw new h.HttpError(409, 'a tentativa não pertence à versão atual');
+      const commit = input?.commit;
+      if (attempt.evidence) {
+        if (attempt.evidence.commit !== commit) throw new h.HttpError(409, 'esta tentativa já foi conferida. Salve uma nova versão.');
+        return h.json(res, 200, request);
+      }
+      if (!paymentPilotCommitIsCurrent(attempt, commit)) {
+        throw new h.HttpError(409, 'informe o SHA completo do commit atual da área de trabalho desta tentativa');
+      }
+      if (input?.notes !== undefined && (typeof input.notes !== 'string' || input.notes.length > 1_000)) {
+        throw new h.HttpError(400, 'as observações devem ter até 1.000 caracteres');
+      }
+      if (!paymentPilotAvailable()) throw new h.HttpError(503, 'use uma versão atualizada do Node 24 ou posterior para o piloto');
+      const evidence = verifyPaymentPilot(pilot, commit, input?.notes?.trim() || undefined);
+      if (!paymentPilotCommitIsCurrent(attempt, commit)) throw conflict();
+      const updated = {
+        ...pilot,
+        attempts: pilot.attempts.map((item) => item.id === attempt.id ? { ...item, evidence } : item),
+        releasedBy: pilot.releasedBy ?? (evidence.result === 'passed' ? attempt.id : undefined),
+      };
+      h.json(res, 201, savePilot(request, revision, updated));
+    });
+
     route('POST', base + '/:id/databricks', async (req, res, [id]) => {
       const input = await h.readBody<{ version?: unknown; host?: unknown; warehouseId?: unknown; queryDigest?: unknown } | null>(req);
       const { request, revision } = current(id, input?.version);

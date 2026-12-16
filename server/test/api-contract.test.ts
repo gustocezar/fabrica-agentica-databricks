@@ -1015,6 +1015,76 @@ describe('times (teams)', () => {
     assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
   });
 
+  test('valida os commits Git do piloto por tentativa e libera a conferência de referência uma vez', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const input = { goal: 'Validar SQL no piloto', sample: 'compensado' };
+    const created = await post(base, input);
+    const path = base + '/' + created.json.id;
+    const version = 1;
+    const prepare = path + '/pilot/prepare';
+    const submit = path + '/pilot/submit';
+    assert.equal((await post(prepare, { version, executor: 'copilot' })).status, 409);
+    assert.equal((await post(path + '/authorize', { version })).status, 200);
+    assert.equal((await post(prepare, { version, executor: 'copilot' })).status, 201);
+    const ready = await post(prepare, { version, executor: 'codex' });
+    assert.equal(ready.status, 201);
+    const { baseCommit, attempts } = ready.json.revisions[0].pilot as import('../../shared/types.ts').PaymentPilot;
+    const [copilot, codex] = attempts;
+    const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+    const commit = (cwd: string) => {
+      git(cwd, 'add', '--all');
+      git(cwd, '-c', 'user.name=Teste', '-c', 'user.email=teste@example.invalid',
+        '-c', 'commit.gpgSign=false', 'commit', '-m', 'Consulta do piloto');
+      return git(cwd, 'rev-parse', 'HEAD');
+    };
+    assert.equal(git(copilot.worktree, 'rev-parse', 'HEAD'), baseCommit);
+    assert.equal(git(codex.worktree, 'rev-parse', 'HEAD'), baseCommit);
+    assert.notEqual(copilot.worktree, codex.worktree);
+    assert.equal((await post(path + '/start', { version })).status, 409);
+
+    const sql = `WITH chaves AS (
+      SELECT pagamento_id FROM esperado UNION SELECT pagamento_id FROM recebido
+    ), lote AS (
+      SELECT pagamento_id, COUNT(*) AS n, SUM(centavos) AS valor FROM recebido GROUP BY pagamento_id
+    )
+    SELECT c.pagamento_id, CASE
+      WHEN e.pagamento_id IS NULL THEN 'inesperado'
+      WHEN l.n IS NULL THEN 'ausente'
+      WHEN l.n > 1 THEN 'duplicado'
+      WHEN e.centavos <> l.valor THEN 'valor_divergente'
+      ELSE 'ok' END AS motivo
+    FROM chaves c LEFT JOIN esperado e ON e.pagamento_id = c.pagamento_id
+    LEFT JOIN lote l ON l.pagamento_id = c.pagamento_id;`;
+    writeFileSync(join(copilot.worktree, 'sql', 'reconciliar.sql'), sql);
+    git(copilot.worktree, 'mv', 'TASK.md', 'OUTRO.md');
+    const wrongCommit = commit(copilot.worktree);
+    assert.equal((await post(submit, { version, attemptId: codex.id, commit: wrongCommit })).status, 409);
+    const denied = await post(submit, { version, attemptId: copilot.id, commit: wrongCommit });
+    assert.equal(denied.status, 201);
+    assert.equal(denied.json.revisions[0].pilot.attempts[0].evidence.result, 'failed');
+    assert.match(denied.json.revisions[0].pilot.attempts[0].evidence.detail, /exclusivamente/);
+    assert.equal((await post(path + '/start', { version })).status, 409);
+
+    writeFileSync(join(codex.worktree, 'sql', 'reconciliar.sql'), sql);
+    const delivered = { version, attemptId: codex.id, commit: commit(codex.worktree) };
+    const accepted = await post(submit, delivered);
+    assert.equal(accepted.status, 201);
+    const pilot = accepted.json.revisions[0].pilot;
+    assert.equal(pilot.releasedBy, codex.id);
+    assert.deepEqual(pilot.attempts[1].evidence.cases.filter((item: { sample: string }) =>
+      item.sample === 'saudavel' || item.sample === 'compensado'), [
+      { sample: 'saudavel', matched: true, verdict: 'conforme' },
+      { sample: 'compensado', matched: true, verdict: 'bloqueado' },
+    ]);
+    assert.deepEqual((await post(submit, delivered)).json, accepted.json);
+    assert.equal((await post(path + '/start', { version })).status, 201);
+    const next = await post(path + '/revisions', { ...input, version });
+    assert.deepEqual(next.json.revisions[0].pilot, pilot);
+    assert.equal((await post(submit, delivered)).status, 409);
+    assert.equal((await post(prepare, { version: 2, executor: 'copilot' })).status, 409);
+  });
+
   test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
     const base = '/api/teams/requests';
     const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
