@@ -1023,7 +1023,9 @@ describe('times (teams)', () => {
     const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
     const config = await api(base + '/config', { headers: auth() });
     assert.equal(config.status, 200);
-    assert.deepEqual(config.json, { warehouse: { host: 'https://dbc-teste.cloud.databricks.com', warehouseId: 'warehouse-teste' } });
+    assert.deepEqual(config.json.warehouse, { host: 'https://dbc-teste.cloud.databricks.com', warehouseId: 'warehouse-teste' });
+    assert.equal(config.json.delivery.browser.target, 'local');
+    assert.equal(config.json.delivery.teams.target, 'external');
     const source = 'synthetic';
     assert.equal((await post(base + '/plan', { source, prompt: 'Pagamentos de ontem' })).status, 422);
     assert.equal((await post(base + '/plan', { source, prompt: 'Use prod.gold.pagamentos' })).status, 422);

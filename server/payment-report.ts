@@ -7,6 +7,7 @@ import { kvGet, kvPut, kvReplace } from './db.ts';
 import { checkPaymentSample, paymentInputDigest } from './payment-check.ts';
 import type { createPaymentSql } from './payment-sql.ts';
 import { catalogSources, planCatalogReport, catalogQuery, readCatalogGroups, readCatalogComparison } from './catalog-report.ts';
+import { reportDelivery } from './report-delivery.ts';
 import { renderPaymentReport } from './payment-report-html.ts';
 
 const ns = 'payment-reports';
@@ -60,7 +61,7 @@ function digest(spec: PaymentReportRevision['spec']): string {
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
-export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sqlForRequest: Sql | ((req: IncomingMessage) => Sql)) {
+export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sqlForRequest: Sql | ((req: IncomingMessage) => Sql), onApps = false) {
   const sources = catalogSources();
   const client = (req: IncomingMessage) => typeof sqlForRequest === 'function' ? sqlForRequest(req) : sqlForRequest;
   const ensureCatalog = (revision: PaymentReportRevision, sql: Sql) => {
@@ -93,7 +94,13 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
 
   route('GET', base + '/config', (req, res) => {
     const sql = client(req);
-    json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) });
+    const catalog = !!sql && sources.length > 0;
+    json(res, 200, { warehouse: sql?.target ?? null, ...(catalog ? { catalog: sources } : {}),
+      delivery: {
+        browser: reportDelivery({ onApps, catalog, teams: false }),
+        teams: reportDelivery({ onApps, catalog, teams: true }),
+      },
+    });
   });
   route('GET', base + '/:id', (req, res, [id]) => json(res, 200, read(id, client(req))));
   route('POST', base + '/plan', async (req, res) => {
