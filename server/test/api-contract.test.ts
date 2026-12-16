@@ -1015,6 +1015,34 @@ describe('times (teams)', () => {
     assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
   });
 
+  test('rejeita evidência de outra tentativa e confere divergências mesmo quando os totais coincidem', async () => {
+    const base = '/api/teams/requests';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const input = { goal: 'Conferir valores de cada pagamento', sample: 'compensado' };
+    const created = await post(base, input);
+    assert.equal(created.status, 201);
+    const path = `${base}/${created.json.id}`;
+    assert.equal((await post(path + '/authorize', { version: 1 })).status, 200);
+    const checked = await post(path + '/start', { version: 1 });
+    assert.equal(checked.status, 201);
+    const result = checked.json.revisions[0].evidence;
+    assert.equal(result.verdict, 'bloqueado');
+    assert.equal(result.reconciliation.expectedTotalCents, result.reconciliation.observedTotalCents);
+    assert.deepEqual(result.reconciliation.rows.map((row: { reason: string }) => row.reason), ['valor_divergente', 'valor_divergente']);
+
+    const stored = checked.json;
+    stored.revisions[0].reservation.id = randomUUID();
+    db.kvPut('team-payment-requests', stored.id, stored);
+    assert.equal((await post(path + '/start', { version: 1 })).status, 409);
+    assert.equal((await post(path + '/databricks', { version: 1 })).status, 409);
+
+    const next = await post(path + '/revisions', { ...input, version: 1 });
+    assert.equal(next.status, 201);
+    assert.deepEqual(next.json.revisions[0].evidence, result);
+    assert.equal(next.json.revisions[1].evidence, undefined);
+    assert.equal((await post(path + '/start', { version: 2 })).status, 409);
+  });
+
   test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
     const base = '/api/teams/requests';
     const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
