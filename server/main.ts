@@ -1,3 +1,5 @@
+import { registerPaymentReports } from './payment-report.ts';
+import { createPaymentSql } from './payment-sql.ts';
 // Fábrica Agêntica — servidor local (só 127.0.0.1) ou no Databricks Apps (0.0.0.0 atrás do proxy com SSO).
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -88,7 +90,8 @@ if (ON_APPS) {
   refresh(true);
 }
 const store = new Store();
-const teams = new Teams(store);
+const paymentSql = ON_APPS ? undefined : createPaymentSql();
+const teams = new Teams(store, paymentSql);
 // O cliente de comparação já guardou a credencial. Retire-a do ambiente herdado por subprocessos.
 delete process.env.FABRICA_PILOTO_SQL_TOKEN;
 const mestre = new Mestre(store, teams);
@@ -708,6 +711,7 @@ route('POST', '/api/hook', async (req, res) => {
   json(res, 200, {});
 });
 
+if (!ON_APPS) registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
 teams.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 residente.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 scheduler.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });

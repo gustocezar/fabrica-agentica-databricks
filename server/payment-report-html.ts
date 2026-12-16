@@ -1,0 +1,22 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { PAYMENT_SAMPLES } from '../shared/types.ts';
+import type { PaymentReportRevision } from '../shared/payment-report.ts';
+
+const template = readFileSync(new URL('./payment-report.html', import.meta.url), 'utf8');
+const script = template.match(/<script>([\s\S]+)<\/script>/)![1];
+const hash = createHash('sha256').update(script).digest('base64');
+
+export function renderPaymentReport(revision: PaymentReportRevision): string {
+  const { spec, execution } = revision;
+  const data = {
+    title: spec.title, period: spec.period, focus: spec.focus, version: revision.version, digest: revision.digest,
+    source: spec.warehouse ? 'Databricks SQL · warehouse ' + spec.warehouse.warehouseId : 'Lotes sintéticos · pagamentos-v1',
+    extractedAt: execution?.checkedAt,
+    statementId: execution?.statementId, queryDigest: spec.queryDigest,
+    truncated: false, samples: spec.samples,
+    batches: execution?.batches?.map((batch) => ({ ...batch, label: PAYMENT_SAMPLES[batch.sample] })),
+  };
+  return template.replace('__SCRIPT_HASH__', () => hash)
+    .replace('__REPORT_DATA__', () => JSON.stringify(data).replace(/</g, '\\u003c'));
+}

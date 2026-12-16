@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-__SCRIPT_HASH__'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Relatório de pagamentos</title>
+<style>
+:root{color:#e6edf4;background:#0e1723;font-family:system-ui,sans-serif;color-scheme:dark;--muted:#a8bacb;--line:#334858;--teal:#74e0cd;--blue:#9bbcff;--warn:#ffc18b}
+*{box-sizing:border-box}body{margin:0}main{max-width:1150px;margin:auto;padding:clamp(16px,4vw,48px)}h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,48px);letter-spacing:-.04em;margin:.2em 0}h2{font-size:1.17rem;margin-bottom:12px}small,.muted{color:var(--muted)}button,select{font:inherit;background:#1a2a3b;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 12px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.controls,.nav,.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.controls{margin:20px 0}.controls label{display:flex;gap:8px;align-items:center}.nav{margin-top:18px}.nav #slide-count{min-width:50px;text-align:center}.panel,.cards>div{padding:18px;background:#132230;border:1px solid var(--line);border-radius:12px}.panel{margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}.cards strong{display:block;font-size:clamp(20px,3vw,30px);margin-top:4px;color:var(--teal)}#insight{border-left:4px solid var(--warn);line-height:1.55}.legend{margin-bottom:10px;font-size:.88rem}.legend b:first-child{color:var(--blue)}.legend b:last-child{color:var(--teal)}.chart-row{display:grid;grid-template-columns:minmax(7rem,1fr) 3fr;gap:10px;align-items:center;margin:12px 0}.chart-pair{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:4px 8px;font-variant-numeric:tabular-nums;font-size:.82em}meter{width:100%;height:.94rem;appearance:none}meter::-webkit-meter-bar{background:#263a4a;border:0;border-radius:3px}meter.expected::-webkit-meter-optimum-value{background:var(--blue)}meter.received::-webkit-meter-optimum-value{background:var(--teal)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.6em;border-bottom:1px solid var(--line);white-space:nowrap}thead th{color:var(--muted);font-size:.83em}td:last-child{white-space:normal}.warn{color:var(--warn)}details p{margin:.55em 0;overflow-wrap:anywhere}summary{cursor:pointer}[hidden]{display:none!important}.present .controls>label{display:none}.present .panel{font-size:1.08rem}@media(max-width:480px){.chart-row{grid-template-columns:1fr}.controls{align-items:flex-start}}@media print{:root{color:#14242d;background:#fff;color-scheme:light}.controls,.nav{display:none!important}.panel,.cards>div{background:#fff;color:#14242d}}
+</style>
+</head>
+<body>
+<main>
+<header><small>Conferência de pagamentos</small><h1 id="title"></h1><p id="period" class="muted"></p></header>
+<div class="controls">
+<label>Lote <select id="batch"><option value="">Todos os lotes</option></select></label>
+<label>Decisão <select id="decision"><option value="">Todas as decisões</option><option value="conforme">Conforme</option><option value="bloqueado">Bloqueado</option></select></label>
+<button id="presentation" type="button" aria-pressed="false">Modo apresentação</button>
+</div>
+<nav class="nav" aria-label="Slides" id="slides" hidden>
+<button type="button" id="previous">Anterior</button><span id="slide-count" aria-live="polite"></span><button type="button" id="next">Próximo</button><button type="button" id="fullscreen">Tela cheia</button>
+</nav>
+<section id="overview"><div id="cards" class="cards" aria-live="polite"></div><p id="insight" class="panel"></p></section>
+<section id="comparison" class="panel"><h2>Esperado e recebido por lote</h2><p class="legend"><b>Esperado</b><b>Recebido</b><span>Valores em centavos</span></p><div id="chart"></div></section>
+<section id="payments" class="panel"><h2>Conferência por pagamento</h2><div class="table-wrap"><table><thead><tr><th>Lote</th><th>Pagamento</th><th>Esperado (¢)</th><th>Recebido (¢)</th><th>Resultado</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" hidden>Nenhum lote corresponde aos filtros.</p></section>
+<details id="evidence" class="panel"><summary>Evidência da execução</summary><div id="proof"></div></details>
+</main>
+<script id="report-data" type="application/json">__REPORT_DATA__</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('report-data').textContent);
+const el = (id) => document.getElementById(id);
+const number = (value) => value == null ? '—' : value.toLocaleString('pt-BR');
+const reasons = { ok: 'Conforme', ausente: 'Ausente', duplicado: 'Duplicado', inesperado: 'Inesperado', valor_divergente: 'Valor divergente' };
+function node(tag, text, css) {
+  const item = document.createElement(tag);
+  if (text !== undefined) item.textContent = text;
+  if (css) item.className = css;
+  return item;
+}
+el('title').textContent = data.title;
+document.title = data.title;
+el('period').textContent = data.period;
+for (const batch of data.batches) {
+  const option = node('option', batch.label);
+  option.value = batch.sample;
+  el('batch').append(option);
+}
+const proof = [
+  ['Fonte', data.source], ['Período', data.period], ['Extração', new Date(data.extractedAt).toLocaleString('pt-BR')],
+  ['Revisão', data.version], ['Identificador do plano', data.digest], ['Parâmetros de lote', data.samples.join(', ')],
+  ['Consulta SQL', data.statementId], ['Identificador da consulta', data.queryDigest], ['Resultado truncado', data.truncated ? 'Sim' : 'Não'],
+];
+for (const [label, value] of proof) if (value != null) el('proof').append(node('p', label + ' · ' + value));
+function render() {
+  const batches = data.batches.filter((b) => (!el('batch').value || b.sample === el('batch').value) &&
+    (!el('decision').value || b.verdict === el('decision').value));
+  const totals = (key) => batches.reduce((sum, b) => sum + b[key], 0);
+  const differences = batches.flatMap((b) => b.rows).filter((r) => r.reason !== 'ok').length;
+  const equal = batches.filter((b) => b.expectedCents === b.receivedCents && b.verdict === 'bloqueado');
+  el('cards').replaceChildren(...[
+    ['Lotes selecionados', batches.length], ['Esperado (¢)', totals('expectedCents')],
+    ['Recebido (¢)', totals('receivedCents')], ['Pagamentos com divergência', differences],
+  ].map(([label, value]) => {
+    const card = node('div');
+    card.append(node('span', label), node('strong', number(value)));
+    return card;
+  }));
+  el('insight').textContent = !batches.length ? 'Nenhum lote corresponde aos filtros.' : equal.length
+    ? equal.map((b) => b.label).join('; ') + '. Mesmo total, pagamentos divergentes. A reconciliação por identificador bloqueou a liberação.'
+    : differences ? 'Existem divergências por pagamento. A tabela detalha o motivo em cada lote.' : 'Todos os pagamentos dos lotes selecionados conferem.';
+  const max = Math.max(1, ...data.batches.flatMap((b) => [b.expectedCents, b.receivedCents]));
+  el('chart').replaceChildren(...batches.map((b) => {
+    const row = node('div', undefined, 'chart-row');
+    const pair = node('div', undefined, 'chart-pair');
+    for (const [key, label, value] of [['expected', 'Esperado', b.expectedCents], ['received', 'Recebido', b.receivedCents]]) {
+      const meter = node('meter', undefined, key);
+      meter.max = max;
+      meter.value = value;
+      meter.setAttribute('aria-label', b.label + ' · ' + label + ' em centavos');
+      pair.append(meter, node('span', number(value)));
+    }
+    row.append(node('strong', b.label), pair);
+    return row;
+  }));
+  el('rows').replaceChildren(...batches.flatMap((b) => b.rows.map((r) => {
+    const tr = node('tr');
+    const fields = [b.label, r.key, number(r.expectedCents), number(r.observedCents), reasons[r.reason]];
+    fields.forEach((value, index) => tr.append(node('td', value, index === 4 && r.reason !== 'ok' ? 'warn' : undefined)));
+    return tr;
+  })));
+  el('empty').hidden = batches.length > 0;
+}
+const sections = ['overview', 'comparison', 'payments', 'evidence'];
+let presenting = false;
+let page = 0;
+function show() {
+  document.body.classList.toggle('present', presenting);
+  el('presentation').textContent = presenting ? 'Voltar ao dashboard' : 'Modo apresentação';
+  el('presentation').setAttribute('aria-pressed', String(presenting));
+  for (const [index, id] of sections.entries()) el(id).hidden = presenting && page !== index;
+  el('slides').hidden = !presenting;
+  el('slide-count').textContent = (page + 1) + ' / ' + sections.length;
+  el('previous').disabled = page === 0;
+  el('next').disabled = page === sections.length - 1;
+  if (presenting && sections[page] === 'evidence') el('evidence').open = true;
+}
+function move(skip) {
+  page = Math.max(0, Math.min(sections.length - 1, page + skip));
+  show();
+}
+el('batch').addEventListener('change', render);
+el('decision').addEventListener('change', render);
+el('presentation').addEventListener('click', () => { presenting = !presenting; page = 0; show(); });
+el('fullscreen').addEventListener('click', () => {
+  const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  action?.catch(() => {});
+});
+el('previous').addEventListener('click', () => move(-1));
+el('next').addEventListener('click', () => move(1));
+document.addEventListener('keydown', (event) => {
+  if (!presenting) return;
+  if (event.key === 'ArrowLeft') move(-1);
+  if (event.key === 'ArrowRight') move(1);
+  if (event.key === 'Escape') { presenting = false; show(); }
+});
+render();
+show();
+</script>
+</body>
+</html>

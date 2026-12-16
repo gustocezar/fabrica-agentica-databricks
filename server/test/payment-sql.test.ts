@@ -159,3 +159,31 @@ test('preserva a evidência local e bloqueia reenvio quando a confirmação do P
   assert.deepEqual(await invoke('POST', base + '/:id/databricks', input, created.id), compared);
   assert.equal(submissions, 1);
 });
+
+test('relatório de pagamentos executa a consulta parametrizada para os cinco lotes', async () => {
+  const { PAYMENT_SQL_SAMPLES } = await import('../../shared/types.ts');
+  let submitted = 0;
+  const client = createPaymentSql(fakeEnv, async (_url, init) => {
+    submitted++;
+    const body = JSON.parse(String(init?.body));
+    const params = Object.fromEntries(body.parameters.map(({ name, value }: { name: string; value: string }) => [name, value]));
+    assert.deepEqual(Object.values(params), [...PAYMENT_SQL_SAMPLES]);
+    assert.equal(body.row_limit, 25);
+    const sqlite = new DatabaseSync(':memory:');
+    try {
+      const rows = sqlite.prepare(body.statement).all(params).map((row) =>
+        columns.map((name) => row[name] === null ? null : String(row[name])));
+      assert.equal(rows.length, 11);
+      assert.ok(rows.some((row) => row[0] === 'compensado' && row[5] === 'valor_divergente' && row[6] === 'bloqueado'));
+      return Response.json({ ...remote,
+        manifest: { ...remote.manifest, total_row_count: rows.length },
+        result: { data_array: rows },
+      });
+    } finally {
+      sqlite.close();
+    }
+  })!;
+  const report = PAYMENT_SQL_SAMPLES.map((sample) => ({ sample, evidence: checkPaymentSample(sample, 1, 'relatorio') }));
+  assert.deepEqual(await client.checkReport(report), { status: 'coincide', statementId });
+  assert.equal(submitted, 1);
+});
