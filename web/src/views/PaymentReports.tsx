@@ -19,7 +19,7 @@ const destinations = {
 
 export function PaymentReports() {
   const [prompt, setPrompt] = useState(() => reportLinkParams().get('pedido')?.slice(0, 1600) ?? '');
-  const [destination, setDestination] = useState<Destination>(() => reportLinkParams().has('pedido') ? 'teams' : 'browser');
+  const [destination, setDestination] = useState<Destination>(() => (reportLinkParams().has('pedido') || reportLinkParams().has('solicitacao')) ? 'teams' : 'browser');
   const [recommendations, setRecommendations] = useState<Record<Destination, Recommendation>>();
   const [copyStatus, setCopyStatus] = useState('');
   const [source, setSource] = useState<ReportSource>('synthetic');
@@ -41,6 +41,19 @@ export function PaymentReports() {
       setRecommendations(result.delivery);
       if (reportLinkParams().has('pedido') && result.catalog?.length) setSource('catalog');
     }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const token = reportLinkParams().get('solicitacao');
+    if (!token) return;
+    setBusy(true);
+    api<{ prompt: string }>(base + '/teams-request', { body: { token } })
+      .then(({ prompt }) => {
+        setPrompt(prompt);
+        setSource('catalog');
+      })
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setBusy(false));
   }, []);
 
   useEffect(() => {

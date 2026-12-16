@@ -17,6 +17,7 @@ Times de dados e engenharia querem usar agentes de código como o Claude Code. D
 
 - **No Databricks** — depois do deploy, abra **Apps → fabrica-agentica → Abrir app** no workspace. O setup imprime a URL da instalação.
 - **No Mac** — após iniciar o servidor, abra [Times no painel local](http://127.0.0.1:4777/#teams).
+- **Microsoft Teams** — veja como registrar o [bot de relatórios](integrations/teams/README.md) e receber um cartão com o link autenticado.
 - **Manual** — consulte a [configuração e o passo a passo da galeria](docs/piloto-databricks.md#relat%C3%B3rios-a-partir-de-tabelas-do-unity-catalog).
 
 1. Em **Times → Relatório HTML de dados**, selecione **Tabelas autorizadas · Unity Catalog**.

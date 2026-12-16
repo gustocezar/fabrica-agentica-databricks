@@ -21,6 +21,7 @@
   },
   "warehouseId": "",
   "fontesRelatorio": [],
+  "teamsHandoff": { "escopo": "", "chave": "" },
   "modelos": {
     "opus": "",
     "sonnet": "",

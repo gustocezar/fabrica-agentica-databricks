@@ -1,3 +1,4 @@
+import { teamsHandoffKey } from './teams-handoff.ts';
 import { registerPaymentReports } from './payment-report.ts';
 import { createPaymentSql, createUserPaymentSql } from './payment-sql.ts';
 // Fábrica Agêntica — servidor local (só 127.0.0.1) ou no Databricks Apps (0.0.0.0 atrás do proxy com SSO).
@@ -58,6 +59,8 @@ function panelBuild(): string | null {
 }
 const DEV_PORTS = ['5173', '5174'];
 
+const teamsKey = teamsHandoffKey(process.env.FABRICA_TEAMS_HANDOFF_KEY);
+delete process.env.FABRICA_TEAMS_HANDOFF_KEY;
 ensureHome();
 // No Apps: restaura do Lakebase (container novo) antes de qualquer módulo ler o estado.
 await initDurableState();
@@ -711,9 +714,9 @@ route('POST', '/api/hook', async (req, res) => {
   json(res, 200, {});
 });
 
-if (!ON_APPS) registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
+if (!ON_APPS) registerPaymentReports(route, { json, readBody, HttpError }, paymentSql, { teamsKey: HOST === '127.0.0.1' ? teamsKey : undefined });
 else if (FABRICA_USER && process.env.FABRICA_RELATORIO_UC_FONTES) {
-  registerPaymentReports(route, { json, readBody, HttpError }, (req) => createUserPaymentSql(req.headers, FABRICA_USER), true);
+  registerPaymentReports(route, { json, readBody, HttpError }, (req) => createUserPaymentSql(req.headers, FABRICA_USER), { onApps: true, teamsKey });
 }
 teams.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 residente.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
