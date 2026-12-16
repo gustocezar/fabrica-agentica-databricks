@@ -1,3 +1,4 @@
+import type { CatalogAppearance } from '../shared/catalog-gallery.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SQL_SAMPLES } from '../shared/types.ts';
@@ -63,7 +64,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   const sources = catalogSources();
   const ensureCatalog = (revision: PaymentReportRevision) => {
     if (revision.spec.source !== 'catalog') return;
-    const allowed = planCatalogReport(revision.prompt, sources, sql?.target, revision.spec.dateRange, revision.spec.comparisonRange);
+    const allowed = planCatalogReport(revision.prompt, sources, sql?.target, revision.spec.dateRange, revision.spec.comparisonRange, false);
     if (typeof allowed !== 'string' && !revision.spec.dateKey && !revision.spec.dateRange) delete allowed.dateKey;
     if (typeof allowed === 'string' || digest(allowed) !== revision.digest) {
       throw new HttpError(403, 'A fonte, a configuração ou a autorização deste relatório mudou.');
@@ -92,7 +93,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   route('GET', base + '/config', (_req, res) => json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) }));
   route('GET', base + '/:id', (_req, res, [id]) => json(res, 200, read(id)));
   route('POST', base + '/plan', async (req, res) => {
-    const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown; dateRange?: unknown; comparisonRange?: unknown }>(req, 8192);
+    const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown; dateRange?: unknown; comparisonRange?: unknown; keepDashboardDates?: boolean }>(req, 8192);
     const { prompt, source } = input;
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1600 || (source !== 'synthetic' && source !== 'warehouse' && source !== 'catalog')) {
       throw new HttpError(400, 'Informe um pedido e escolha uma fonte.');
@@ -102,7 +103,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     if (execution?.state === 'sending' || execution?.state === 'pending') {
       throw new HttpError(409, 'Consulte o resultado da execução atual antes de criar outra revisão.');
     }
-    const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target, input.dateRange, input.comparisonRange) : interpretPaymentReport(prompt, source, sql);
+    const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target, input.dateRange, input.comparisonRange, input.keepDashboardDates !== true) : interpretPaymentReport(prompt, source, sql);
     if (typeof spec === 'string') throw new HttpError(422, spec);
     const revision = { version: record.revisions.length + 1, digest: digest(spec), spec, prompt: prompt.trim() };
     const revisions = [...record.revisions, revision];
@@ -171,12 +172,12 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
 
   for (const action of ['preview', 'export'] as const) {
     route('POST', base + '/:id/' + action, async (req, res, [id]) => {
-      const input = await readBody<{ version?: number; digest?: string }>(req, 1024);
+      const input = await readBody<{ version?: number; digest?: string; appearance?: Partial<CatalogAppearance> }>(req, 1024);
       const { record, revision } = current(id, input);
       if (revision.execution?.state !== 'verified' || (!revision.execution.batches && !revision.execution.groups && !revision.execution.comparison)) {
         throw new HttpError(409, 'Aguarde uma execução verificada para gerar o HTML.');
       }
-      const html = renderPaymentReport(revision);
+      const html = renderPaymentReport(revision, input.appearance);
       if (action === 'export' && !revision.exportedAt) replace(record, { ...revision, exportedAt: Date.now() });
       json(res, 200, { html });
     });

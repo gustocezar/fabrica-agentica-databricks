@@ -262,6 +262,14 @@ test('compara períodos autorizados e preserva grupos omitidos e base zero', asy
   const prompt = 'Quantidade de Movimentos por tipo';
   const range = { from: '2026-10-01', to: '2026-10-31' };
   const compared = { from: '2026-11-01', to: '2026-11-30' };
+  const text = prompt + ', de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.';
+  const requested = planCatalogReport(text, sources, target);
+  if (typeof requested === 'string') assert.fail(requested);
+  assert.deepEqual(requested.dateRange, range);
+  assert.deepEqual(requested.comparisonRange, compared);
+  assert.deepEqual(planCatalogReport(text, sources, target, range, compared, false), requested);
+  assert.deepEqual(planCatalogReport(text, sources, target, undefined, undefined, false), planCatalogReport(prompt, sources, target));
+  assert.equal(typeof planCatalogReport(text.replace('2026-11-30', '2026-11-31'), sources, target), 'string');
   assert.equal(typeof planCatalogReport(prompt, sources, target, undefined, compared), 'string');
   assert.equal(typeof planCatalogReport(prompt, sources, target, range, { from: '2026-11-31', to: '2026-12-01' }), 'string');
   const spec = planCatalogReport(prompt, sources, target, range, compared);
