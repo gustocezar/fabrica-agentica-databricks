@@ -107,3 +107,10 @@ No dashboard React, marque **Comparar com outro período**, selecione as datas d
 Na fonte Unity Catalog com filtro por data, inclua os intervalos no pedido usando datas ISO. Exemplo: “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.” As datas são inclusivas e podem ser ajustadas no painel após a primeira consulta.
 
 A galeria oferece **Visão executiva**, **Análise por grupo** e **Apresentação**. Nos três layouts, escolha entre barras e pontos e alterne entre quantidade e valor sem consultar novamente o warehouse. A prévia e o HTML baixado abrem com o layout, gráfico e métrica escolhidos. O arquivo usa os agregados da revisão verificada e mantém os controles de visualização e os slides offline.
+
+
+### Habilitar a galeria no Databricks Apps
+
+No JSON do ambiente, defina `warehouseId` e preencha `fontesRelatorio` com a mesma lista de fontes aprovada para `FABRICA_RELATORIO_UC_FONTES`. Use a configuração de fonte acima como exemplo, com `dateKey` para habilitar a comparação por período. Confirme que o usuário do app pode usar o warehouse e consultar a tabela. O setup habilita o escopo `sql` por padrão.
+
+No Databricks Apps, o servidor usa a credencial OAuth encaminhada pelo proxy para a própria pessoa em cada requisição. O relatório só aparece no menu quando a sessão tem acesso à configuração de fontes. Depois do deploy, abra o endereço impresso pelo setup, aceite a autorização solicitada pelo Databricks e repita o pedido de comparação.

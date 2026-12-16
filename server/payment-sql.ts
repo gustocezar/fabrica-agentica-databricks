@@ -1,3 +1,4 @@
+import type { IncomingHttpHeaders } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentSqlComparison, type PaymentSqlSample, type PaymentSqlTarget } from '../shared/types.ts';
@@ -138,4 +139,18 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
   }
 
   return { target, queryDigest, check, reportDigest, checkReport, runCatalog };
+}
+
+/** O proxy do Databricks Apps entrega o OAuth de cada requisição ao processo da própria pessoa. */
+export function createUserPaymentSql(headers: IncomingHttpHeaders, owner: string, env: NodeJS.ProcessEnv = process.env) {
+  const email = headers['x-forwarded-email'];
+  const token = headers['x-forwarded-access-token'];
+  if (!owner || typeof email !== 'string' || email.trim().toLowerCase() !== owner.toLowerCase() ||
+      typeof token !== 'string' || !token.trim()) return undefined;
+  const host = env.DATABRICKS_HOST?.trim();
+  return createPaymentSql({
+    FABRICA_PILOTO_SQL_HOST: host?.startsWith('https://') ? host : host && 'https://' + host,
+    FABRICA_PILOTO_SQL_WAREHOUSE: env.FABRICA_SQL_WAREHOUSE_ID,
+    FABRICA_PILOTO_SQL_TOKEN: token,
+  });
 }

@@ -624,6 +624,12 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
   const [paymentReportsOpen, setPaymentReportsOpen] = useState(false);
+  const [reportsAvailable, setReportsAvailable] = useState(!onApps());
+  useEffect(() => {
+    if (onApps()) api<{ catalog?: unknown[] }>('/api/payment-reports/config')
+      .then(({ catalog }) => setReportsAvailable(!!catalog?.length))
+      .catch(() => {});
+  }, []);
   return (
     <section className="view">
       {creating && <NewTeam onDone={() => setCreating(false)} />}
@@ -632,13 +638,13 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
           Planos de conferência de pagamentos
         </button>
       )}
-      {!creating && !onApps() && (
+      {!creating && reportsAvailable && (
         <button className="btn ghost" aria-expanded={paymentReportsOpen} onClick={() => setPaymentReportsOpen(!paymentReportsOpen)}>
           Relatório HTML de dados
         </button>
       )}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
-      {!creating && !onApps() && paymentReportsOpen && <PaymentReports />}
+      {!creating && reportsAvailable && paymentReportsOpen && <PaymentReports />}
       {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.

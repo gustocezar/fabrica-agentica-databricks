@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
 import type { PaymentPlanRequest } from '../../shared/types.ts';
 import { checkPaymentSample } from '../payment-check.ts';
-import { createPaymentSql } from '../payment-sql.ts';
+import { createUserPaymentSql, createPaymentSql } from '../payment-sql.ts';
 
 const temp = mkdtempSync(join(tmpdir(), 'fabrica-payment-sql-'));
 process.env.FABRICA_HOME = temp;
@@ -308,4 +308,14 @@ test('compara períodos autorizados e preserva grupos omitidos e base zero', asy
     ['Sem classificação (valor nulo)', null], ['Sem classificação', null],
   ]);
   assert.equal(readCatalogComparison([['outro', 'PAGAMENTO', '20', '10.05']], 5), undefined);
+});
+
+test('o relatório no Apps requer OAuth da própria pessoa no pedido atual', () => {
+  const env = { DATABRICKS_HOST: host, FABRICA_SQL_WAREHOUSE_ID: 'teste', FABRICA_PILOTO_SQL_TOKEN: 'token-local' };
+  const owner = 'dono@example.com';
+  const headers = { 'x-forwarded-email': 'Dono@example.com', 'x-forwarded-access-token': 'token-do-proxy' };
+  assert.equal(createUserPaymentSql(headers, owner, env)?.target.warehouseId, 'teste');
+  assert.equal(createUserPaymentSql(headers, 'outro@example.com', env), undefined);
+  assert.equal(createUserPaymentSql({ 'x-forwarded-email': owner }, owner, env), undefined);
+  assert.equal(createUserPaymentSql(headers, '', env), undefined);
 });
