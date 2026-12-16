@@ -18,6 +18,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
 import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
+import { paymentEvidenceForRevision } from '../shared/payment-evidence.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -1038,14 +1039,19 @@ export class Teams extends EventEmitter {
     route('POST', base + '/:id/start', async (req, res, [id]) => {
       const input = await h.readBody<RevisionInput>(req);
       const { request, revision } = current(id, input?.version);
-      if (revision.evidence) return h.json(res, 200, request);
       if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de conferir');
-      const pause = this.isGloballyPaused?.();
-      if (pause) throw new h.HttpError(409, pause);
       const inputDigest = paymentInputDigest(revision.sample);
       if (revision.scope.contract !== PAYMENT_CONTRACT || (revision.scope.inputDigest && revision.scope.inputDigest !== inputDigest)) {
         throw new h.HttpError(409, 'a entrada ou o contrato mudou. Salve e autorize uma nova versão.');
       }
+      if (revision.evidence) {
+        if (paymentEvidenceForRevision(revision)?.inputDigest !== inputDigest) {
+          throw new h.HttpError(409, 'a evidência pertence a outra execução. Salve e autorize uma nova versão.');
+        }
+        return h.json(res, 200, request);
+      }
+      const pause = this.isGloballyPaused?.();
+      if (pause) throw new h.HttpError(409, pause);
       // O verificador é determinístico e não tem efeitos externos. A reserva e a evidência
       // ficam na mesma gravação. Uma reserva antiga sem evidência reaproveita o identificador.
       const reservation = revision.reservation ?? { id: randomUUID(), at: Date.now() };
@@ -1054,7 +1060,7 @@ export class Teams extends EventEmitter {
       const update = withRevision(request, [...request.revisions.slice(0, -1), completed]);
       if (!kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) {
         const latest = current(id, input?.version);
-        if (latest.revision.evidence) return h.json(res, 200, latest.request);
+        if (paymentEvidenceForRevision(latest.revision)?.inputDigest === inputDigest) return h.json(res, 200, latest.request);
         throw conflict();
       }
       h.json(res, revision.reservation ? 200 : 201, update);
@@ -1062,11 +1068,12 @@ export class Teams extends EventEmitter {
     route('POST', base + '/:id/databricks', async (req, res, [id]) => {
       const input = await h.readBody<{ version?: unknown; host?: unknown; warehouseId?: unknown; queryDigest?: unknown } | null>(req);
       const { request, revision } = current(id, input?.version);
-      const { sample, evidence, sqlComparison } = revision;
-      if (!evidence?.reconciliation || !isPaymentSqlSample(sample) ||
-          evidence.attemptId !== revision.reservation?.id || evidence.revision !== revision.version) {
+      const { sample, sqlComparison } = revision;
+      const evidence = paymentEvidenceForRevision(revision);
+      if (!evidence?.reconciliation || !isPaymentSqlSample(sample)) {
         throw new h.HttpError(409, 'esta versão precisa de uma reconciliação local que possa ser comparada no Databricks');
       }
+      if (sqlComparison && sqlComparison.attemptId !== evidence.attemptId) throw conflict();
       if (sqlComparison && sqlComparison.status !== 'enviando' && sqlComparison.status !== 'pendente') {
         return h.json(res, 200, request);
       }
