@@ -92,11 +92,12 @@ No painel local, **Times → Relatório HTML de dados → Tabelas autorizadas** 
     "label": "Movimentos financeiros",
     "dimensions": [{"column": "tipo_movimento", "label": "tipo de movimento"}],
     "amount": {"column": "valor_pago", "label": "Soma de valor pago"},
-    "minimumGroup": 5
+    "minimumGroup": 5,
+    "dateKey": {"column": "data_movimento_sk", "label": "Data do movimento"}
   }
 ]
 ```
 
-Experimente “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento”. A prévia da revisão informa tabela, dimensão, medida, limite mínimo e warehouse antes da execução. O SQL usa identificadores parametrizados e o Unity Catalog aplica as permissões da identidade OAuth. O relatório traz apenas agregados dos grupos que atingem o mínimo configurado. Filtros temporais, SQL livre e junções ficam fora deste recorte. Consultas truncadas ficam bloqueadas.
+Experimente “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento”. A prévia da revisão informa tabela, dimensão, medida, limite mínimo e warehouse antes da execução. O SQL usa identificadores parametrizados e o Unity Catalog aplica as permissões da identidade OAuth. O relatório traz apenas agregados dos grupos que atingem o mínimo configurado. SQL livre e junções ficam fora deste recorte. Para permitir o filtro de período do dashboard, configure `dateKey` com uma coluna numérica de datas no formato YYYYMMDD. Consultas truncadas ficam bloqueadas.
 
-O dashboard React permite buscar e ordenar os grupos da captura. O HTML baixado conserva a busca, a tabela, o gráfico, a evidência SQL e o modo apresentação para uso offline. Uma nova consulta exige uma nova revisão.
+O dashboard React permite buscar e ordenar os grupos da captura. O HTML baixado conserva a busca, a tabela, o gráfico, a evidência SQL e o modo apresentação para uso offline. **Atualizar dados** autoriza uma nova consulta e cria uma revisão. O intervalo selecionado inclui as duas datas. Com as datas em branco, a consulta abrange toda a fonte. O HTML conserva o período da captura e os controles offline.

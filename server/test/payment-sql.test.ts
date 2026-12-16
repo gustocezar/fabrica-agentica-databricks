@@ -223,3 +223,30 @@ test('consulta agregados do Unity Catalog por parâmetros e bloqueia resultado t
   truncated = true;
   assert.equal((await sql.runCatalog(query)).status, 'indisponivel');
 });
+
+test('valida o calendário e parametriza as duas datas inclusivas do relatório', async () => {
+  const { catalogSources, planCatalogReport, catalogQuery } = await import('../catalog-report.ts');
+  const sources = catalogSources(JSON.stringify([{
+    table: 'pos_venda.gold.movimento', label: 'Movimentos', minimumGroup: 5,
+    dimensions: [{ column: 'tipo', label: 'tipo' }], amount: { column: 'valor_pago', label: 'Valor pago' },
+    dateKey: { column: 'data_movimento_sk', label: 'Data do movimento' },
+  }]));
+  const prompt = 'Quantidade de Movimentos por tipo';
+  const target = { host, warehouseId: 'teste' };
+  for (const range of [null, { from: '2026-02-29', to: '2026-03-01' }, { from: '2026-06-02', to: '2026-06-01' },
+    { from: '2026-06-01' }, { from: '2026-06-01 OR 1=1', to: '2026-06-30' }]) {
+    assert.equal(typeof planCatalogReport(prompt, sources, target, range), 'string');
+  }
+  const range = { from: '2026-06-01', to: '2026-06-30' };
+  const plan = planCatalogReport(prompt, sources, target, range);
+  if (typeof plan === 'string') assert.fail(plan);
+  const query = catalogQuery(plan);
+  assert.match(query.statement, /WHERE IDENTIFIER\(:dateKey\) BETWEEN CAST\(:from AS INT\) AND CAST\(:to AS INT\)/);
+  assert.deepEqual(query.parameters.slice(-3).map(({ name, value }) => [name, value]), [
+    ['dateKey', 'data_movimento_sk'], ['from', '20260601'], ['to', '20260630'],
+  ]);
+  assert.match(plan.period, /2026-06-01 a 2026-06-30/);
+  const all = planCatalogReport(prompt, sources, target);
+  if (typeof all === 'string') assert.fail(all);
+  assert.doesNotMatch(catalogQuery(all).statement, /WHERE/);
+});
