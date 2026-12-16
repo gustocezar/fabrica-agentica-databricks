@@ -4,7 +4,7 @@ import { PAYMENT_SQL_SAMPLES } from '../shared/types.ts';
 import type { PaymentReportRequest, PaymentReportRevision, PaymentReportSpec } from '../shared/payment-report.ts';
 import { kvGet, kvPut, kvReplace } from './db.ts';
 import { checkPaymentSample, paymentInputDigest } from './payment-check.ts';
-import { createPaymentSql } from './payment-sql.ts';
+import type { createPaymentSql } from './payment-sql.ts';
 import { renderPaymentReport } from './payment-report-html.ts';
 
 const ns = 'payment-reports';
@@ -57,7 +57,7 @@ function digest(spec: PaymentReportSpec): string {
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
-export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sql: Sql = createPaymentSql()) {
+export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sql: Sql) {
   const conflict = () => new HttpError(409, 'O relatório mudou. Confira a revisão atual.');
   const read = (id: string) => {
     const value = kvGet<PaymentReportRequest>(ns, id);
