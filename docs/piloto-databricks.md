@@ -71,3 +71,12 @@ Essa etapa consulta o usuário, os modelos e os serviços MCP. Ela não verifica
 | `app` e `job` | Um app existente de mesmo nome pode ter recursos e escopos substituídos. Um Job homônimo pode ter a configuração redefinida. |
 
 O [modo de cópia](../apps/principal.mjs) desliga o espelho no Lakebase e os snapshots quando o nome real do app difere do principal configurado e os dois estão presentes. Gerar outro pacote com o novo nome também altera o principal configurado. Mudar apenas o nome não garante a separação dos dados. O [modelo atual de execução](../README.md#limites) compartilha o usuário Unix no container. Pastas de trabalho independentes resolvem conflitos de edição, mas o isolamento entre pessoas precisa de validação própria.
+
+
+## Relatório HTML de pagamentos
+
+No painel local, abra **Times → Relatório HTML de pagamentos** e descreva a análise. Exemplo: “Compare todos os lotes de pagamentos e destaque onde o total bate mas os valores divergem”. A receita interpreta pedidos em português sobre os cinco cenários sintéticos do piloto. Ela aceita seleção por cenário e usa métricas fixas. Para pedidos com datas, fontes externas ou métricas fora do recorte, o painel explica como reformular.
+
+Confira a revisão proposta e use **Autorizar e conferir**. A prévia e o download ficam disponíveis após a verificação. No HTML, filtre por lote ou decisão e use **Modo apresentação** para navegar pelas quatro seções. **Tela cheia** funciona nos navegadores que permitem essa ação. O arquivo abre offline e incorpora apenas a captura dos resultados sintéticos da revisão.
+
+Para conferir no Databricks SQL, configure o destino de desenvolvimento com as variáveis do piloto SQL descritas acima. O painel mostra o host e o warehouse antes da autorização. A consulta fixa em modo leitura usa parâmetros de cenário e o relatório só é liberado quando o resultado remoto completo coincide com a referência local. Uma falha de autenticação, divergência ou truncamento bloqueia a exportação.
