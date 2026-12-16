@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PAYMENT_SAMPLES, PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentReconciliationRow, type PaymentSqlComparison, type PaymentSqlTarget } from '../../../shared/types.ts';
 import { api } from '../api.ts';
+import { PaymentPilot, PaymentPilotEvidence } from './PaymentPilot.tsx';
 
 const BASE = '/api/teams/requests';
 const INITIAL_GOAL = 'Conferir se o lote corresponde aos pagamentos esperados.';
@@ -121,13 +122,13 @@ export function PaymentPlans() {
     setSample(latest?.sample ?? 'duplicata');
   }
 
-  async function submit(action: 'save' | 'authorize' | 'start' | 'databricks') {
+  async function submit(action: 'save' | 'authorize' | 'start' | 'databricks' | 'pilot/prepare' | 'pilot/submit', fields: object = {}) {
     setBusy(true);
     setError('');
     try {
       const url = request ? `${BASE}/${request.id}/${action === 'save' ? 'revisions' : action}` : BASE;
       const version = revision?.version;
-      let body: object = { version };
+      let body: object = { version, ...fields };
       if (action === 'save') body = { version, goal, sample };
       if (action === 'databricks') body = { version, ...sql?.target, queryDigest: sql?.queryDigest };
       const saved = await api<PaymentPlanRequest>(url, { body });
@@ -195,9 +196,13 @@ export function PaymentPlans() {
           <p className="muted small">
             Contrato {revision.scope.contract} · Leitura local de dados fictícios · {revision.scope.maxAttempts} tentativa · US$ {revision.scope.maxBudgetUSD}
           </p>
+          {!dirty && (revision.pilot || !revision.reservation) && (
+            <PaymentPilot key={request?.id + ':' + revision.version} revision={revision} busy={busy} action={submit} />
+          )}
           <div className="row wrap">
             <button className="btn" disabled={busy || dirty || revision.authorizedAt !== undefined} onClick={() => submit('authorize')}>Autorizar esta versão</button>
-            <button className="btn primary" disabled={busy || dirty || revision.authorizedAt === undefined || Boolean(revision.evidence)} onClick={() => submit('start')}>
+            <button className="btn primary" disabled={busy || dirty || revision.authorizedAt === undefined || Boolean(revision.evidence) ||
+              Boolean(revision.pilot && !revision.pilot.releasedBy)} onClick={() => submit('start')}>
               {busy ? 'Aguarde…' : revision.reservation && !revision.evidence ? 'Conferir execução reservada' : 'Conferir lote'}
             </button>
           </div>
@@ -222,10 +227,11 @@ export function PaymentPlans() {
               <summary>Versões anteriores</summary>
               <ul>{request.revisions.slice(0, -1).map((old) => (
                 <li key={old.version}>
-                  {old.evidence ? (
+                  {old.evidence || old.pilot ? (
                     <details>
-                      <summary>Versão {old.version} · {verdictLabels[old.evidence.verdict]} · Evidência histórica</summary>
-                      <PaymentReport evidence={old.evidence} />
+                      <summary>Versão {old.version} · {old.evidence ? verdictLabels[old.evidence.verdict] : 'Piloto Databricks'} · Evidência histórica</summary>
+                      {old.pilot && <PaymentPilotEvidence attempts={old.pilot.attempts} />}
+                      {old.evidence && <PaymentReport evidence={old.evidence} />}
                       {old.sqlComparison && <SqlResult comparison={old.sqlComparison} />}
                     </details>
                   ) : <>Versão {old.version} · {PAYMENT_SAMPLES[old.sample]} · {old.reservation ? 'Reserva histórica' : 'Versão substituída'}</>}

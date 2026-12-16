@@ -71,3 +71,13 @@ Essa etapa consulta o usuário, os modelos e os serviços MCP. Ela não verifica
 | `app` e `job` | Um app existente de mesmo nome pode ter recursos e escopos substituídos. Um Job homônimo pode ter a configuração redefinida. |
 
 O [modo de cópia](../apps/principal.mjs) desliga o espelho no Lakebase e os snapshots quando o nome real do app difere do principal configurado e os dois estão presentes. Gerar outro pacote com o novo nome também altera o principal configurado. Mudar apenas o nome não garante a separação dos dados. O [modelo atual de execução](../README.md#limites) compartilha o usuário Unix no container. Pastas de trabalho independentes resolvem conflitos de edição, mas o isolamento entre pessoas precisa de validação própria.
+
+## Piloto local com Copilot e Codex
+
+Use uma versão atualizada do Node 24 ou posterior e Git. Em **Times → Planos de conferência de pagamentos**, prepare e autorize uma versão nova. Abra **Piloto Databricks com Copilot e Codex** e prepare a área de trabalho do seu cliente. Prepare as duas para comparar os resultados a partir do mesmo commit-base.
+
+Abra a pasta exibida no cliente escolhido e peça que ele siga `AGENTS.md`, `TASK.md` e a skill de pagamentos. O arquivo `FABRICA-ATTEMPT.json` identifica a tentativa e o escopo autorizado. Depois do commit Git local, informe o SHA completo no painel e clique em **Conferir entrega**. Cada área aceita uma entrega por versão. Para refazer uma entrega reprovada, salve e autorize uma nova versão.
+
+A Fábrica verifica o diff e executa somente a consulta do commit em SQLite, com dados sintéticos. O lote saudável precisa ser reconhecido como conforme e o lote de total igual com valores individuais divergentes precisa ser bloqueado. O primeiro aceite libera a conferência de referência. A segunda tentativa fica registrada no histórico da mesma revisão.
+
+A comparação Databricks SQL já disponível no painel usa a consulta de referência da Fábrica e o warehouse explicitamente escolhido. O SQL entregue pelo agente é avaliado localmente. A validação do piloto não publica jobs, tabelas ou bundles no workspace.
