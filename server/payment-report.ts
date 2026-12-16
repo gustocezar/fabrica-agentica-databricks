@@ -63,7 +63,8 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   const sources = catalogSources();
   const ensureCatalog = (revision: PaymentReportRevision) => {
     if (revision.spec.source !== 'catalog') return;
-    const allowed = planCatalogReport(revision.prompt, sources, sql?.target);
+    const allowed = planCatalogReport(revision.prompt, sources, sql?.target, revision.spec.dateRange);
+    if (typeof allowed !== 'string' && !revision.spec.dateKey && !revision.spec.dateRange) delete allowed.dateKey;
     if (typeof allowed === 'string' || digest(allowed) !== revision.digest) {
       throw new HttpError(403, 'A fonte, a configuração ou a autorização deste relatório mudou.');
     }
@@ -91,7 +92,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   route('GET', base + '/config', (_req, res) => json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) }));
   route('GET', base + '/:id', (_req, res, [id]) => json(res, 200, read(id)));
   route('POST', base + '/plan', async (req, res) => {
-    const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown }>(req, 8192);
+    const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown; dateRange?: unknown }>(req, 8192);
     const { prompt, source } = input;
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1600 || (source !== 'synthetic' && source !== 'warehouse' && source !== 'catalog')) {
       throw new HttpError(400, 'Informe um pedido e escolha uma fonte.');
@@ -101,7 +102,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     if (execution?.state === 'sending' || execution?.state === 'pending') {
       throw new HttpError(409, 'Consulte o resultado da execução atual antes de criar outra revisão.');
     }
-    const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target) : interpretPaymentReport(prompt, source, sql);
+    const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target, input.dateRange) : interpretPaymentReport(prompt, source, sql);
     if (typeof spec === 'string') throw new HttpError(422, spec);
     const revision = { version: record.revisions.length + 1, digest: digest(spec), spec, prompt: prompt.trim() };
     const revisions = [...record.revisions, revision];
