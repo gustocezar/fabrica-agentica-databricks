@@ -6,6 +6,9 @@ const endpoint = '/api/2.0/sql/statements';
 const columns = ['lote', 'pagamento_id', 'ocorrencias', 'esperado_centavos', 'recebido_centavos', 'motivo', 'decisao_lote'];
 type Outcome = Pick<PaymentSqlComparison, 'status' | 'statementId' | 'detail'>;
 
+type QueryOutcome = Exclude<Outcome['status'], 'coincide' | 'diverge' | 'enviando'>;
+type SqlResult = { status: QueryOutcome | 'complete'; statementId?: string; detail?: string; rows?: (string | null)[][] };
+
 interface StatementResponse {
   statement_id?: string;
   status?: { state?: string };
@@ -26,7 +29,7 @@ function expectedRows(sample: PaymentSqlSample, evidence: PaymentEvidence) {
   ]);
 }
 
-function resultOutcome(response: StatementResponse, expected: unknown[] | undefined): Outcome {
+function resultOutcome(response: StatementResponse, namesExpected: string[]): SqlResult {
   const statementId = response?.statement_id;
   if (typeof statementId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(statementId)) {
     return { status: 'indisponivel', detail: 'O Databricks não confirmou o identificador da consulta.' };
@@ -35,20 +38,16 @@ function resultOutcome(response: StatementResponse, expected: unknown[] | undefi
   if (state === 'PENDING' || state === 'RUNNING') return { status: 'pendente', statementId };
   if (state !== 'SUCCEEDED') return { status: 'indisponivel', statementId, detail: 'O warehouse não concluiu a consulta.' };
   const { manifest, result } = response;
-  const rows = result?.data_array;
+  const rows = result?.data_array ?? (manifest?.total_row_count === 0 ? [] : undefined);
   const names = manifest?.schema?.columns;
-  if (manifest?.format !== 'JSON_ARRAY' || manifest.truncated !== false || manifest.total_chunk_count !== 1 ||
+  if (manifest?.format !== 'JSON_ARRAY' || manifest.truncated !== false || !(manifest.total_chunk_count === 1 || (manifest.total_chunk_count === 0 && manifest.total_row_count === 0)) ||
       result?.next_chunk_index != null || result?.next_chunk_internal_link || result?.external_links?.length ||
-      !Array.isArray(names) || names.length !== columns.length || !columns.every((name, index) => names[index]?.name === name) ||
+      !Array.isArray(names) || names.length !== namesExpected.length || !namesExpected.every((name, index) => names[index]?.name === name) ||
       !Array.isArray(rows) || rows.length !== manifest.total_row_count ||
-      !rows.every((row) => Array.isArray(row) && row.length === columns.length && row.every((value) => value === null || typeof value === 'string'))) {
+      !rows.every((row) => Array.isArray(row) && row.length === namesExpected.length && row.every((value) => value === null || typeof value === 'string'))) {
     return { status: 'indisponivel', statementId, detail: 'O Databricks retornou um resultado incompleto ou incompatível.' };
   }
-  const stableRows = (value: unknown[]) => value.map((row) => JSON.stringify(row)).sort();
-  const equal = expected && JSON.stringify(stableRows(rows)) === JSON.stringify(stableRows(expected));
-  return equal
-    ? { status: 'coincide', statementId }
-    : { status: 'diverge', statementId, detail: 'A quantidade de linhas ou o resultado por pagamento diverge da evidência local.' };
+  return { status: 'complete', statementId, rows: rows as (string | null)[][] };
 }
 
 export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport = fetch) {
@@ -63,7 +62,7 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
   const queryDigest = createHash('sha256').update(query).digest('hex');
 
   type Parameter = { name: string; value: string; type: 'STRING' };
-  async function execute(statement: string, parameters: Parameter[], expected: unknown[] | undefined, rowLimit: number, statementId?: string): Promise<Outcome> {
+  async function execute(statement: string, parameters: Parameter[], names: string[], rowLimit: number, statementId?: string): Promise<SqlResult> {
     const path = statementId ? `${endpoint}/${encodeURIComponent(statementId)}` : endpoint;
     try {
       const response = await transport(target.host + path, {
@@ -94,7 +93,7 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
       if (statementId && result?.statement_id !== statementId) {
         return { status: 'indisponivel', statementId, detail: 'O identificador retornado diverge da consulta registrada.' };
       }
-      return resultOutcome(result, expected);
+      return resultOutcome(result, names);
     } catch {
       return statementId
         ? { status: 'pendente', statementId, detail: 'Falha ao consultar o estado. Consulte novamente para recuperar o resultado.' }
@@ -102,8 +101,19 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     }
   }
 
+  async function compare(statement: string, parameters: Parameter[], expected: unknown[] | undefined, rowLimit: number, id?: string): Promise<Outcome> {
+    const result = await execute(statement, parameters, columns, rowLimit, id);
+    if (result.status !== 'complete') return { ...result, status: result.status };
+    const { statementId, rows } = result;
+    const stableRows = (value: unknown[]) => value.map((row) => JSON.stringify(row)).sort();
+    const equal = expected && rows && JSON.stringify(stableRows(rows)) === JSON.stringify(stableRows(expected));
+    return equal
+      ? { status: 'coincide', statementId }
+      : { status: 'diverge', statementId, detail: 'A quantidade de linhas ou o resultado por pagamento diverge da evidência local.' };
+  }
+
   function check(sample: PaymentSqlSample, evidence: PaymentEvidence, statementId?: string) {
-    return execute(query, [{ name: 'lote', value: sample, type: 'STRING' }], expectedRows(sample, evidence), 10, statementId);
+    return compare(query, [{ name: 'lote', value: sample, type: 'STRING' }], expectedRows(sample, evidence), 10, statementId);
   }
 
   function reportQuery(samples: PaymentSqlSample[]) {
@@ -119,8 +129,12 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     const samples = entries.map(({ sample }) => sample);
     const parameters = samples.map((value, index) => ({ name: 'lote' + index, value, type: 'STRING' as const }));
     const expected = entries.flatMap(({ sample, evidence }) => expectedRows(sample, evidence) ?? []);
-    return execute(reportQuery(samples), parameters, expected, 25, statementId);
+    return compare(reportQuery(samples), parameters, expected, 25, statementId);
   }
 
-  return { target, queryDigest, check, reportDigest, checkReport };
+  function runCatalog(query: { statement: string; parameters: Parameter[] }, statementId?: string) {
+    return execute(query.statement, query.parameters, ['grupo', 'quantidade', 'valor'], 50, statementId);
+  }
+
+  return { target, queryDigest, check, reportDigest, checkReport, runCatalog };
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { PAYMENT_SAMPLES } from '../../../shared/types.ts';
 import type { PaymentSqlTarget } from '../../../shared/types.ts';
 import type { PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
+import { CatalogDashboard } from './CatalogDashboard.tsx';
 import { api } from '../api.ts';
 
 const base = '/api/payment-reports';
@@ -10,6 +11,7 @@ const lastReportKey = 'fabrica:last-payment-report';
 export function PaymentReports() {
   const [prompt, setPrompt] = useState('');
   const [source, setSource] = useState<ReportSource>('synthetic');
+  const [catalog, setCatalog] = useState<{ table: string; label: string; dimensions: { label: string }[] }[]>([]);
   const [warehouse, setWarehouse] = useState<PaymentSqlTarget | null>(null);
   const [record, setRecord] = useState<PaymentReportRequest>();
   const [preview, setPreview] = useState('');
@@ -20,7 +22,10 @@ export function PaymentReports() {
   const key = revision && { version: revision.version, digest: revision.digest };
 
   useEffect(() => {
-    api<{ warehouse: PaymentSqlTarget | null }>(base + '/config').then((result) => setWarehouse(result.warehouse)).catch(() => {});
+    api<{ warehouse: PaymentSqlTarget | null; catalog?: typeof catalog }>(base + '/config').then((result) => {
+      setWarehouse(result.warehouse);
+      setCatalog(result.catalog ?? []);
+    }).catch(() => {});
   }, []);
 
   function remember(result: PaymentReportRequest) {
@@ -59,7 +64,7 @@ export function PaymentReports() {
       } else {
         const link = document.createElement('a');
         link.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-        link.download = 'relatorio-pagamentos-v' + revision!.version + '.html';
+        link.download = 'relatorio-databricks-v' + revision!.version + '.html';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
       }
@@ -84,8 +89,12 @@ export function PaymentReports() {
           <select value={source} disabled={busy} onChange={(e) => setSource(e.target.value as ReportSource)}>
             <option value="synthetic">Pagamentos sintéticos · conferência local</option>
             <option value="warehouse" disabled={!warehouse}>Pagamentos sintéticos · Databricks SQL</option>
+            {catalog.length > 0 && <option value="catalog">Tabelas autorizadas · Unity Catalog</option>}
           </select>
         </label>
+        {source === 'catalog' && <details open><summary>Fontes e dimensões autorizadas</summary><ul>
+          {catalog.map((item) => <li key={item.table}>{item.label} · <code>{item.table}</code> · {item.dimensions.map((d) => d.label).join(', ')}</li>)}
+        </ul></details>}
         <div className="row wrap">
           <button type="button" className="btn primary" disabled={busy || !prompt.trim() || (!!revision && !dirty)}
             onClick={() => void act('plan')}>{revision ? 'Planejar nova revisão' : 'Interpretar pedido'}</button>
@@ -98,9 +107,14 @@ export function PaymentReports() {
         <>
           <h3>Revisão {revision.version} · {revision.spec.title}</h3>
           <p>{revision.spec.period}</p>
-          <p>Lotes · {revision.spec.samples.map((sample) => PAYMENT_SAMPLES[sample]).join(', ')}</p>
-          <p>Totais esperados e recebidos, divergências, gráfico por lote e tabela por pagamento.</p>
-          {revision.spec.warehouse && <p>A consulta de leitura usa dados sintéticos e consome a cota do warehouse <code>{revision.spec.warehouse.warehouseId}</code> em {revision.spec.warehouse.host}.</p>}
+          {revision.spec.source === 'catalog' ? (
+            <p>Tabela <code>{revision.spec.table}</code> · quantidade e {revision.spec.amount.label} por {revision.spec.dimension.label}.
+              Exportação dos grupos com pelo menos {revision.spec.minimumGroup} registros.</p>
+          ) : <>
+            <p>Lotes · {revision.spec.samples.map((sample) => PAYMENT_SAMPLES[sample]).join(', ')}</p>
+            <p>Totais esperados e recebidos, divergências, gráfico por lote e tabela por pagamento.</p>
+          </>}
+          {revision.spec.warehouse && <p>A consulta de leitura consome a cota do warehouse <code>{revision.spec.warehouse.warehouseId}</code> em {revision.spec.warehouse.host}.</p>}
           <div className="row wrap">
             {(!execution || execution.state === 'pending' || execution.state === 'sending') && (
               <button type="button" className="btn primary" disabled={busy} onClick={() => void act('run')}>
@@ -115,6 +129,8 @@ export function PaymentReports() {
           {execution && <p role="status">
             {execution.state === 'verified' ? 'Execução verificada' : execution.detail ?? 'A consulta aguarda confirmação.'}
           </p>}
+          {verified && revision.spec.source === 'catalog' && execution.groups &&
+            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />

@@ -1,6 +1,6 @@
 import type { PaymentReconciliationRow, PaymentSqlSample, PaymentSqlTarget } from './types.ts';
 
-export type ReportSource = 'synthetic' | 'warehouse';
+export type ReportSource = 'synthetic' | 'warehouse' | 'catalog';
 
 export interface PaymentReportSpec {
   title: string;
@@ -11,7 +11,7 @@ export interface PaymentReportSpec {
   grouping: 'batch';
   chart: 'grouped-bars';
   filters: ['batch', 'decision'];
-  source: ReportSource;
+  source: Exclude<ReportSource, 'catalog'>;
   warehouse?: PaymentSqlTarget;
   queryDigest?: string;
 }
@@ -24,11 +24,28 @@ export interface PaymentReportBatch {
   rows: Pick<PaymentReconciliationRow, 'key' | 'expectedCents' | 'observedCents' | 'reason'>[];
 }
 
+export interface CatalogReportSpec {
+  source: 'catalog';
+  title: string;
+  period: string;
+  table: string;
+  dimension: { column: string; label: string };
+  amount: { column: string; label: string };
+  minimumGroup: number;
+  warehouse: PaymentSqlTarget;
+}
+
+export interface CatalogReportRow {
+  label: string;
+  count: number;
+  amount: string;
+}
+
 export interface PaymentReportRevision {
   version: number;
   digest: string;
   prompt: string;
-  spec: PaymentReportSpec;
+  spec: PaymentReportSpec | CatalogReportSpec;
   authorizedAt?: number;
   execution?: {
     state: 'sending' | 'pending' | 'verified' | 'blocked';
@@ -37,6 +54,7 @@ export interface PaymentReportRevision {
     statementId?: string;
     detail?: string;
     batches?: PaymentReportBatch[];
+    groups?: CatalogReportRow[];
   };
   exportedAt?: number;
 }

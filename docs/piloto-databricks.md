@@ -80,3 +80,23 @@ No painel local, abra **Times → Relatório HTML de pagamentos** e descreva a a
 Confira a revisão proposta e use **Autorizar e conferir**. A prévia e o download ficam disponíveis após a verificação. No HTML, filtre por lote ou decisão e use **Modo apresentação** para navegar pelas quatro seções. **Tela cheia** funciona nos navegadores que permitem essa ação. O arquivo abre offline e incorpora apenas a captura dos resultados sintéticos da revisão.
 
 Para conferir no Databricks SQL, configure o destino de desenvolvimento com as variáveis do piloto SQL descritas acima. O painel mostra o host e o warehouse antes da autorização. A consulta fixa em modo leitura usa parâmetros de cenário e o relatório só é liberado quando o resultado remoto completo coincide com a referência local. Uma falha de autenticação, divergência ou truncamento bloqueia a exportação.
+
+## Relatórios a partir de tabelas do Unity Catalog
+
+No painel local, **Times → Relatório HTML de dados → Tabelas autorizadas** oferece um resumo por dimensão com contagem e soma. Configure o mesmo host, warehouse e OAuth do piloto SQL. Defina a variável `FABRICA_RELATORIO_UC_FONTES` no servidor com uma lista JSON de tabelas aprovadas. Inclua apenas dimensões próprias para exportação agregada.
+
+```json
+[
+  {
+    "table": "pos_venda.gold.fact_movimento_financeiro",
+    "label": "Movimentos financeiros",
+    "dimensions": [{"column": "tipo_movimento", "label": "tipo de movimento"}],
+    "amount": {"column": "valor_pago", "label": "Soma de valor pago"},
+    "minimumGroup": 5
+  }
+]
+```
+
+Experimente “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento”. A prévia da revisão informa tabela, dimensão, medida, limite mínimo e warehouse antes da execução. O SQL usa identificadores parametrizados e o Unity Catalog aplica as permissões da identidade OAuth. O relatório traz apenas agregados dos grupos que atingem o mínimo configurado. Filtros temporais, SQL livre e junções ficam fora deste recorte. Consultas truncadas ficam bloqueadas.
+
+O dashboard React permite buscar e ordenar os grupos da captura. O HTML baixado conserva a busca, a tabela, o gráfico, a evidência SQL e o modo apresentação para uso offline. Uma nova consulta exige uma nova revisão.
