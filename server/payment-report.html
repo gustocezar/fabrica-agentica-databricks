@@ -17,6 +17,7 @@
 <label id="batch-filter">Lote <select id="batch"><option value="">Todos os lotes</option></select></label>
 <label id="decision-filter">Decisão <select id="decision"><option value="">Todas as decisões</option><option value="conforme">Conforme</option><option value="bloqueado">Bloqueado</option></select></label>
 <label id="catalog-filter" hidden>Buscar grupo <input type="search" id="group-search"></label>
+<label id="metric-filter" hidden>Métrica <select id="metric"><option value="count">Quantidade</option><option value="amount">Valor</option></select></label>
 <button id="presentation" type="button" aria-pressed="false">Modo apresentação</button>
 </div>
 <nav class="nav" aria-label="Slides" id="slides" hidden>
@@ -42,14 +43,15 @@ function node(tag, text, css) {
 }
 el('title').textContent = data.title;
 document.title = data.title;
-el('period').textContent = data.period;
+const comparedPeriod = data.comparisonRange && data.comparisonRange.from + ' a ' + data.comparisonRange.to + ' (inclusive)';
+el('period').textContent = comparedPeriod ? 'Base · ' + data.period + ' | Comparação · ' + comparedPeriod : data.period;
 for (const batch of data.batches ?? []) {
   const option = node('option', batch.label);
   option.value = batch.sample;
   el('batch').append(option);
 }
 const proof = [
-  ['Fonte', data.source], ['Período', data.period], ['Extração', new Date(data.extractedAt).toLocaleString('pt-BR')],
+  ['Fonte', data.source], [comparedPeriod ? 'Período base' : 'Período', data.period], ['Período de comparação', comparedPeriod], ['Extração', new Date(data.extractedAt).toLocaleString('pt-BR')],
   ['Revisão', data.version], ['Identificador do plano', data.digest], ['Parâmetros de lote', data.samples?.join(', ')],
   ['Warehouse', data.warehouse], ['Mínimo por grupo', data.minimumGroup],
   ['Consulta SQL', data.statementId], ['Identificador da consulta', data.queryDigest], ['Resultado truncado', data.truncated ? 'Sim' : 'Não'],
@@ -85,6 +87,46 @@ function renderCatalog() {
   el('empty').hidden = groups.length > 0;
   el('empty').textContent = 'Nenhum grupo corresponde à seleção.';
 }
+function renderPeriodComparison() {
+  const metric = el('metric').value;
+  const filter = el('group-search').value.trim().toLocaleLowerCase('pt-BR');
+  const groups = data.comparison.filter((group) => group.label.toLocaleLowerCase('pt-BR').includes(filter));
+  const fmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+  const max = Math.max(1, ...data.comparison.flatMap((row) =>
+    [row.base, row.comparison].map((value) => Math.abs(Number(value?.[metric] ?? 0)))));
+  el('insight').textContent = groups.length
+    ? 'As barras mostram a magnitude. A variação divide a diferença pelo valor absoluto da base. Base zero ou grupo omitido deixa a variação indisponível.'
+    : 'Nenhum grupo corresponde à seleção.';
+  el('chart-title').textContent = (metric === 'count' ? 'Quantidade' : data.amount) + ' por ' + data.dimension;
+  el('chart').replaceChildren(...groups.map((group) => {
+    const row = node('div', undefined, 'chart-row');
+    const pair = node('div', undefined, 'chart-pair');
+    for (const [style, label, side] of [['expected', 'Base', group.base], ['received', 'Comparação', group.comparison]]) {
+      if (side) {
+        const meter = node('meter', undefined, style);
+        meter.max = max;
+        meter.value = Math.abs(Number(side[metric]));
+        meter.setAttribute('aria-label', group.label + ' · ' + label);
+        pair.append(meter, node('span', fmt.format(Number(side[metric]))));
+      } else {
+        pair.append(node('span', label), node('span', '—'));
+      }
+    }
+    row.append(node('strong', group.label), pair);
+    return row;
+  }));
+  el('rows').replaceChildren(...groups.map((group) => {
+    const tr = node('tr');
+    const value = (side) => side ? fmt.format(Number(side[metric])) : '—';
+    const change = metric === 'count' ? group.countChange : group.amountChange;
+    for (const text of [group.label, value(group.base), value(group.comparison), change == null ? 'Indisponível' : fmt.format(change) + '%']) {
+      tr.append(node('td', text));
+    }
+    return tr;
+  }));
+  el('empty').hidden = groups.length > 0;
+  el('empty').textContent = 'Nenhum grupo corresponde à seleção.';
+}
 if (data.catalog) {
   el('report-type').textContent = 'Relatório Unity Catalog';
   el('batch-filter').hidden = true;
@@ -94,7 +136,18 @@ if (data.catalog) {
   el('chart-legend').hidden = true;
   el('table-title').textContent = 'Totais por ' + data.dimension;
   el('columns').replaceChildren(...[data.dimension, 'Quantidade', data.amount].map((title) => node('th', title)));
-  el('group-search').addEventListener('input', renderCatalog);
+  if (data.comparison) {
+    el('metric-filter').hidden = false;
+    el('metric').options[1].textContent = data.amount;
+    el('table-title').textContent = 'Variação por ' + data.dimension;
+    el('columns').replaceChildren(...[data.dimension, 'Base', 'Comparação', 'Variação'].map((title) => node('th', title)));
+    el('chart-legend').hidden = false;
+    el('chart-legend').replaceChildren(node('b', 'Base'), node('b', 'Comparação'));
+    el('group-search').addEventListener('input', renderPeriodComparison);
+    el('metric').addEventListener('change', renderPeriodComparison);
+  } else {
+    el('group-search').addEventListener('input', renderCatalog);
+  }
 }
 function render() {
   const batches = data.batches.filter((b) => (!el('batch').value || b.sample === el('batch').value) &&
@@ -168,7 +221,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowRight') move(1);
   if (event.key === 'Escape') { presenting = false; show(); }
 });
-if (data.catalog) renderCatalog(); else render();
+if (data.comparison) renderPeriodComparison(); else if (data.catalog) renderCatalog(); else render();
 show();
 </script>
 </body>
