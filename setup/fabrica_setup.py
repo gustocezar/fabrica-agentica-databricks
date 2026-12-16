@@ -49,6 +49,7 @@ PADRAO: dict[str, Any] = {
     "arquivos": {"catalogo": "", "schema": "fabrica_agentica", "volume": "arquivos"},
     # Warehouse do MCP de SQL. Vazio: um warehouse serverless do workspace.
     "warehouseId": "",
+    "fontesRelatorio": [],
     # Modelos padrão dos agentes. Vazio: o app escolhe o Opus/Sonnet/Haiku mais novo do gateway.
     "modelos": {"opus": "", "sonnet": "", "haiku": "", "schemasExtras": [], "planejador": "", "residente": "", "mestre": ""},
     # Permissões dos agentes: modo padrão (default pergunta antes de agir) e se "Sem perguntas" é permitido.
@@ -330,6 +331,8 @@ class Setup:
             # Só o app com este nome grava no Lakebase e no Volume; cópias do pacote (homologação) sobem efêmeras.
             "FABRICA_APP_PRINCIPAL": self.cfg["app"]["nome"],
         }
+        if self.cfg["fontesRelatorio"]:
+            env["FABRICA_RELATORIO_UC_FONTES"] = json.dumps(self.cfg["fontesRelatorio"], ensure_ascii=False)
         m = self.cfg["modelos"]
         for k, var in (("opus", "FABRICA_OPUS_MODEL"), ("sonnet", "FABRICA_SONNET_MODEL"), ("haiku", "FABRICA_HAIKU_MODEL")):
             if m.get(k):
@@ -370,6 +373,8 @@ class Setup:
                 shutil.copytree(origem, pkg / "web" / item, ignore=ignorar)
             elif origem.exists():
                 shutil.copy2(origem, pkg / "web" / item)
+        (pkg / "docs" / "exemplos").mkdir(parents=True)
+        shutil.copy2(raiz / "docs" / "exemplos" / "pagamentos.sql", pkg / "docs" / "exemplos" / "pagamentos.sql")
         shutil.copy2(raiz / "apps" / "package.json", pkg / "package.json")
         (pkg / "app.yaml").write_text(self.app_yaml(), encoding="utf-8")
         (pkg / "apps" / "app.yaml").unlink(missing_ok=True)

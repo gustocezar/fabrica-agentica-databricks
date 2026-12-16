@@ -60,9 +60,10 @@ function digest(spec: PaymentReportRevision['spec']): string {
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
-export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sql: Sql) {
+export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sqlForRequest: Sql | ((req: IncomingMessage) => Sql)) {
   const sources = catalogSources();
-  const ensureCatalog = (revision: PaymentReportRevision) => {
+  const client = (req: IncomingMessage) => typeof sqlForRequest === 'function' ? sqlForRequest(req) : sqlForRequest;
+  const ensureCatalog = (revision: PaymentReportRevision, sql: Sql) => {
     if (revision.spec.source !== 'catalog') return;
     const allowed = planCatalogReport(revision.prompt, sources, sql?.target, revision.spec.dateRange, revision.spec.comparisonRange, false);
     if (typeof allowed !== 'string' && !revision.spec.dateKey && !revision.spec.dateRange) delete allowed.dateKey;
@@ -71,14 +72,14 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     }
   };
   const conflict = () => new HttpError(409, 'O relatório mudou. Confira a revisão atual.');
-  const read = (id: string) => {
+  const read = (id: string, sql: Sql) => {
     const value = kvGet<PaymentReportRequest>(ns, id);
     if (!value) throw new HttpError(404, 'Relatório não encontrado.');
-    value.revisions.forEach(ensureCatalog);
+    value.revisions.forEach((revision) => ensureCatalog(revision, sql));
     return value;
   };
-  const current = (id: string, input: { version?: number; digest?: string }) => {
-    const record = read(id);
+  const current = (id: string, input: { version?: number; digest?: string }, sql: Sql) => {
+    const record = read(id, sql);
     const revision = record.revisions.at(-1)!;
     if (revision.version !== input.version || revision.digest !== input.digest || digest(revision.spec) !== revision.digest) throw conflict();
     return { record, revision };
@@ -90,15 +91,19 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   };
   const replace = (record: PaymentReportRequest, revision: PaymentReportRevision) => update(record, [...record.revisions.slice(0, -1), revision]);
 
-  route('GET', base + '/config', (_req, res) => json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) }));
-  route('GET', base + '/:id', (_req, res, [id]) => json(res, 200, read(id)));
+  route('GET', base + '/config', (req, res) => {
+    const sql = client(req);
+    json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) });
+  });
+  route('GET', base + '/:id', (req, res, [id]) => json(res, 200, read(id, client(req))));
   route('POST', base + '/plan', async (req, res) => {
     const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown; dateRange?: unknown; comparisonRange?: unknown; keepDashboardDates?: boolean }>(req, 8192);
+    const sql = client(req);
     const { prompt, source } = input;
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1600 || (source !== 'synthetic' && source !== 'warehouse' && source !== 'catalog')) {
       throw new HttpError(400, 'Informe um pedido e escolha uma fonte.');
     }
-    const record = input.id ? current(input.id, input).record : { id: randomUUID(), revisions: [] };
+    const record = input.id ? current(input.id, input, sql).record : { id: randomUUID(), revisions: [] };
     const execution = record.revisions.at(-1)?.execution;
     if (execution?.state === 'sending' || execution?.state === 'pending') {
       throw new HttpError(409, 'Consulte o resultado da execução atual antes de criar outra revisão.');
@@ -115,7 +120,8 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
 
   route('POST', base + '/:id/run', async (req, res, [id]) => {
     const input = await readBody<{ version?: number; digest?: string }>(req, 1024);
-    let { record, revision } = current(id, input);
+    const sql = client(req);
+    let { record, revision } = current(id, input, sql);
     const previous = revision.execution;
     if (previous?.state === 'verified' || previous?.state === 'blocked') return json(res, 200, record);
     if (previous?.state === 'sending') {
@@ -129,13 +135,12 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
 
     const startedAt = previous?.startedAt ?? Date.now();
     if (spec.source === 'catalog') {
-      ensureCatalog(revision);
       if (!previous) {
         revision = { ...revision, authorizedAt: startedAt, execution: { state: 'sending', startedAt } };
         record = replace(record, revision);
       }
       const result = await sql!.runCatalog(catalogQuery(spec), previous?.statementId, !!spec.comparisonRange);
-      ({ record, revision } = current(id, input));
+      ({ record, revision } = current(id, input, sql));
       if (revision.execution?.state === 'verified' || revision.execution?.state === 'blocked') return json(res, 200, record);
       const groups = !spec.comparisonRange && result.rows ? readCatalogGroups(result.rows, spec.minimumGroup) : undefined;
       const comparison = spec.comparisonRange && result.rows ? readCatalogComparison(result.rows, spec.minimumGroup) : undefined;
@@ -152,7 +157,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     }
     const result = spec.source === 'warehouse' ? await sql!.checkReport(entries, previous?.statementId) : undefined;
     if (result) {
-      ({ record, revision } = current(id, input));
+      ({ record, revision } = current(id, input, sql));
       if (revision.execution?.state === 'verified' || revision.execution?.state === 'blocked') return json(res, 200, record);
     }
     if (result && result.status !== 'coincide') {
@@ -173,7 +178,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   for (const action of ['preview', 'export'] as const) {
     route('POST', base + '/:id/' + action, async (req, res, [id]) => {
       const input = await readBody<{ version?: number; digest?: string; appearance?: Partial<CatalogAppearance> }>(req, 1024);
-      const { record, revision } = current(id, input);
+      const { record, revision } = current(id, input, client(req));
       if (revision.execution?.state !== 'verified' || (!revision.execution.batches && !revision.execution.groups && !revision.execution.comparison)) {
         throw new HttpError(409, 'Aguarde uma execução verificada para gerar o HTML.');
       }
