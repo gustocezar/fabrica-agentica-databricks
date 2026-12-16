@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PAYMENT_SAMPLES } from '../../../shared/types.ts';
 import type { PaymentSqlTarget } from '../../../shared/types.ts';
-import type { PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
+import type { CatalogReportPeriod, PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
 import { CatalogDashboard } from './CatalogDashboard.tsx';
 import { api } from '../api.ts';
 
@@ -33,7 +33,7 @@ export function PaymentReports() {
     localStorage.setItem(lastReportKey, result.id);
   }
 
-  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'restore') {
+  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'restore' | 'refresh', dateRange?: CatalogReportPeriod) {
     setBusy(true);
     setError('');
     try {
@@ -48,9 +48,16 @@ export function PaymentReports() {
         setPreview('');
         return;
       }
-      if (action === 'plan') {
-        remember(await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source } }));
+      if (action === 'plan' || action === 'refresh') {
+        const planned = await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source, dateRange } });
+        remember(planned);
         setPreview('');
+        if (action === 'refresh') {
+          const next = planned.revisions.at(-1)!;
+          remember(await api<PaymentReportRequest>(base + '/' + planned.id + '/run', {
+            body: { version: next.version, digest: next.digest },
+          }));
+        }
         return;
       }
       const url = base + '/' + record!.id + '/' + action;
@@ -130,7 +137,8 @@ export function PaymentReports() {
             {execution.state === 'verified' ? 'Execução verificada' : execution.detail ?? 'A consulta aguarda confirmação.'}
           </p>}
           {verified && revision.spec.source === 'catalog' && execution.groups &&
-            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups} />}
+            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups} busy={busy}
+              updatedAt={execution.checkedAt} refresh={(range) => void act('refresh', range)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />

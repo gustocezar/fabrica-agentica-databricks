@@ -24,6 +24,11 @@ export interface PaymentReportBatch {
   rows: Pick<PaymentReconciliationRow, 'key' | 'expectedCents' | 'observedCents' | 'reason'>[];
 }
 
+export interface CatalogReportPeriod {
+  from: string;
+  to: string;
+}
+
 export interface CatalogReportSpec {
   source: 'catalog';
   title: string;
@@ -32,6 +37,8 @@ export interface CatalogReportSpec {
   dimension: { column: string; label: string };
   amount: { column: string; label: string };
   minimumGroup: number;
+  dateKey?: { column: string; label: string };
+  dateRange?: CatalogReportPeriod;
   warehouse: PaymentSqlTarget;
 }
 
