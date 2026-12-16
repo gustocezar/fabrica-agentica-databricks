@@ -171,6 +171,9 @@ before(async () => {
       FABRICA_TMUX_SOCKET: SOCK,
       FABRICA_TERMINAL: 'tmux', // as sessões semeadas são de tmux (socket de teste próprio)
       FABRICA_NO_NOTIFY: '1',
+      FABRICA_PILOTO_SQL_HOST: 'https://dbc-teste.cloud.databricks.com',
+      FABRICA_PILOTO_SQL_WAREHOUSE: 'warehouse-teste',
+      FABRICA_PILOTO_SQL_TOKEN: 'token-ficticio',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -1018,6 +1021,9 @@ describe('times (teams)', () => {
   test('autoriza, exibe e exporta o relatório HTML somente para a revisão verificada', async () => {
     const base = '/api/payment-reports';
     const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const config = await api(base + '/config', { headers: auth() });
+    assert.equal(config.status, 200);
+    assert.deepEqual(config.json, { warehouse: { host: 'https://dbc-teste.cloud.databricks.com', warehouseId: 'warehouse-teste' } });
     const source = 'synthetic';
     assert.equal((await post(base + '/plan', { source, prompt: 'Pagamentos de ontem' })).status, 422);
     assert.equal((await post(base + '/plan', { source, prompt: 'Use prod.gold.pagamentos' })).status, 422);
