@@ -171,6 +171,9 @@ before(async () => {
       FABRICA_TMUX_SOCKET: SOCK,
       FABRICA_TERMINAL: 'tmux', // as sessões semeadas são de tmux (socket de teste próprio)
       FABRICA_NO_NOTIFY: '1',
+      FABRICA_PILOTO_SQL_HOST: 'https://dbc-teste.cloud.databricks.com',
+      FABRICA_PILOTO_SQL_WAREHOUSE: 'warehouse-teste',
+      FABRICA_PILOTO_SQL_TOKEN: 'token-ficticio',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -1013,6 +1016,44 @@ describe('times (teams)', () => {
     assert.deepEqual((await api('/api/teams', { headers: auth() })).json, []);
     const persisted = db.kvAll<import('../../shared/types.ts').PaymentPlanRequest>('team-payment-requests');
     assert.equal(persisted.find((item) => item.id === created.json.id)?.revisions[1].reservation?.id, reservation);
+  });
+
+  test('autoriza, exibe e exporta o relatório HTML somente para a revisão verificada', async () => {
+    const base = '/api/payment-reports';
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const config = await api(base + '/config', { headers: auth() });
+    assert.equal(config.status, 200);
+    assert.deepEqual(config.json, { warehouse: { host: 'https://dbc-teste.cloud.databricks.com', warehouseId: 'warehouse-teste' } });
+    const source = 'synthetic';
+    assert.equal((await post(base + '/plan', { source, prompt: 'Pagamentos de ontem' })).status, 422);
+    assert.equal((await post(base + '/plan', { source, prompt: 'Use prod.gold.pagamentos' })).status, 422);
+    const first = await post(base + '/plan', { source,
+      prompt: 'Compare todos os lotes e destaque divergências com total igual <script>teste</script>' });
+    assert.equal(first.status, 201);
+    const path = base + '/' + first.json.id;
+    const [saved] = first.json.revisions;
+    const key = { version: saved.version, digest: saved.digest };
+    assert.equal((await post(path + '/export', key)).status, 409);
+    const run = await post(path + '/run', key);
+    const execution = run.json.revisions[0].execution;
+    assert.equal(execution.state, 'verified');
+    assert.equal(execution.batches.length, 5);
+    const equal = execution.batches[2];
+    assert.equal(equal.expectedCents, equal.receivedCents);
+    assert.equal(equal.verdict, 'bloqueado');
+    assert.equal(execution.batches.at(-1).receivedCents, 0);
+    const good = await post(path + '/preview', key);
+    assert.equal(good.status, 200);
+    assert.doesNotMatch(good.json.html, /<script>teste|EXTERNAL_LINKS/);
+    assert.equal((await api(path, { headers: auth() })).json.revisions[0].exportedAt, undefined);
+    const exported = await post(path + '/export', key);
+    assert.equal(exported.json.html, good.json.html);
+    assert.ok((await api(path, { headers: auth() })).json.revisions[0].exportedAt);
+    const next = await post(base + '/plan', { ...key, id: first.json.id, source,
+      prompt: 'Quero uma visão geral dos pagamentos, destaque onde o mesmo total esconde diferenças.' });
+    assert.equal(next.status, 201);
+    assert.deepEqual(next.json.revisions[1].spec, saved.spec);
+    assert.equal((await post(path + '/export', key)).status, 409);
   });
 
   test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
