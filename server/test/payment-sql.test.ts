@@ -187,3 +187,39 @@ test('relatório de pagamentos executa a consulta parametrizada para os cinco lo
   assert.deepEqual(await client.checkReport(report), { status: 'coincide', statementId });
   assert.equal(submitted, 1);
 });
+
+
+test('consulta agregados do Unity Catalog por parâmetros e bloqueia resultado truncado', async () => {
+  const { catalogSources, planCatalogReport, catalogQuery, readCatalogGroups } = await import('../catalog-report.ts');
+  const sources = catalogSources(JSON.stringify([{
+    table: 'exemplo.piloto.pagamentos', label: 'Movimentos', minimumGroup: 5,
+    dimensions: [{ column: 'tipo', label: 'tipo' }], amount: { column: 'valor_pago', label: 'Valor pago' },
+  }]));
+  const target = { host, warehouseId: 'teste' };
+  assert.equal(typeof planCatalogReport('Quantidade de prod.gold.segredo por tipo', sources, target), 'string');
+  assert.equal(typeof planCatalogReport('Quantidade de Movimentos por cpf', sources, target), 'string');
+  assert.equal(typeof planCatalogReport('Quantidade de Movimentos por tipo onde valor > 10', sources, target), 'string');
+  const spec = planCatalogReport('Quantidade e valor de Movimentos por tipo', sources, target);
+  assert.notEqual(typeof spec, 'string');
+  if (typeof spec === 'string') throw new Error(spec);
+  const query = catalogQuery(spec);
+  let truncated = false;
+  const sql = createPaymentSql(fakeEnv, async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    assert.match(body.statement, /FROM IDENTIFIER\(:table\)/);
+    assert.ok(!body.statement.includes(spec.table));
+    assert.equal(body.parameters.find((item: { name: string }) => item.name === 'table').value, spec.table);
+    assert.equal(body.row_limit, 50);
+    return Response.json({ ...remote,
+      manifest: { ...remote.manifest, truncated, total_row_count: 1,
+        schema: { columns: ['grupo', 'quantidade', 'valor'].map((name) => ({ name })) } },
+      result: { data_array: [['BAIXA', '8', '125.45']] },
+    });
+  })!;
+  const ok = await sql.runCatalog(query);
+  assert.equal(ok.status, 'complete');
+  assert.deepEqual(readCatalogGroups(ok.rows!, 5), [{ label: 'BAIXA', count: 8, amount: '125.45' }]);
+  assert.equal(readCatalogGroups(ok.rows!, 9), undefined);
+  truncated = true;
+  assert.equal((await sql.runCatalog(query)).status, 'indisponivel');
+});
