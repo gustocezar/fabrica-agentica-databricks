@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PAYMENT_SAMPLES, PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentReconciliationRow, type PaymentSqlComparison, type PaymentSqlTarget } from '../../../shared/types.ts';
+import { paymentEvidenceForRevision } from '../../../shared/payment-evidence.ts';
 import { api } from '../api.ts';
 
 const BASE = '/api/teams/requests';
@@ -17,6 +18,12 @@ const reasonLabels: Record<PaymentReconciliationRow['reason'], string> = {
   duplicado: 'Pagamento duplicado',
   inesperado: 'Pagamento inesperado',
   valor_divergente: 'Valor divergente',
+};
+
+const schemaLabels: Record<PaymentEvidence['schema']['status'], string> = {
+  compativel: 'Esquema compatível',
+  incompativel: 'Esquema incompatível',
+  indisponivel: 'Entrada indisponível',
 };
 
 const sqlLabels: Record<PaymentSqlComparison['status'], string> = {
@@ -50,11 +57,7 @@ function revisionStatus(revision: PaymentPlanRevision, evidence?: PaymentEvidenc
 function PaymentReport({ evidence }: { evidence: PaymentEvidence }) {
   const { schema, reconciliation } = evidence;
   const cents = (value: number | null) => value === null ? '—' : value.toLocaleString('pt-BR');
-  const schemaLabel = {
-    compativel: 'Esquema compatível',
-    incompativel: 'Esquema incompatível',
-    indisponivel: 'Esquema indisponível',
-  }[schema.status];
+  const schemaLabel = schemaLabels[schema.status];
   return (
     <div>
       <p><strong>{schemaLabel}</strong></p>
@@ -87,6 +90,31 @@ function PaymentReport({ evidence }: { evidence: PaymentEvidence }) {
   );
 }
 
+function PaymentOutcome({ evidence }: { evidence: PaymentEvidence }) {
+  const { reconciliation } = evidence;
+  const matched = reconciliation?.rows.filter((row) => row.reason === 'ok').length ?? 0;
+  const divergent = reconciliation ? reconciliation.rows.length - matched : 0;
+  return (
+    <section aria-label="Resultado da conferência local">
+      <h4>O que foi verificado</h4>
+      <ul>
+        <li>{schemaLabels[evidence.schema.status]}.</li>
+        {reconciliation ? (
+          <li>
+            {matched} de {reconciliation.rows.length} chaves conferem por ocorrência e valor.
+            {divergent > 0 && ` ${divergent} com divergência.`}
+          </li>
+        ) : <li>Reconciliação bloqueada na etapa de esquema.</li>}
+      </ul>
+      {evidence.verdict !== 'conforme' && <p>Revise o resultado abaixo e salve uma nova versão para conferir outro lote.</p>}
+      <details>
+        <summary>Ver evidência da versão {evidence.revision}</summary>
+        <PaymentReport evidence={evidence} />
+      </details>
+    </section>
+  );
+}
+
 export function PaymentPlans() {
   const [requests, setRequests] = useState<PaymentPlanRequest[]>([]);
   const [selected, setSelected] = useState('');
@@ -98,11 +126,8 @@ export function PaymentPlans() {
   const request = requests.find((item) => item.id === selected);
   const revision = request?.revisions.at(-1);
   const dirty = !revision || revision.plan.goal !== goal.trim() || revision.sample !== sample;
-  const savedEvidence = revision?.evidence;
-  const evidence = savedEvidence && savedEvidence.revision === revision?.version &&
-    savedEvidence.attemptId === revision.reservation?.id &&
-    (!revision.scope.inputDigest || savedEvidence.inputDigest === revision.scope.inputDigest) ? savedEvidence : undefined;
-  const comparison = revision?.sqlComparison;
+  const evidence = revision && paymentEvidenceForRevision(revision);
+  const comparison = evidence && revision?.sqlComparison?.attemptId === evidence.attemptId ? revision.sqlComparison : undefined;
   const canCompare = Boolean(sql && revision && evidence?.reconciliation && PAYMENT_SQL_SAMPLES.some((item) => item === revision.sample));
 
   useEffect(() => {
@@ -192,16 +217,23 @@ export function PaymentPlans() {
               <li key={task.id}>{task.title}. {task.description}{task.dependsOn.length > 0 && ` Depende de ${task.dependsOn.join(', ')}.`}</li>
             ))}
           </ol>
+          <p>{revision.plan.acceptance.join(' ')}</p>
           <p className="muted small">
             Contrato {revision.scope.contract} · Leitura local de dados fictícios · {revision.scope.maxAttempts} tentativa · US$ {revision.scope.maxBudgetUSD}
           </p>
-          <div className="row wrap">
-            <button className="btn" disabled={busy || dirty || revision.authorizedAt !== undefined} onClick={() => submit('authorize')}>Autorizar esta versão</button>
-            <button className="btn primary" disabled={busy || dirty || revision.authorizedAt === undefined || Boolean(revision.evidence)} onClick={() => submit('start')}>
-              {busy ? 'Aguarde…' : revision.reservation && !revision.evidence ? 'Conferir execução reservada' : 'Conferir lote'}
-            </button>
-          </div>
-          {!dirty && evidence && <PaymentReport evidence={evidence} />}
+          {!dirty && !revision.evidence && (
+            <div className="row wrap">
+              {revision.authorizedAt === undefined ? (
+                <button className="btn primary" disabled={busy} onClick={() => submit('authorize')}>Autorizar versão {revision.version}</button>
+              ) : (
+                <button className="btn primary" disabled={busy} onClick={() => submit('start')}>
+                  {busy ? 'Aguarde…' : revision.reservation ? 'Conferir execução reservada' : 'Conferir lote'}
+                </button>
+              )}
+            </div>
+          )}
+          {!dirty && revision.evidence && !evidence && <p>Salve uma nova versão e autorize a conferência.</p>}
+          {!dirty && evidence && <PaymentOutcome evidence={evidence} />}
           {!dirty && (canCompare || comparison) && (
             <div>
               <h4>Comparação com Databricks SQL</h4>
