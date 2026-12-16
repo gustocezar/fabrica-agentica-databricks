@@ -33,7 +33,7 @@ export function PaymentReports() {
     localStorage.setItem(lastReportKey, result.id);
   }
 
-  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'restore' | 'refresh', dateRange?: CatalogReportPeriod) {
+  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'restore' | 'refresh', dateRange?: CatalogReportPeriod, comparisonRange?: CatalogReportPeriod) {
     setBusy(true);
     setError('');
     try {
@@ -49,7 +49,7 @@ export function PaymentReports() {
         return;
       }
       if (action === 'plan' || action === 'refresh') {
-        const planned = await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source, dateRange } });
+        const planned = await api<PaymentReportRequest>(base + '/plan', { body: { ...key, id: record?.id, prompt, source, dateRange, comparisonRange } });
         remember(planned);
         setPreview('');
         if (action === 'refresh') {
@@ -114,6 +114,8 @@ export function PaymentReports() {
         <>
           <h3>Revisão {revision.version} · {revision.spec.title}</h3>
           <p>{revision.spec.period}</p>
+          {revision.spec.source === 'catalog' && revision.spec.comparisonRange &&
+            <p>Comparação · {revision.spec.comparisonRange.from} a {revision.spec.comparisonRange.to} (inclusive)</p>}
           {revision.spec.source === 'catalog' ? (
             <p>Tabela <code>{revision.spec.table}</code> · quantidade e {revision.spec.amount.label} por {revision.spec.dimension.label}.
               Exportação dos grupos com pelo menos {revision.spec.minimumGroup} registros.</p>
@@ -136,9 +138,9 @@ export function PaymentReports() {
           {execution && <p role="status">
             {execution.state === 'verified' ? 'Execução verificada' : execution.detail ?? 'A consulta aguarda confirmação.'}
           </p>}
-          {verified && revision.spec.source === 'catalog' && execution.groups &&
-            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups} busy={busy}
-              updatedAt={execution.checkedAt} refresh={(range) => void act('refresh', range)} />}
+          {verified && revision.spec.source === 'catalog' && (execution.groups || execution.comparison) &&
+            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
+              updatedAt={execution.checkedAt} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />

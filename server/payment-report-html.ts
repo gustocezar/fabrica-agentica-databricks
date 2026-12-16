@@ -15,7 +15,7 @@ export function renderPaymentReport(revision: PaymentReportRevision): string {
   };
   const data = spec.source === 'catalog' ? {
     ...common, catalog: true, source: spec.table, dimension: spec.dimension.label, amount: spec.amount.label,
-    warehouse: spec.warehouse.warehouseId, minimumGroup: spec.minimumGroup, groups: execution?.groups,
+    warehouse: spec.warehouse.warehouseId, minimumGroup: spec.minimumGroup, groups: execution?.groups, comparison: execution?.comparison, comparisonRange: spec.comparisonRange,
   } : {
     ...common,
     source: spec.warehouse ? 'Databricks SQL · warehouse ' + spec.warehouse.warehouseId : 'Lotes sintéticos · pagamentos-v1',

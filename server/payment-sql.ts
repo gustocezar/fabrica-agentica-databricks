@@ -132,8 +132,9 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     return compare(reportQuery(samples), parameters, expected, 25, statementId);
   }
 
-  function runCatalog(query: { statement: string; parameters: Parameter[] }, statementId?: string) {
-    return execute(query.statement, query.parameters, ['grupo', 'quantidade', 'valor'], 50, statementId);
+  function runCatalog(query: { statement: string; parameters: Parameter[] }, statementId?: string, comparison = false) {
+    const names = ['grupo', 'quantidade', 'valor'];
+    return execute(query.statement, query.parameters, comparison ? ['periodo', ...names] : names, comparison ? 100 : 50, statementId);
   }
 
   return { target, queryDigest, check, reportDigest, checkReport, runCatalog };
