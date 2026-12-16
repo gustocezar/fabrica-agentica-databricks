@@ -9,12 +9,17 @@ const hash = createHash('sha256').update(script).digest('base64');
 
 export function renderPaymentReport(revision: PaymentReportRevision): string {
   const { spec, execution } = revision;
-  const data = {
-    title: spec.title, period: spec.period, focus: spec.focus, version: revision.version, digest: revision.digest,
+  const common = {
+    title: spec.title, period: spec.period, version: revision.version, digest: revision.digest,
+    extractedAt: execution?.checkedAt, statementId: execution?.statementId, truncated: false,
+  };
+  const data = spec.source === 'catalog' ? {
+    ...common, catalog: true, source: spec.table, dimension: spec.dimension.label, amount: spec.amount.label,
+    warehouse: spec.warehouse.warehouseId, minimumGroup: spec.minimumGroup, groups: execution?.groups,
+  } : {
+    ...common,
     source: spec.warehouse ? 'Databricks SQL · warehouse ' + spec.warehouse.warehouseId : 'Lotes sintéticos · pagamentos-v1',
-    extractedAt: execution?.checkedAt,
-    statementId: execution?.statementId, queryDigest: spec.queryDigest,
-    truncated: false, samples: spec.samples,
+    queryDigest: spec.queryDigest, samples: spec.samples,
     batches: execution?.batches?.map((batch) => ({ ...batch, label: PAYMENT_SAMPLES[batch.sample] })),
   };
   return template.replace('__SCRIPT_HASH__', () => hash)

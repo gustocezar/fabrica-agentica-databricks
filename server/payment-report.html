@@ -7,23 +7,24 @@
 <title>Relatório de pagamentos</title>
 <style>
 :root{color:#e6edf4;background:#0e1723;font-family:system-ui,sans-serif;color-scheme:dark;--muted:#a8bacb;--line:#334858;--teal:#74e0cd;--blue:#9bbcff;--warn:#ffc18b}
-*{box-sizing:border-box}body{margin:0}main{max-width:1150px;margin:auto;padding:clamp(16px,4vw,48px)}h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,48px);letter-spacing:-.04em;margin:.2em 0}h2{font-size:1.17rem;margin-bottom:12px}small,.muted{color:var(--muted)}button,select{font:inherit;background:#1a2a3b;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 12px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.controls,.nav,.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.controls{margin:20px 0}.controls label{display:flex;gap:8px;align-items:center}.nav{margin-top:18px}.nav #slide-count{min-width:50px;text-align:center}.panel,.cards>div{padding:18px;background:#132230;border:1px solid var(--line);border-radius:12px}.panel{margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}.cards strong{display:block;font-size:clamp(20px,3vw,30px);margin-top:4px;color:var(--teal)}#insight{border-left:4px solid var(--warn);line-height:1.55}.legend{margin-bottom:10px;font-size:.88rem}.legend b:first-child{color:var(--blue)}.legend b:last-child{color:var(--teal)}.chart-row{display:grid;grid-template-columns:minmax(7rem,1fr) 3fr;gap:10px;align-items:center;margin:12px 0}.chart-pair{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:4px 8px;font-variant-numeric:tabular-nums;font-size:.82em}meter{width:100%;height:.94rem;appearance:none}meter::-webkit-meter-bar{background:#263a4a;border:0;border-radius:3px}meter.expected::-webkit-meter-optimum-value{background:var(--blue)}meter.received::-webkit-meter-optimum-value{background:var(--teal)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.6em;border-bottom:1px solid var(--line);white-space:nowrap}thead th{color:var(--muted);font-size:.83em}td:last-child{white-space:normal}.warn{color:var(--warn)}details p{margin:.55em 0;overflow-wrap:anywhere}summary{cursor:pointer}[hidden]{display:none!important}.present .controls>label{display:none}.present .panel{font-size:1.08rem}@media(max-width:480px){.chart-row{grid-template-columns:1fr}.controls{align-items:flex-start}}@media print{:root{color:#14242d;background:#fff;color-scheme:light}.controls,.nav{display:none!important}.panel,.cards>div{background:#fff;color:#14242d}}
+*{box-sizing:border-box}body{margin:0}main{max-width:1150px;margin:auto;padding:clamp(16px,4vw,48px)}h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,48px);letter-spacing:-.04em;margin:.2em 0}h2{font-size:1.17rem;margin-bottom:12px}small,.muted{color:var(--muted)}button,select,input{font:inherit;background:#1a2a3b;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 12px}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--teal);outline-offset:2px}.controls,.nav,.legend{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.controls{margin:20px 0}.controls label{display:flex;gap:8px;align-items:center}.nav{margin-top:18px}.nav #slide-count{min-width:50px;text-align:center}.panel,.cards>div{padding:18px;background:#132230;border:1px solid var(--line);border-radius:12px}.panel{margin:16px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:16px 0}.cards strong{display:block;font-size:clamp(20px,3vw,30px);margin-top:4px;color:var(--teal)}#insight{border-left:4px solid var(--warn);line-height:1.55}.legend{margin-bottom:10px;font-size:.88rem}.legend b:first-child{color:var(--blue)}.legend b:last-child{color:var(--teal)}.chart-row{display:grid;grid-template-columns:minmax(7rem,1fr) 3fr;gap:10px;align-items:center;margin:12px 0}.chart-pair{display:grid;grid-template-columns:minmax(0,1fr) 4.5em;gap:4px 8px;font-variant-numeric:tabular-nums;font-size:.82em}meter{width:100%;height:.94rem;appearance:none}meter::-webkit-meter-bar{background:#263a4a;border:0;border-radius:3px}meter.expected::-webkit-meter-optimum-value{background:var(--blue)}meter.received::-webkit-meter-optimum-value{background:var(--teal)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:.6em;border-bottom:1px solid var(--line);white-space:nowrap}thead th{color:var(--muted);font-size:.83em}td:last-child{white-space:normal}.warn{color:var(--warn)}details p{margin:.55em 0;overflow-wrap:anywhere}summary{cursor:pointer}[hidden]{display:none!important}.present .controls>label{display:none}.present .panel{font-size:1.08rem}@media(max-width:480px){.chart-row{grid-template-columns:1fr}.controls{align-items:flex-start}}@media print{:root{color:#14242d;background:#fff;color-scheme:light}.controls,.nav{display:none!important}.panel,.cards>div{background:#fff;color:#14242d}}
 </style>
 </head>
 <body>
 <main>
-<header><small>Conferência de pagamentos</small><h1 id="title"></h1><p id="period" class="muted"></p></header>
+<header><small id="report-type">Conferência de pagamentos</small><h1 id="title"></h1><p id="period" class="muted"></p></header>
 <div class="controls">
-<label>Lote <select id="batch"><option value="">Todos os lotes</option></select></label>
-<label>Decisão <select id="decision"><option value="">Todas as decisões</option><option value="conforme">Conforme</option><option value="bloqueado">Bloqueado</option></select></label>
+<label id="batch-filter">Lote <select id="batch"><option value="">Todos os lotes</option></select></label>
+<label id="decision-filter">Decisão <select id="decision"><option value="">Todas as decisões</option><option value="conforme">Conforme</option><option value="bloqueado">Bloqueado</option></select></label>
+<label id="catalog-filter" hidden>Buscar grupo <input type="search" id="group-search"></label>
 <button id="presentation" type="button" aria-pressed="false">Modo apresentação</button>
 </div>
 <nav class="nav" aria-label="Slides" id="slides" hidden>
 <button type="button" id="previous">Anterior</button><span id="slide-count" aria-live="polite"></span><button type="button" id="next">Próximo</button><button type="button" id="fullscreen">Tela cheia</button>
 </nav>
 <section id="overview"><div id="cards" class="cards" aria-live="polite"></div><p id="insight" class="panel"></p></section>
-<section id="comparison" class="panel"><h2>Esperado e recebido por lote</h2><p class="legend"><b>Esperado</b><b>Recebido</b><span>Valores em centavos</span></p><div id="chart"></div></section>
-<section id="payments" class="panel"><h2>Conferência por pagamento</h2><div class="table-wrap"><table><thead><tr><th>Lote</th><th>Pagamento</th><th>Esperado (¢)</th><th>Recebido (¢)</th><th>Resultado</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" hidden>Nenhum lote corresponde aos filtros.</p></section>
+<section id="comparison" class="panel"><h2 id="chart-title">Esperado e recebido por lote</h2><p class="legend" id="chart-legend"><b>Esperado</b><b>Recebido</b><span>Valores em centavos</span></p><div id="chart"></div></section>
+<section id="payments" class="panel"><h2 id="table-title">Conferência por pagamento</h2><div class="table-wrap"><table><thead><tr id="columns"><th>Lote</th><th>Pagamento</th><th>Esperado (¢)</th><th>Recebido (¢)</th><th>Resultado</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" hidden>Nenhum lote corresponde aos filtros.</p></section>
 <details id="evidence" class="panel"><summary>Evidência da execução</summary><div id="proof"></div></details>
 </main>
 <script id="report-data" type="application/json">__REPORT_DATA__</script>
@@ -42,17 +43,59 @@ function node(tag, text, css) {
 el('title').textContent = data.title;
 document.title = data.title;
 el('period').textContent = data.period;
-for (const batch of data.batches) {
+for (const batch of data.batches ?? []) {
   const option = node('option', batch.label);
   option.value = batch.sample;
   el('batch').append(option);
 }
 const proof = [
   ['Fonte', data.source], ['Período', data.period], ['Extração', new Date(data.extractedAt).toLocaleString('pt-BR')],
-  ['Revisão', data.version], ['Identificador do plano', data.digest], ['Parâmetros de lote', data.samples.join(', ')],
+  ['Revisão', data.version], ['Identificador do plano', data.digest], ['Parâmetros de lote', data.samples?.join(', ')],
+  ['Warehouse', data.warehouse], ['Mínimo por grupo', data.minimumGroup],
   ['Consulta SQL', data.statementId], ['Identificador da consulta', data.queryDigest], ['Resultado truncado', data.truncated ? 'Sim' : 'Não'],
 ];
 for (const [label, value] of proof) if (value != null) el('proof').append(node('p', label + ' · ' + value));
+function renderCatalog() {
+  const filter = el('group-search').value.trim().toLocaleLowerCase('pt-BR');
+  const groups = data.groups.filter((group) => group.label.toLocaleLowerCase('pt-BR').includes(filter));
+  const cards = [['Grupos visíveis', groups.length], ['Registros nos grupos', groups.reduce((n, group) => n + group.count, 0)]];
+  el('cards').replaceChildren(...cards.map(([label, value]) => {
+    const card = node('div');
+    card.append(node('span', label), node('strong', number(value)));
+    return card;
+  }));
+  el('insight').textContent = groups.length
+    ? 'A captura inclui grupos com pelo menos ' + data.minimumGroup + ' registros.'
+    : 'Nenhum grupo corresponde à seleção.';
+  const max = Math.max(1, ...groups.map((group) => group.count));
+  el('chart').replaceChildren(...groups.map((group) => {
+    const container = node('div', undefined, 'chart-row');
+    const meter = node('meter', undefined, 'received');
+    meter.max = max;
+    meter.value = group.count;
+    meter.setAttribute('aria-label', group.label + ' · ' + number(group.count) + ' registros');
+    container.append(node('strong', group.label), meter);
+    return container;
+  }));
+  el('rows').replaceChildren(...groups.map((group) => {
+    const tr = node('tr');
+    for (const text of [group.label, number(group.count), group.amount.replace('.', ',')]) tr.append(node('td', text));
+    return tr;
+  }));
+  el('empty').hidden = groups.length > 0;
+  el('empty').textContent = 'Nenhum grupo corresponde à seleção.';
+}
+if (data.catalog) {
+  el('report-type').textContent = 'Relatório Unity Catalog';
+  el('batch-filter').hidden = true;
+  el('decision-filter').hidden = true;
+  el('catalog-filter').hidden = false;
+  el('chart-title').textContent = 'Quantidade por ' + data.dimension;
+  el('chart-legend').hidden = true;
+  el('table-title').textContent = 'Totais por ' + data.dimension;
+  el('columns').replaceChildren(...[data.dimension, 'Quantidade', data.amount].map((title) => node('th', title)));
+  el('group-search').addEventListener('input', renderCatalog);
+}
 function render() {
   const batches = data.batches.filter((b) => (!el('batch').value || b.sample === el('batch').value) &&
     (!el('decision').value || b.verdict === el('decision').value));
@@ -125,7 +168,7 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowRight') move(1);
   if (event.key === 'Escape') { presenting = false; show(); }
 });
-render();
+if (data.catalog) renderCatalog(); else render();
 show();
 </script>
 </body>

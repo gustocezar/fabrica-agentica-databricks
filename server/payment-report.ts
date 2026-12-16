@@ -5,6 +5,7 @@ import type { PaymentReportRequest, PaymentReportRevision, PaymentReportSpec } f
 import { kvGet, kvPut, kvReplace } from './db.ts';
 import { checkPaymentSample, paymentInputDigest } from './payment-check.ts';
 import type { createPaymentSql } from './payment-sql.ts';
+import { catalogSources, planCatalogReport, catalogQuery, readCatalogGroups } from './catalog-report.ts';
 import { renderPaymentReport } from './payment-report-html.ts';
 
 const ns = 'payment-reports';
@@ -53,15 +54,25 @@ export function interpretPaymentReport(prompt: string, source: PaymentReportSpec
   };
 }
 
-function digest(spec: PaymentReportSpec): string {
+function digest(spec: PaymentReportRevision['spec']): string {
+  if (spec.source === 'catalog') return createHash('sha256').update(JSON.stringify([spec, catalogQuery(spec)])).digest('hex');
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
 export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sql: Sql) {
+  const sources = catalogSources();
+  const ensureCatalog = (revision: PaymentReportRevision) => {
+    if (revision.spec.source !== 'catalog') return;
+    const allowed = planCatalogReport(revision.prompt, sources, sql?.target);
+    if (typeof allowed === 'string' || digest(allowed) !== revision.digest) {
+      throw new HttpError(403, 'A fonte, a configuração ou a autorização deste relatório mudou.');
+    }
+  };
   const conflict = () => new HttpError(409, 'O relatório mudou. Confira a revisão atual.');
   const read = (id: string) => {
     const value = kvGet<PaymentReportRequest>(ns, id);
     if (!value) throw new HttpError(404, 'Relatório não encontrado.');
+    value.revisions.forEach(ensureCatalog);
     return value;
   };
   const current = (id: string, input: { version?: number; digest?: string }) => {
@@ -77,12 +88,12 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   };
   const replace = (record: PaymentReportRequest, revision: PaymentReportRevision) => update(record, [...record.revisions.slice(0, -1), revision]);
 
-  route('GET', base + '/config', (_req, res) => json(res, 200, { warehouse: sql?.target ?? null }));
+  route('GET', base + '/config', (_req, res) => json(res, 200, { warehouse: sql?.target ?? null, ...(sql && sources.length ? { catalog: sources } : {}) }));
   route('GET', base + '/:id', (_req, res, [id]) => json(res, 200, read(id)));
   route('POST', base + '/plan', async (req, res) => {
     const input = await readBody<{ id?: string; version?: number; digest?: string; prompt?: unknown; source?: unknown }>(req, 8192);
     const { prompt, source } = input;
-    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1600 || (source !== 'synthetic' && source !== 'warehouse')) {
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 1600 || (source !== 'synthetic' && source !== 'warehouse' && source !== 'catalog')) {
       throw new HttpError(400, 'Informe um pedido e escolha uma fonte.');
     }
     const record = input.id ? current(input.id, input).record : { id: randomUUID(), revisions: [] };
@@ -90,7 +101,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     if (execution?.state === 'sending' || execution?.state === 'pending') {
       throw new HttpError(409, 'Consulte o resultado da execução atual antes de criar outra revisão.');
     }
-    const spec = interpretPaymentReport(prompt, source, sql);
+    const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target) : interpretPaymentReport(prompt, source, sql);
     if (typeof spec === 'string') throw new HttpError(422, spec);
     const revision = { version: record.revisions.length + 1, digest: digest(spec), spec, prompt: prompt.trim() };
     const revisions = [...record.revisions, revision];
@@ -115,6 +126,21 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
         spec.warehouse?.host !== sql.target.host || spec.warehouse?.warehouseId !== sql.target.warehouseId)) throw conflict();
 
     const startedAt = previous?.startedAt ?? Date.now();
+    if (spec.source === 'catalog') {
+      ensureCatalog(revision);
+      if (!previous) {
+        revision = { ...revision, authorizedAt: startedAt, execution: { state: 'sending', startedAt } };
+        record = replace(record, revision);
+      }
+      const result = await sql!.runCatalog(catalogQuery(spec), previous?.statementId);
+      ({ record, revision } = current(id, input));
+      if (revision.execution?.state === 'verified' || revision.execution?.state === 'blocked') return json(res, 200, record);
+      const groups = result.rows && readCatalogGroups(result.rows, spec.minimumGroup);
+      const state = groups ? 'verified' : result.status === 'pendente' ? 'pending' : 'blocked';
+      return json(res, 200, replace(record, { ...revision, execution: { state, startedAt,
+        checkedAt: groups ? Date.now() : undefined, statementId: result.statementId, groups,
+        detail: groups ? undefined : result.detail ?? (state === 'pending' ? 'Consulta em andamento.' : 'O resultado não corresponde ao formato de agregação autorizado.') } }));
+    }
     const entries = spec.samples.map((sample) => ({ sample, evidence: checkPaymentSample(sample, revision.version, id) }));
     if (!previous && spec.source === 'warehouse') {
       revision = { ...revision, authorizedAt: startedAt, execution: { state: 'sending', startedAt } };
@@ -144,7 +170,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     route('POST', base + '/:id/' + action, async (req, res, [id]) => {
       const input = await readBody<{ version?: number; digest?: string }>(req, 1024);
       const { record, revision } = current(id, input);
-      if (revision.execution?.state !== 'verified' || !revision.execution.batches) {
+      if (revision.execution?.state !== 'verified' || (!revision.execution.batches && !revision.execution.groups)) {
         throw new HttpError(409, 'Aguarde uma execução verificada para gerar o HTML.');
       }
       const html = renderPaymentReport(revision);

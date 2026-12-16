@@ -634,7 +634,7 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
       )}
       {!creating && !onApps() && (
         <button className="btn ghost" aria-expanded={paymentReportsOpen} onClick={() => setPaymentReportsOpen(!paymentReportsOpen)}>
-          Relatório HTML de pagamentos
+          Relatório HTML de dados
         </button>
       )}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
