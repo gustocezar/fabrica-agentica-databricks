@@ -713,7 +713,7 @@ route('POST', '/api/hook', async (req, res) => {
 
 if (!ON_APPS) registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
 else if (FABRICA_USER && process.env.FABRICA_RELATORIO_UC_FONTES) {
-  registerPaymentReports(route, { json, readBody, HttpError }, (req) => createUserPaymentSql(req.headers, FABRICA_USER));
+  registerPaymentReports(route, { json, readBody, HttpError }, (req) => createUserPaymentSql(req.headers, FABRICA_USER), true);
 }
 teams.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 residente.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
@@ -889,6 +889,12 @@ server.on('upgrade', (req, socket, head) => {
   }
 });
 
+if (!ON_APPS && process.env.FABRICA_RETRY_PORT === '1') {
+  server.once('error', (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    process.exit(98);
+  });
+}
 server.listen(PORT, HOST, () => {
   console.log(`\n🏭 Fábrica Agêntica rodando em http://${HOST}:${PORT}\n`);
   residente.start(); // antes do store, para ver os primeiros alertas e custos

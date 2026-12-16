@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server/main.ts",
+    "start:local": "node scripts/start-local.mjs",
     "dev": "node --watch server/main.ts",
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",

@@ -114,3 +114,16 @@ A galeria oferece **Visão executiva**, **Análise por grupo** e **Apresentaçã
 No JSON do ambiente, defina `warehouseId` e preencha `fontesRelatorio` com a mesma lista de fontes aprovada para `FABRICA_RELATORIO_UC_FONTES`. Use a configuração de fonte acima como exemplo, com `dateKey` para habilitar a comparação por período. Confirme que o usuário do app pode usar o warehouse e consultar a tabela. O setup habilita o escopo `sql` por padrão.
 
 No Databricks Apps, o servidor usa a credencial OAuth encaminhada pelo proxy para a própria pessoa em cada requisição. O relatório só aparece no menu quando a sessão tem acesso à configuração de fontes. Depois do deploy, abra o endereço impresso pelo setup, aceite a autorização solicitada pelo Databricks e repita o pedido de comparação.
+
+### Escolher o destino do relatório
+
+Antes de interpretar o pedido, escolha **Navegador** ou **Microsoft Teams**. A Fábrica recomenda o Databricks Apps quando a sessão tem OAuth e uma fonte configurada. No navegador, a alternativa é React com o servidor local. Para o Teams sem um App disponível, a alternativa é React com um backend autenticado em HTTPS, a provisionar. A recomendação informa o que está configurado. A consulta autorizada é que confirma o acesso ao warehouse e à tabela.
+
+Para abrir o painel com seleção automática de porta, execute `npm run start:local`. A busca começa em 4777, ou em `FABRICA_PORT` quando definido. Se o endereço estiver ocupado, o lançador tenta outra porta em loopback. Use a URL exibida no terminal. O HTML baixado abre como arquivo offline e dispensa servidor.
+
+O Databricks Apps permite copiar o link de uma revisão verificada e abrir o relatório após autenticação. A revisão pertence à sessão de quem a gerou. Cada pessoa que tem acesso à fonte pode gerar sua própria revisão. Colar um link em um chat não concede acesso a uma revisão de outra pessoa.
+
+A integração com um bot do Teams pode abrir um pedido pré-preenchido via `#teams?pedido=<texto codificado com URLSearchParams>`. O fragmento é lido na interface; a consulta só começa após a autorização no painel. Esse caminho é para chat privado. O bot deve oferecer um botão para a página autenticada e evitar incluir dados sensíveis no cartão ou no endereço. Ligar a recepção de mensagens ao Teams depende do registro e da instalação do app no tenant. Uma aba incorporada também depende de HTTPS, configuração de domínios e autenticação aceitas pelo Teams.
+
+- [Receber mensagens de texto de um agente do Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/conversation-messages)
+- [Autenticação OAuth em abas do Teams](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/authentication/auth-flow-tab)
