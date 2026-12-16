@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { PaymentEvidence, PaymentPlanRevision, PaymentReconciliationRow } from '../shared/types.ts';
+import type { PaymentEvidence, PaymentPlanRevision, PaymentReconciliationRow, PaymentSqlSample } from '../shared/types.ts';
 
 type Sample = PaymentPlanRevision['sample'];
 type Payment = { pagamento_id: string; centavos: number };
@@ -37,6 +37,14 @@ const fixtures: Record<Sample, SampleData | undefined> = {
   },
   indisponivel: undefined,
 };
+
+/** Entradas sintéticas já validadas pelo contrato dos cenários SQL. */
+export function paymentSqlFixture(sample: PaymentSqlSample) {
+  return {
+    expected: [...expected],
+    received: (fixtures[sample]!.rows as readonly Payment[]).map(({ pagamento_id, centavos }) => [pagamento_id, centavos] as const),
+  };
+}
 
 export function paymentInputDigest(sample: Sample): string {
   const input = [PAYMENT_CONTRACT, requiredColumns, [...expected], sample, fixtures[sample] ?? null];

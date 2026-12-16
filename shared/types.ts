@@ -240,6 +240,32 @@ export interface PaymentEvidence {
   };
 }
 
+export const PAYMENT_PILOT_EXECUTORS = ['copilot', 'codex'] as const;
+export type PaymentPilotExecutor = typeof PAYMENT_PILOT_EXECUTORS[number];
+
+export interface PaymentPilotAttempt {
+  id: string;
+  executor: PaymentPilotExecutor;
+  worktree: string;
+  startedAt: number;
+  evidence?: {
+    commit: string;
+    checkedAt: number;
+    result: 'passed' | 'failed';
+    detail: string;
+    notes?: string;
+    cases?: { sample: string; matched: boolean; verdict: 'conforme' | 'bloqueado' }[];
+  };
+}
+
+export interface PaymentPilot {
+  baseCommit: string;
+  repository: string;
+  contractDigest: string;
+  attempts: PaymentPilotAttempt[];
+  releasedBy?: string;
+}
+
 export interface PaymentPlanRevision {
   version: number;
   sample: keyof typeof PAYMENT_SAMPLES;
@@ -249,6 +275,7 @@ export interface PaymentPlanRevision {
   reservation?: { id: string; at: number };
   evidence?: PaymentEvidence;
   sqlComparison?: PaymentSqlComparison;
+  pilot?: PaymentPilot;
 }
 
 export interface PaymentPlanRequest {
