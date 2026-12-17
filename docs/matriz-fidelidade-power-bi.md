@@ -47,3 +47,17 @@ O `workspace-de-homologacao` aceitou a definição em rascunho. O SQL do widget 
 | Atualização da fonte | O warehouse executa o SQL sintético. A vinculação a uma tabela autorizada fica pendente. | O kit é um retrato sintético. Atualização da fonte requer o backend. | Regere o arquivo para atualizar o recorte. |
 
 O exemplo não exercita DAX complexo, filtros cruzados, bookmarks, drill-through e visuais customizados. Para um relatório corporativo, capture os resultados do Power BI original nos mesmos filtros e perfis de acesso, e use a matriz acima para registrar o que se manteve, o que mudou e o que ficou pendente. O kit só reconstrói o exemplo sintético. Use o [roteiro de homologação](homologacao-power-bi.md) para inventariar um PBIX ou link real antes de definir seu mapeamento.
+
+## Matriz por medida no painel
+
+O painel **Validar no Unity Catalog** compara uma soma simples do Power BI com a soma da coluna UC mapeada. A matriz aceita as observações do teste de acesso e o valor visto em cada destino.
+
+| Evidência | AI/BI | React | HTML offline |
+| --- | --- | --- | --- |
+| Valor | Abra o cartão no workspace e registre o valor obtido com a identidade de publicação. | Compare o agregado retornado pela consulta UC na prévia. | Abra a captura autorizada e compare o valor armazenado. |
+| Layout | Cartão nativo adaptado. | Cartão de homologação adaptado. | Cartão estático adaptado. |
+| Segurança | Confira o modo de publicação e repita com perfis de acesso distintos. | Verifique a credencial da consulta e a identidade do backend antes de publicar um dashboard. | Teste se a exportação foi autorizada para o recorte. O arquivo distribuído não aplica RLS dinâmica. |
+
+[Passos de homologação no Unity Catalog](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel)
+
+No teste pelo Chrome com um TMDL sintético, o warehouse real do `workspace-de-homologacao` somou **3.529.400 centavos** na view de pagamentos fictícios. O Unity Catalog mostrou a coluna `valor_centavos` como `INT` e um evento de linhagem para ela. O SQL extraído do cartão AI/BI, a prévia React e o HTML aberto sem rede retornaram o mesmo agregado. A interface do cartão AI/BI gerado e os testes de acesso sob perfis diferentes ficam para homologação.

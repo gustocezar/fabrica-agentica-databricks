@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { powerBIMaxFile, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
 import { api } from '../api.ts';
 
 const base = '/api/power-bi';
@@ -35,7 +36,7 @@ export function PowerBIImport() {
       let body: unknown = {};
       if (origem === 'arquivo') {
         const type = file?.name.toLowerCase().split('.').pop();
-        if (!file || (type !== 'pbix' && type !== 'pbit')) throw new Error('Escolha um PBIX ou PBIT.');
+        if (!file || !type || !['pbix', 'pbit', 'tmdl', 'zip'].includes(type)) throw new Error('Escolha PBIX, PBIT, TMDL ou ZIP de TMDL.');
         if (file.size > powerBIMaxFile) throw new Error('O arquivo excede 128 MiB. Use o CLI local para este arquivo.');
         body = file.slice(0, file.size, 'application/vnd.fabrica.' + type);
       }
@@ -59,8 +60,8 @@ export function PowerBIImport() {
             placeholder="https://app.powerbi.com/groups/…/reports/…" />
         </label>
         <button type="button" className="btn" onClick={() => void analisar('link')} disabled={busy || !link.trim()}>Analisar link</button>
-        <label>Arquivo PBIX ou PBIT
-          <input type="file" accept=".pbix,.pbit" disabled={busy} onChange={(event) => setFile(event.target.files?.[0])} />
+        <label>Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL
+          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={busy} onChange={(event) => setFile(event.target.files?.[0])} />
         </label>
         <div className="row wrap">
           <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={busy || !file}>Analisar arquivo</button>
@@ -107,6 +108,7 @@ export function PowerBIImport() {
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}
+      {result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} />}
       {exemplo && <section aria-label="Prévia React de pagamentos">
         <h3>{exemplo.dados.pagina} · prévia React</h3>
         <label>Período <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>

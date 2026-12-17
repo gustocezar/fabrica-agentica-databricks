@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "inspecionar-power-bi.py"
+sys.path.insert(0, str(SCRIPT.parent))
 SPEC = importlib.util.spec_from_file_location("inspecionar_power_bi", SCRIPT)
 pbi = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(pbi)
@@ -52,6 +53,25 @@ class PowerBIInspection(unittest.TestCase):
         visual = result[0]["visuais"][0]
         self.assertEqual(visual["campos"], [{"tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}])
         self.assertEqual(visual["filtros"], 1)
+
+    def test_tmdl_file_and_zip_inventory(self):
+        fixture = SCRIPT.parents[1] / "docs" / "exemplos" / "power-bi-pagamentos" / "pagamentos.tmdl"
+        model = pbi.inspect(str(fixture))["modelo"]
+        self.assertEqual(model["referencias_dax"][0]["soma"], {"tabela": "Pagamentos", "coluna": "valor"})
+        self.assertEqual(model["tabelas"][0]["colunas"], ["valor"])
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory) / "modelo.zip"
+            with ZipFile(archive, "w") as zip_file:
+                zip_file.writestr("definition/tables/Pagamentos.tmdl", fixture.read_bytes())
+                zip_file.writestr("definition/roles/Leitura.tmdl", "role Leitura\n")
+                zip_file.writestr("definition/relationships.tmdl",
+                                  "relationship r\n\tfromColumn: Pagamentos.valor\n\ttoColumn: 'Outros Dados'.valor")
+                zip_file.writestr("../segredo.txt", "não extrair")
+            result = pbi.inspect(str(archive))
+            self.assertEqual(result["paginas"], [])
+            self.assertEqual(result["modelo"]["papeis"], ["Leitura"])
+            self.assertEqual(result["modelo"]["relacionamentos"][0]["toTable"], "Outros Dados")
+            self.assertFalse((Path(directory).parent / "segredo.txt").exists())
 
     def test_reports_navigation_candidates_without_exposing_connection_string(self):
         expression = ('let Source = Databricks.Catalogs("private.example", "private-path"), '

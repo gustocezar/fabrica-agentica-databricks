@@ -24,6 +24,10 @@ Para links, forneça `FABRICA_FABRIC_TOKEN` no ambiente do processo com um token
 
 Quando há TMSL, o inventário inclui tabelas, colunas, medidas por nome, relacionamentos, papéis e ocorrências conhecidas de conectores M do Databricks. O inventário registra referências textuais de DAX e etapas literais de navegação M em partições compatíveis. Essas pistas indicam onde procurar o objeto de origem. A confirmação de catálogo, esquema, tabela e coluna exige a resolução de partições, parâmetros e consultas M. A inspeção atual lê metadados e preserva o arquivo de entrada. O painel gera uma matriz por destino e a prévia do cartão sintético. O relatório corporativo permanece na etapa de inventário até que sua semântica e suas fontes sejam confirmadas.
 
+## Verificação no Unity Catalog
+
+O painel aceita um arquivo TMDL ou um ZIP com as definições do modelo. Para cruzar a medida com um visual, use também uma entrada que inclua o relatório. Selecione uma medida `SUM` e uma fonte configurada para homologação. O fluxo registra a visibilidade da coluna, a linhagem recente e a execução sob a identidade configurada. O [roteiro de homologação](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) inclui a comparação de valores e o registro de teste de acesso por destino.
+
 ## Matriz de reconstrução
 
 O [kit de reconstrução do exemplo](matriz-fidelidade-power-bi.md) gera os três destinos e inclui a matriz de fidelidade, os totais de referência e os passos de validação.

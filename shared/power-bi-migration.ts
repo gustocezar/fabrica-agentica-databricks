@@ -8,14 +8,34 @@ export type PowerBIInventory = {
   linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
   modelo: null | {
     tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[] }[];
-    referencias_dax: { tabela: string; medida: string; referencias: string[] }[];
+    referencias_dax: { tabela: string; medida: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
     relacionamentos: Record<string, unknown>[];
     papeis: string[];
   };
   lacunas: string[];
 };
 
+export type PowerBIValidation = {
+  tabela: string;
+  coluna: string;
+  medida: string;
+  origem: string;
+  minimo: number;
+  metadados: string;
+  linhagem: string;
+  acesso: string;
+  identidade?: string;
+  execucao?: string;
+  referencia?: string;
+  comparacao: string;
+  valor?: string;
+  aibi?: string;
+  html?: string;
+  matriz: { destino: string; medida: string; visual: string; permissoes: string }[];
+};
+
 export type PowerBIAnalysis = {
+  id?: string;
   inventario: PowerBIInventory;
   recomendado: string;
   matriz: { destino: string; vantagem: string; limite: string; estado: string }[];
@@ -52,4 +72,13 @@ export function powerBIAnalysis(inventario: PowerBIInventory, demo: boolean, lin
         limite: 'Filtros e navegação interativa ficam no relatório original.', estado: 'Avaliar exportação autorizada' },
     ],
   };
+}
+
+export function normalizePowerBIDecimal(value: string): string | null {
+  if (!/^-?\d{1,38}(?:\.\d{1,38})?$/.test(value)) return null;
+  const sign = value.startsWith('-') ? '-' : '';
+  const [integer, fraction = ''] = value.replace(/^-/, '').split('.');
+  const whole = integer.replace(/^0+(?=\d)/, '');
+  const tail = fraction.replace(/0+$/, '');
+  return whole === '0' && !tail ? '0' : sign + whole + (tail ? '.' + tail : '');
 }

@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { catalogSources } from './catalog-report.ts';
+import { selectMeasure, validatePowerBI, validPowerBIReference } from './power-bi-validation.ts';
+import type { createPaymentSql } from './payment-sql.ts';
 import { execFile } from 'node:child_process';
 import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -18,7 +22,15 @@ type Helpers = {
   HttpError: new (status: number, message: string) => Error;
 };
 
-export function registerPowerBIImport(route: Route, { json, readBody, HttpError }: Helpers) {
+export function registerPowerBIImport(route: Route, { json, readBody, HttpError }: Helpers,
+  sql?: ReturnType<typeof createPaymentSql>) {
+  let last: { id: string; inventory: PowerBIInventory; expires: number } | undefined;
+  const sources = catalogSources();
+
+  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean) {
+    last = { inventory, id: randomUUID(), expires: Date.now() + 30 * 60 * 1000 };
+    return { id: last.id, ...powerBIAnalysis(inventory, demo, link) };
+  }
   let active = false;
 
   async function python(script: string, ...args: string[]) {
@@ -54,6 +66,32 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     return JSON.parse(await python('inspecionar-power-bi.py', source, ...flags));
   }
 
+  route('GET', base + '/uc', (_req, res) => {
+    json(res, 200, { fontes: sql ? sources.map(({ table, label, amount, minimumGroup }) =>
+      ({ tabela: table, rotulo: label, coluna: amount.column, minimo: minimumGroup })) : [] });
+  });
+
+  route('POST', base + '/validar', async (req, res) => {
+    const { id, medida, tabela, referencia, exportarHtml, confirmado } = await readBody<{
+      id?: unknown; medida?: unknown; tabela?: unknown; referencia?: unknown; exportarHtml?: unknown; confirmado?: unknown;
+    }>(req, 8192);
+    if (!last || id !== last.id || last.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para validar a versão atual.');
+    const measure = selectMeasure(last.inventory, medida);
+    const target = sources.find((source) => source.table === tabela);
+    if (confirmado !== true || !measure || !target || !validPowerBIReference(referencia) || typeof exportarHtml !== 'boolean') {
+      throw new HttpError(400, 'Escolha uma soma compatível, uma fonte autorizada e um valor decimal de referência válido.');
+    }
+    if (!sql) throw new HttpError(503, 'Configure a conexão do SQL Warehouse para validar.');
+    if (active) throw new HttpError(409, 'Já existe uma análise Power BI em andamento.');
+    active = true;
+    try {
+      const result = await validatePowerBI(sql, measure, target, referencia, exportarHtml);
+      json(res, 200, result);
+    } finally {
+      active = false;
+    }
+  });
+
   route('POST', base + '/exemplo', async (_req, res) => {
     const result = await run(async (folder) => {
       const output = join(folder, 'kit');
@@ -61,14 +99,14 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       await python('reconstruir-power-bi.py', output);
       const [dados, aibi, html] = await Promise.all(['react/dados.json', 'pagamentos.lvdash.json', 'pagamentos.html']
         .map((name) => readFile(join(output, name), 'utf8')));
-      return { ...powerBIAnalysis(report, true, false), exemplo: { dados: JSON.parse(dados), aibi, html } };
+      return { ...remember(report, true, false), exemplo: { dados: JSON.parse(dados), aibi, html } };
     });
     json(res, 200, result);
   });
 
   route('POST', base + '/arquivo', async (req, res) => {
-    const type = /^application\/vnd\.fabrica\.(pbix|pbit)$/.exec(req.headers['content-type'] ?? '')?.[1];
-    if (type !== 'pbix' && type !== 'pbit') throw new HttpError(400, 'Escolha um arquivo PBIX ou PBIT.');
+    const type = /^application\/vnd\.fabrica\.(pbix|pbit|tmdl|zip)$/.exec(req.headers['content-type'] ?? '')?.[1];
+    if (!type) throw new HttpError(400, 'Escolha PBIX, PBIT, TMDL ou ZIP de TMDL.');
     if (Number(req.headers['content-length']) > powerBIMaxFile) throw new HttpError(413, 'O limite de upload é 128 MiB.');
     const result = await run(async (folder) => {
       const path = join(folder, 'origem.' + type);
@@ -84,7 +122,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       } finally {
         await file.close();
       }
-      return powerBIAnalysis(await inventory(path), false, false);
+      return remember(await inventory(path), false, false);
     });
     json(res, 200, result);
   });
@@ -97,7 +135,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const { FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID, FABRICA_FABRIC_TOKEN } = process.env;
     const login = !FABRICA_FABRIC_TOKEN && FABRICA_FABRIC_TENANT_ID && FABRICA_FABRIC_CLIENT_ID
       ? ['--login-fabric', FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID] : [];
-    const result = await run(async () => powerBIAnalysis(await inventory(link, ...login), false, true));
+    const result = await run(async () => remember(await inventory(link, ...login), false, true));
     json(res, 200, result);
   });
 }

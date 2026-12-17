@@ -1,0 +1,7 @@
+table Pagamentos
+	column valor
+		dataType: decimal
+		sourceColumn: valor
+
+	measure 'Valor Pago' = SUM(Pagamentos[valor])
+		formatString: #,0.00
