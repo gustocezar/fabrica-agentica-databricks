@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Um operador descreve uma análise, confere a revisão proposta e autoriza a consulta de leitura. A Fábrica entrega os agregados verificados em um dashboard React ou em um HTML interativo que abre offline. No fluxo do Microsoft Teams, o operador começa em um chat privado e continua no dashboard autenticado.
+O caminho principal começa na galeria publicada. O operador entra no Databricks pelo navegador com a própria conta, descreve a análise, confere a revisão e autoriza a consulta de leitura. A Fábrica entrega os agregados verificados em um dashboard React ou em um HTML interativo que abre offline. O cartão do Microsoft Teams é outra entrada para a mesma galeria, com o pedido preenchido após a autenticação.
 
 ## Estado das entregas
 
@@ -18,6 +18,7 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 
 | Requisito | Como verificar |
 |---|---|
+| Login no navegador | Uma pessoa sem sessão é encaminhada ao login oficial do Databricks. Com a conta autorizada, ela entra na galeria e usa as permissões dessa identidade. O acesso direto funciona sem CLI do Teams, configuração de token ou instalação local. |
 | Fonte, métrica, agrupamento e datas | A revisão exibe a tabela autorizada, a dimensão, as medidas, o warehouse e as datas inclusivas. O operador revisa e autoriza antes da consulta. |
 | Identidade e limites | O Databricks aplica as permissões do operador em consultas da galeria publicada. O servidor usa SQL parametrizado, aplica o mínimo de registros a cada grupo e bloqueia a exportação de resultados truncados ou sem evidência verificada. |
 | Comparação | As duas consultas de referência conferem com a galeria. Variação é `(comparação - base) / abs(base)`; base zero ou grupo indisponível gera variação indisponível. |
@@ -34,4 +35,4 @@ Fonte de homologação `workspace.fabrica_piloto.fact_movimento_financeiro`, no 
 | Quantidade | 57.594 | 56.082 | −2,63% |
 | Soma de valor pago | 7.306.636,88 | 6.865.401,48 | −6,04% |
 
-O [playbook](playbook-v1.md) descreve o teste e a evidência esperada.
+A validação da instância publicada confirmou o redirecionamento HTTP 302 sem sessão. Pela API autenticada com OAuth, a consulta `01f1fa16-4522-1fcd-86d9-62f708a711f9` conferiu os resultados acima e liberou o HTML. A sessão interativa no navegador e o chat real do Teams continuam como etapas próprias do [playbook](playbook-v1.md).
