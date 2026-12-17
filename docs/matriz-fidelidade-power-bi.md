@@ -76,3 +76,11 @@ O rascunho de homologação foi criado no `dtd-workspace` com a definição do c
 | HTML · captura | O teste anterior, com rede desativada, exibiu o mesmo agregado. | A autorização é verificada no momento da exportação. O arquivo distribuído não reavalia o acesso. | Valor offline confirmado. A política de distribuição precisa ser homologada. |
 
 Para isolar a restrição do Unity Catalog, os dois perfis de teste devem conseguir abrir o mesmo dashboard e usar o warehouse. Em modo de permissões individuais, dê acesso à view sintética apenas ao perfil autorizado. Confirme o cartão positivo e o estado de erro ou acesso negado do perfil restrito. Registre os resultados sob cada sessão. [Permissões de dados de dashboards AI/BI](https://docs.databricks.com/aws/en/dashboards/share/share)
+
+## Validação com o original e reconsulta
+
+A matriz do painel apresenta três critérios por destino. O indicador usa o nome da medida do modelo, e a descrição é preservada quando fornecida. A linha de valor compara o agregado reconstruído com uma referência do Power BI, obtida pela API quando o contexto padrão é aplicável ou informada a partir de uma captura. Uma matriz sem referência ou sem observação de um destino mantém a respectiva célula pendente. O resultado de permissões continua separado.
+
+Se o valor divergir, a reconsulta mostra se o resultado mudou e registra contagem de linhas e nulos. Uma diferença de escala entre reais e centavos é indicada como hipótese. Para repetir com o recorte ou a fonte corrigida, use o mesmo painel e baixe a evidência da nova execução. [Roteiro de revalidação](homologacao-power-bi.md#comparar-com-o-original-e-revisar-divergências)
+
+No teste de divergência no warehouse real, a referência sintética em reais (`35294`) foi comparada intencionalmente com o agregado em centavos (`3529400`). A reconsulta retornou o mesmo agregado em 17 registros, com dois nulos, e indicou a diferença de fator 100. A repetição com a referência na unidade correta confirmou a paridade da prévia React e da captura HTML. A execução da API Power BI foi coberta por testes simulados. O valor do cartão AI/BI na interface e o teste de acesso com dois perfis continuam pendentes.

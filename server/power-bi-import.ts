@@ -1,3 +1,4 @@
+import { queryPowerBIReference } from './power-bi-reference.ts';
 import { randomUUID } from 'node:crypto';
 import { catalogSources } from './catalog-report.ts';
 import { selectMeasure, validatePowerBI, validPowerBIReference } from './power-bi-validation.ts';
@@ -29,7 +30,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
 
   function remember(inventory: PowerBIInventory, demo: boolean, link: boolean) {
     last = { inventory, id: randomUUID(), expires: Date.now() + 30 * 60 * 1000 };
-    return { id: last.id, ...powerBIAnalysis(inventory, demo, link) };
+    return { id: last.id, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
   }
   let active = false;
 
@@ -72,20 +73,23 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   });
 
   route('POST', base + '/validar', async (req, res) => {
-    const { id, medida, tabela, referencia, exportarHtml, confirmado } = await readBody<{
-      id?: unknown; medida?: unknown; tabela?: unknown; referencia?: unknown; exportarHtml?: unknown; confirmado?: unknown;
+    const { id, medida, tabela, referencia, exportarHtml, confirmado, consultarOriginal } = await readBody<{
+      id?: unknown; medida?: unknown; tabela?: unknown; referencia?: unknown; exportarHtml?: unknown; confirmado?: unknown; consultarOriginal?: unknown;
     }>(req, 8192);
     if (!last || id !== last.id || last.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para validar a versão atual.');
     const measure = selectMeasure(last.inventory, medida);
     const target = sources.find((source) => source.table === tabela);
-    if (confirmado !== true || !measure || !target || !validPowerBIReference(referencia) || typeof exportarHtml !== 'boolean') {
+    if ((consultarOriginal !== undefined && typeof consultarOriginal !== 'boolean') || confirmado !== true || !measure || !target || !validPowerBIReference(referencia) || typeof exportarHtml !== 'boolean') {
       throw new HttpError(400, 'Escolha uma soma compatível, uma fonte autorizada e um valor decimal de referência válido.');
     }
     if (!sql) throw new HttpError(503, 'Configure a conexão do SQL Warehouse para validar.');
     if (active) throw new HttpError(409, 'Já existe uma análise Power BI em andamento.');
     active = true;
     try {
-      const result = await validatePowerBI(sql, measure, target, referencia, exportarHtml);
+      const original = consultarOriginal === true && !referencia
+        ? await queryPowerBIReference(last.inventory.origem_remota, measure.medida, process.env.FABRICA_POWERBI_QUERY_TOKEN)
+        : { valor: referencia || undefined, origem: referencia ? 'Captura informada do Power BI' : 'Sem referência do Power BI' };
+      const result = await validatePowerBI(sql, measure, target, original.valor ?? '', exportarHtml, original.origem);
       json(res, 200, result);
     } finally {
       active = false;

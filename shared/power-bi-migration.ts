@@ -5,10 +5,11 @@ export type PowerBIInventory = {
     id: string; tipo: string; campos?: { tabela: string; campo: string; tipo: string }[];
   }[] }[];
   marcadores: string[];
+  origem_remota?: { workspace: string; dataset: string } | null;
   linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
   modelo: null | {
     tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[] }[];
-    referencias_dax: { tabela: string; medida: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
+    referencias_dax: { tabela: string; medida: string; descricao?: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
     relacionamentos: Record<string, unknown>[];
     papeis: string[];
   };
@@ -27,6 +28,12 @@ export type PowerBIValidation = {
   identidade?: string;
   execucao?: string;
   referencia?: string;
+  referenciaOrigem?: string;
+  descricao?: string;
+  diagnostico?: { regra: string; primeiraLeitura: string; segundaLeitura?: string; registros?: string;
+    valoresNulos?: string; consulta?: string; acao: string };
+  paridade?: { destino: string; criterio: string; original?: string; reconstruido?: string;
+    estado: 'Coincide' | 'Diverge' | 'Pendente'; evidencia: string }[];
   comparacao: string;
   valor?: string;
   aibi?: string;
@@ -36,6 +43,7 @@ export type PowerBIValidation = {
 
 export type PowerBIAnalysis = {
   id?: string;
+  referenciaAutomatica?: boolean;
   inventario: PowerBIInventory;
   recomendado: string;
   matriz: { destino: string; vantagem: string; limite: string; estado: string }[];

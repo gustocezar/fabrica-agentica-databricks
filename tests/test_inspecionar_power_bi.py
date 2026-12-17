@@ -59,6 +59,7 @@ class PowerBIInspection(unittest.TestCase):
         model = pbi.inspect(str(fixture))["modelo"]
         self.assertEqual(model["referencias_dax"][0]["soma"], {"tabela": "Pagamentos", "coluna": "valor"})
         self.assertEqual(model["tabelas"][0]["colunas"], ["valor"])
+        self.assertIn("Soma dos valores pagos", model["referencias_dax"][0]["descricao"])
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "modelo.zip"
             with ZipFile(archive, "w") as zip_file:
