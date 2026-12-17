@@ -1,0 +1,118 @@
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "inspecionar-power-bi.py"
+SPEC = importlib.util.spec_from_file_location("inspecionar_power_bi", SCRIPT)
+pbi = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(pbi)
+
+WORKSPACE = "00000000-0000-0000-0000-000000000001"
+REPORT = "00000000-0000-0000-0000-000000000002"
+MODEL = "00000000-0000-0000-0000-000000000003"
+REPORT_URL = f"https://app.powerbi.com/groups/{WORKSPACE}/reports/{REPORT}/page?experience=power-bi"
+
+
+def as_bytes(value):
+    return json.dumps(value).encode()
+
+
+class PowerBIInspection(unittest.TestCase):
+    def test_pbix_layout_and_unread_binary_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pbix = Path(directory) / "piloto.pbix"
+            layout = {"sections": [{"name": "id", "displayName": "Pagamentos", "visualContainers": [
+                {"x": 18, "config": json.dumps({"name": "v", "singleVisual": {"visualType": "card"}})}
+            ]}]}
+            with ZipFile(pbix, "w") as archive:
+                archive.writestr("Report/Layout", json.dumps(layout, ensure_ascii=False).encode("utf-16"))
+                archive.writestr("DataModel", "marcador de dados privados")
+            result = pbi.inspect(str(pbix))
+        self.assertEqual(result["paginas"][0]["visuais"][0]["posicao"], {"x": 18})
+        self.assertIsNone(result["modelo"])
+        self.assertTrue(any("binário PBIX" in gap for gap in result["lacunas"]))
+        self.assertNotIn("dados privados", json.dumps(result))
+
+    def test_pbip_links_visual_to_measure_and_model(self):
+        project = {
+            "piloto.pbip": {"artifacts": [{"report": {"path": "piloto.Report"}}]},
+            "piloto.Report/definition.pbir": {"datasetReference": {"byPath": {"path": "../piloto.SemanticModel"}}},
+            "piloto.Report/definition/pages/pag/page.json": {"displayName": "Pagamentos"},
+            "piloto.Report/definition/pages/pag/visuals/total/visual.json": {
+                "visual": {"visualType": "card", "query": {"Measure": {
+                    "Expression": {"SourceRef": {"Entity": "Pagamentos"}}, "Property": "Valor Pago"
+                }}}
+            },
+            "piloto.SemanticModel/model.bim": {"model": {"tables": [{
+                "name": "Pagamentos", "columns": [{"name": "valor"}], "measures": [{"name": "Valor Pago"}],
+                "partitions": [{"source": {"expression": 'Databricks.Catalogs("host", "path")'}}]
+            }], "roles": [{"name": "Analistas"}], "relationships": [
+                {"fromTable": "Pagamentos", "fromColumn": "data", "toTable": "Calendario", "toColumn": "data"}
+            ]}}
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            for relative, payload in project.items():
+                file = Path(directory) / relative
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(as_bytes(payload))
+            result = pbi.inspect(str(Path(directory) / "piloto.pbip"))
+        self.assertEqual(result["linhagem_visual"], [
+            {"pagina": "pag", "visual": "total", "tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}
+        ])
+        self.assertEqual(result["modelo"]["tabelas"][0]["conectores"], ["Databricks.Catalogs"])
+        self.assertEqual(result["modelo"]["relacionamentos"][0]["toTable"], "Calendario")
+        self.assertEqual(result["modelo"]["papeis"], ["Analistas"])
+
+    def test_link_model_denied_keeps_report(self):
+        definition = {"datasetReference": {"byConnection": {"pbiModelDatabaseName": MODEL}}}
+        with patch.dict(pbi.os.environ, {"FABRICA_FABRIC_TOKEN": "token-ficticio"}), patch.object(
+            pbi, "fabric_parts", side_effect=[{
+                "definition.pbir": as_bytes(definition),
+                "definition/pages/pag/page.json": as_bytes({"displayName": "Pagamentos"})
+            }, ValueError("Fabric retornou HTTP 403.")],
+        ) as fetch:
+            result = pbi.inspect(REPORT_URL)
+        self.assertEqual(fetch.call_args_list[1].args[0], f"/workspaces/{WORKSPACE}/semanticModels/{MODEL}/getDefinition?format=TMSL")
+        self.assertEqual(result["paginas"][0]["nome"], "Pagamentos")
+        self.assertIsNone(result["modelo"])
+        self.assertTrue(any("403" in gap for gap in result["lacunas"]))
+
+    def test_async_fabric_definition_download(self):
+        requests = []
+
+        def fetch(route, token, method="GET"):
+            requests.append((route, method))
+            if method == "POST":
+                return 202, {"x-ms-operation-id": REPORT, "Retry-After": "1"}, {}
+            if route.endswith("/result"):
+                return 200, {}, {"definition": {"parts": [
+                    {"path": "definition.pbir", "payloadType": "InlineBase64", "payload": "e30="},
+                    {"path": "dados.csv", "payloadType": "InlineBase64", "payload": "ignorado"}
+                ]}}
+            return 200, {}, {"status": "Succeeded"}
+
+        with patch.object(pbi.time, "sleep"):
+            self.assertEqual(pbi.fabric_parts("/relatorio", "token-ficticio", fetch), {"definition.pbir": b"{}"})
+        self.assertEqual(requests, [("/relatorio", "POST"), (f"/operations/{REPORT}", "GET"),
+                                    (f"/operations/{REPORT}/result", "GET")])
+
+    def test_rejects_foreign_host_before_api_call(self):
+        with patch.object(pbi, "fabric_parts") as fetch:
+            with self.assertRaises(ValueError):
+                pbi.inspect(REPORT_URL.replace("app.powerbi.com", "app.powerbi.com.example.org"))
+            fetch.assert_not_called()
+
+    def test_rejects_pbip_report_path_outside_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "piloto.pbip"
+            file.write_bytes(as_bytes({"artifacts": [{"report": {"path": "../outro.Report"}}]}))
+            with self.assertRaisesRegex(ValueError, "fora do diretório"):
+                pbi.inspect(str(file))
+
+
+if __name__ == "__main__":
+    unittest.main()

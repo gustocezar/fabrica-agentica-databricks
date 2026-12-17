@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Inventaria definições de relatório e modelo, sem executar fórmulas nem consultar os dados."""
+import argparse
+import base64
+import binascii
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+from zipfile import BadZipFile, ZipFile
+
+FABRIC = "https://api.fabric.microsoft.com/v1"
+GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+LIMIT = 16 * 1024 * 1024
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def report_ids(url):
+    parsed = urlsplit(url)
+    match = re.fullmatch(rf"/groups/({GUID})/reports/({GUID})(?:/[^/]+)?/?", parsed.path)
+    if parsed.scheme != "https" or parsed.netloc not in {"app.powerbi.com", "app.fabric.microsoft.com"} or not match:
+        raise ValueError("Use o link do relatório com /groups/<workspace>/reports/<relatório> ou um arquivo local.")
+    return match.groups()
+
+
+def fabric_request(path, token, method="GET"):
+    request = Request(FABRIC + path, headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}, method=method)
+    try:
+        with build_opener(NoRedirect()).open(request, timeout=20) as response:
+            payload = response.read(LIMIT + 1)
+            if len(payload) > LIMIT:
+                raise ValueError("A definição excede o limite de leitura do piloto.")
+            return response.status, response.headers, json.loads(payload) if payload else {}
+    except HTTPError as error:
+        raise ValueError(f"Fabric retornou HTTP {error.code}. Confira a sessão e as permissões da definição.") from None
+    except (URLError, TimeoutError):
+        raise ValueError("Não foi possível conectar à API do Fabric.") from None
+
+
+def fabric_parts(path, token, request=fabric_request):
+    status, headers, body = request(path, token, "POST")
+    if status == 202:
+        operation = headers.get("x-ms-operation-id", "")
+        if not re.fullmatch(GUID, operation):
+            raise ValueError("Fabric não informou um ID válido para a operação.")
+        route = f"/operations/{operation}"
+        deadline = time.monotonic() + 90
+        while time.monotonic() < deadline:
+            delay = max(1, int(headers.get("Retry-After", "2")))
+            if time.monotonic() + delay >= deadline:
+                break
+            time.sleep(delay)
+            _, headers, state = request(route, token)
+            if state.get("status") == "Succeeded":
+                _, _, body = request(route + "/result", token)
+                break
+            if state.get("status") in {"Failed", "Cancelled", "Canceled"}:
+                raise ValueError("Fabric encerrou a operação sem entregar a definição.")
+        if not body.get("definition"):
+            raise ValueError("A definição no Fabric ficou pendente.")
+    parts = body.get("definition", {}).get("parts")
+    if not isinstance(parts, list):
+        raise ValueError("Fabric não retornou a definição completa.")
+    return {p["path"]: base64.b64decode(p["payload"], validate=True) for p in parts
+            if p.get("payloadType") == "InlineBase64" and metadata_part(p["path"])}
+
+
+def metadata_part(name):
+    return (name in {"definition.pbir", "report.json", "Report/Layout", "DataModelSchema", "model.bim", "definition/model.bim"}
+            or bool(re.fullmatch(r"definition/(?:report\.json|pages/.+\.json|bookmarks/.+\.json|reportExtensions\.json)", name)))
+
+
+def json_object(data):
+    for encoding in ("utf-8-sig", "utf-16-le", "utf-16-be"):
+        try:
+            value = json.loads(data.decode(encoding).lstrip("\ufeff"))
+        except (UnicodeError, ValueError):
+            continue
+        if isinstance(value, dict):
+            return value
+    raise ValueError("Uma definição JSON está em um formato incompatível.")
+
+
+def read_limited(path, remaining=LIMIT):
+    with path.open("rb") as stream:
+        data = stream.read(remaining + 1)
+    if len(data) > remaining:
+        raise ValueError("As definições locais excedem o limite de leitura.")
+    return data
+
+
+def project_path(root, relative):
+    path = (root / relative).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError("A referência do projeto aponta para fora do diretório autorizado.")
+    return path
+
+
+def local_parts(path):
+    root = path.resolve().parent
+    if path.suffix.lower() == ".pbip" and path.is_file():
+        artifacts = json_object(read_limited(path)).get("artifacts", [])
+        reports = [item["report"]["path"] for item in artifacts if "report" in item]
+        if len(reports) != 1:
+            raise ValueError("O piloto espera um único relatório no projeto PBIP.")
+        path = project_path(root, reports[0])
+    if path.is_dir() and path.suffix.lower() == ".report":
+        files = [path / "definition.pbir", path / "report.json", *path.glob("definition/**/*.json")]
+        parts = {}
+        remaining = LIMIT
+        for entry in files:
+            if not entry.is_file() or not entry.resolve().is_relative_to(path.resolve()):
+                continue
+            name = entry.relative_to(path).as_posix()
+            if not metadata_part(name):
+                continue
+            parts[name] = read_limited(entry, remaining)
+            remaining -= len(parts[name])
+        reference = json_object(parts.get("definition.pbir", b"{}")).get("datasetReference", {})
+        model_path = (reference.get("byPath") or {}).get("path")
+        if model_path:
+            model_dir = (path / model_path).resolve()
+            if model_dir.is_relative_to(root) and model_dir.is_dir():
+                bim = project_path(root, model_dir / "model.bim")
+                if bim.is_file():
+                    parts["model.bim"] = read_limited(bim, remaining)
+        return parts, False
+    if path.suffix.lower() not in {".pbix", ".pbit"}:
+        raise ValueError("Indique um .pbix, .pbit, .pbip, diretório .Report ou link suportado.")
+    with ZipFile(path) as archive:
+        selected = [item for item in archive.infolist() if metadata_part(item.filename)]
+        if sum(item.file_size for item in selected) > LIMIT:
+            raise ValueError("As definições compactadas excedem o limite de leitura.")
+        return {item.filename: archive.read(item) for item in selected}, "DataModel" in archive.namelist()
+
+
+def legacy_pages(layout):
+    pages = []
+    for section in layout.get("sections", []):
+        visuals = []
+        for i, item in enumerate(section.get("visualContainers", [])):
+            config = item.get("config") or "{}"
+            if isinstance(config, str):
+                config = json_object(config.encode())
+            visuals.append({"id": config.get("name", str(i)), "tipo": config.get("singleVisual", {}).get("visualType"),
+                            "posicao": {k: item[k] for k in ("x", "y", "z", "width", "height") if k in item}})
+        pages.append({"id": section.get("name"), "nome": section.get("displayName"), "visuais": visuals})
+    return pages
+
+
+def bindings(body):
+    result = set()
+    def walk(node):
+        if isinstance(node, dict):
+            for kind in ("Column", "Measure"):
+                field = node.get(kind)
+                if isinstance(field, dict) and isinstance(field.get("Property"), str):
+                    entity = field.get("Expression", {}).get("SourceRef", {}).get("Entity")
+                    if isinstance(entity, str):
+                        result.add((entity, field["Property"], kind))
+            for child in node.values():
+                walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+    walk(body)
+    return [{"tabela": table, "campo": field, "tipo": kind} for table, field, kind in sorted(result)]
+
+
+def pbir_pages(parts):
+    pages = {}
+    for name, payload in sorted(parts.items()):
+        page = re.fullmatch(r"definition/pages/([^/]+)/page\.json", name)
+        if page:
+            value = json_object(payload)
+            pages[page[1]] = {"id": page[1], "nome": value.get("displayName"), "visuais": []}
+    for name, payload in sorted(parts.items()):
+        match = re.fullmatch(r"definition/pages/([^/]+)/visuals/([^/]+)/visual\.json", name)
+        if not match or match[1] not in pages:
+            continue
+        value = json_object(payload)
+        visual = value.get("visual", {})
+        pages[match[1]]["visuais"].append({"id": match[2], "tipo": visual.get("visualType"),
+                                          "posicao": value.get("position", {}), "campos": bindings(visual.get("query", {}))})
+    order = json_object(parts.get("definition/pages/pages.json", b"{}")).get("pageOrder", [])
+    return list({key: pages[key] for key in [*order, *pages] if key in pages}.values())
+
+
+def model_inventory(data):
+    model = json_object(data).get("model", {})
+    tables = []
+    for table in model.get("tables", []):
+        connectors = set()
+        for partition in table.get("partitions", []):
+            expression = partition.get("source", {}).get("expression", "")
+            content = " ".join(expression) if isinstance(expression, list) else str(expression)
+            connectors.update(re.findall(r"\b(?:Azure)?Databricks\.(?:Catalogs|Query)\b", content, re.I))
+        tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
+                       "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors)})
+    keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior")
+    return {"tabelas": tables, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
+            "papeis": [role.get("name") for role in model.get("roles", [])]}
+
+
+def inspect(source):
+    gaps = []
+    binary = False
+    if source.startswith("https://"):
+        workspace, report = report_ids(source)
+        token = os.environ.get("FABRICA_FABRIC_TOKEN", "").strip()
+        if not token:
+            raise ValueError("Configure FABRICA_FABRIC_TOKEN com OAuth de uma identidade autorizada no Fabric.")
+        parts = fabric_parts(f"/workspaces/{workspace}/reports/{report}/getDefinition", token)
+        ref = json_object(parts.get("definition.pbir", b"{}")).get("datasetReference", {})
+        connection = ref.get("byConnection") or {}
+        match = re.search(rf"(?:^|;)\s*semanticmodelid\s*=\s*({GUID})(?:;|$)", connection.get("connectionString") or "", re.I)
+        model_id = match[1] if match else connection.get("pbiModelDatabaseName", "")
+        if isinstance(model_id, str) and re.fullmatch(GUID, model_id):
+            try:
+                parts.update(fabric_parts(f"/workspaces/{workspace}/semanticModels/{model_id}/getDefinition?format=TMSL", token))
+            except ValueError as e:
+                gaps.append(f"Modelo no mesmo workspace não pôde ser obtido. {e}")
+        else:
+            gaps.append("A definição não forneceu um ID reconhecido para o modelo.")
+    else:
+        parts, binary = local_parts(Path(source))
+    legacy = next((parts[k] for k in ("Report/Layout", "report.json") if k in parts), None)
+    pages = pbir_pages(parts) if any(k.startswith("definition/pages/") for k in parts) else legacy_pages(json_object(legacy)) if legacy else []
+    model = next((parts[k] for k in ("model.bim", "definition/model.bim", "DataModelSchema") if k in parts), None)
+    if model is None:
+        gaps.append("Modelo binário PBIX exige extrator específico." if binary else "Definição semântica TMSL indisponível.")
+    if legacy:
+        gaps.append("Layout legado inventariado; as ligações por visual são extraídas apenas do PBIR.")
+    if not pages:
+        gaps.append("Nenhuma página pôde ser identificada.")
+    lineage = [{"pagina": page["id"], "visual": visual["id"], **field}
+               for page in pages for visual in page["visuais"] for field in visual.get("campos", [])]
+    gaps.append("A linhagem até o objeto físico do Unity Catalog e as dependências DAX/M requerem validação adicional.")
+    return {"paginas": pages, "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
+                                                   for k in parts if k.endswith(".bookmark.json")),
+            "linhagem_visual": lineage, "modelo": model_inventory(model) if model is not None else None,
+            "lacunas": gaps}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("origem", help="Link de relatório no Power BI/Fabric, PBIX, PBIT, PBIP ou diretório .Report")
+    args = parser.parse_args()
+    try:
+        result = inspect(args.origem)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, BadZipFile, binascii.Error) as error:
+        parser.exit(2, f"Falha na leitura: {error}\n")
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
