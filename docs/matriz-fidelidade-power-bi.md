@@ -1,0 +1,49 @@
+# Reconstrução e fidelidade do piloto Power BI
+
+O exemplo sintético contém uma página **Pagamentos** e um cartão **Valor Pago**. A definição PBIR liga o cartão à medida DAX `SUM(Pagamentos[valor])`. A reconstrução traduz essa medida para SQL sobre cinco pagamentos fictícios, com valores em centavos. O gerador verifica essa ligação e recusa a emissão se a fórmula de referência mudar. A tradução deste piloto é específica para essa medida e esse exemplo.
+
+## Gerar o kit
+
+Use Python 3.10+ e, para compilar React, Node 23.6+ com as dependências do repositório. Execute na raiz do checkout.
+
+```bash
+python3 scripts/reconstruir-power-bi.py "$HOME/pagamentos-homologacao"
+npm ci
+node scripts/compilar-power-bi-react.mjs "$HOME/pagamentos-homologacao"
+```
+
+Escolha um caminho novo para a saída. No Windows, use `py -3` para Python e `"$HOME/pagamentos-homologacao"` também no PowerShell.
+
+| Destino | Como abrir |
+| --- | --- |
+| Databricks AI/BI | Importe `pagamentos.lvdash.json` pela listagem de dashboards, associe um SQL Warehouse e abra o rascunho. O dataset usa só os valores sintéticos da consulta e não cria tabelas. [Importação AI/BI](https://docs.databricks.com/aws/en/dashboards/automate/import-export) |
+| React | Execute `python3 -m http.server 0 --bind 127.0.0.1 --directory "$HOME/pagamentos-homologacao/react-dist"` e abra o endereço com a porta informada no terminal. A porta é escolhida pelo sistema. |
+| HTML offline | Abra `pagamentos.html` diretamente no navegador. O arquivo contém os dados agregados, o filtro e os estilos. |
+
+## Valores de referência
+
+| Recorte | Registros sintéticos | Valor pago |
+| --- | ---: | ---: |
+| Todos | 5 | R$ 45,05 |
+| Janeiro de 2026 | 2 | R$ 20,00 |
+| Fevereiro de 2026 | 3 | R$ 25,05 |
+
+## Evidência da execução do piloto
+
+O `dtd-workspace` aceitou a definição em rascunho. O SQL do widget retornou 45,05 no Serverless Starter Warehouse. A apresentação do cartão na interface AI/BI ainda precisa ser confirmada. No Chrome, React e HTML exibiram 45,05 no total, 20,00 em janeiro e 25,05 em fevereiro. O HTML passou com a rede desativada. A suíte do Power BI passou com nove testes.
+
+## Matriz de fidelidade
+
+**Reproduzido** indica que a saída mantém o requisito do exemplo. **Adaptado** indica uma mudança de formato ou interação. **Pendente** indica que é necessária validação adicional ou que o recurso ficou fora do recorte.
+
+| Requisito | AI/BI | React | HTML offline |
+| --- | --- | --- | --- |
+| Página Pagamentos e cartão Valor Pago | Reproduzidos na definição. Abrir o rascunho no workspace para conferir a renderização. | Reproduzidos no navegador. | Reproduzidos no navegador. |
+| Valor total, incluindo centavos | SQL soma os centavos e entrega 45,05. Conferir também a formatação do contador no workspace. | Reproduzido, com moeda BRL. | Reproduzido, com moeda BRL. |
+| Layout, aparência e posição do cartão | Adaptado à grade de widgets do AI/BI. | Adaptado a um cartão responsivo. | Adaptado a um cartão responsivo. |
+| Recorte de janeiro e fevereiro | Pendente na interface deste rascunho. O dataset final do cartão retorna o total. | Adaptado com seletor mensal sobre os agregados. | Adaptado com seletor mensal offline. |
+| Semântica e linhagem | Traduz a soma simples do exemplo. Calendário, relações e objetos físicos reais pendentes. | Usa o mesmo resultado agregado de referência. Sem modelo semântico próprio. | Usa o mesmo resultado agregado de referência. Sem modelo semântico próprio. |
+| RLS, OLS e identidade | Pendentes em fonte corporativa e publicação. | Pendentes para uma fonte real e um backend autenticado. | O arquivo contém o recorte exportado. Valide a autorização de distribuição antes do uso corporativo. |
+| Atualização da fonte | O warehouse executa o SQL sintético. A vinculação a uma tabela autorizada fica pendente. | O kit é um retrato sintético. Atualização da fonte requer o backend. | Regere o arquivo para atualizar o recorte. |
+
+O exemplo não exercita DAX complexo, filtros cruzados, bookmarks, drill-through e visuais customizados. Para um relatório corporativo, capture os resultados do Power BI original nos mesmos filtros e perfis de acesso, e use a matriz acima para registrar o que se manteve, o que mudou e o que ficou pendente. O kit só reconstrói o exemplo sintético. Use o [roteiro de homologação](homologacao-power-bi.md) para inventariar um PBIX ou link real antes de definir seu mapeamento.

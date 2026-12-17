@@ -10,7 +10,8 @@
         ],
         "measures": [
           {
-            "name": "Valor Pago"
+            "name": "Valor Pago",
+            "expression": "SUM(Pagamentos[valor])"
           }
         ],
         "partitions": [
