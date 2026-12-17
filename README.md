@@ -29,6 +29,8 @@ flowchart LR
 
 Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
 
+O [piloto de importação Power BI](docs/importacao-power-bi.md) inventaria um link autorizado ou um arquivo local e compara os destinos Databricks AI/BI, React e HTML offline.
+
 ## O que é
 
 Times de dados e engenharia querem usar agentes de código como o Claude Code. Do jeito comum, cada pessoa roda o agente na própria máquina, com a própria chave, e nada disso passa pela governança do workspace. A Fábrica leva os agentes para dentro da plataforma:
