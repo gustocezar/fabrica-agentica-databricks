@@ -1,0 +1,60 @@
+# Homologar a inspeção Power BI
+
+O piloto gera um inventário JSON de um arquivo local ou um link autorizado. Rode em um diretório de trabalho aprovado pela sua empresa. O JSON pode conter nomes internos de relatórios, tabelas, medidas e papéis. Guarde o arquivo de origem e a saída no ambiente corporativo, fora do checkout e do GitHub.
+
+## 1. Confirmar a instalação com o exemplo sintético
+
+Para arquivos locais, você precisa de Git e Python 3.10 ou superior. O exemplo tem só metadados fictícios. Ele funciona offline após clonar o repositório, sem Node, Databricks ou credenciais.
+
+```bash
+git clone --branch codex/importacao-power-bi --single-branch https://github.com/gustocezar/fabrica-agentica-databricks.git fabrica-power-bi
+cd fabrica-power-bi
+python3 scripts/inspecionar-power-bi.py docs/exemplos/power-bi-pagamentos/piloto.pbip
+python3 tests/test_inspecionar_power_bi.py -v
+```
+
+No Windows, use `py -3` no lugar de `python3`. O exemplo deve mostrar a página **Pagamentos**, o visual `total`, a medida **Valor Pago**, o relacionamento com **Calendario** e o conector `Databricks.Catalogs`. O vínculo com uma tabela física do Unity Catalog deve aparecer como lacuna.
+
+## 2. Rodar com um relatório da empresa
+
+**Arquivo local.** Comece com um PBIX de teste ou exporte uma cópia PBIT/PBIP aprovada. Para um PBIP, preserve a estrutura das pastas `.Report` e `.SemanticModel`. O piloto lê modelos em `model.bim` ou `DataModelSchema`. Um modelo apenas em TMDL ou binário aparece como lacuna. Se o PBIX incorporar dados, use preferencialmente uma cópia aprovada sem dados, quando disponível. [Formatos de modelo semântico do PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset)
+
+```bash
+python3 scripts/inspecionar-power-bi.py "/pasta-corporativa/Relatorio.pbix" > "/pasta-corporativa/inventario-power-bi.json"
+```
+
+**Link.** Use o endereço do relatório que contém `/groups/<workspace>/reports/<relatorio>`. O navegador abre a sessão com a conta corporativa por meio de um aplicativo público autorizado pela empresa no Microsoft Entra. O aplicativo precisa ter a URI `http://localhost` na plataforma **Aplicativos móveis e da área de trabalho** e as permissões delegadas da API Fabric `Report.ReadWrite.All` e `SemanticModel.ReadWrite.All`. O sistema escolhe uma porta livre para o retorno local. O piloto chama os endpoints Get Definition, que exigem direitos de leitura e escrita no item, apesar de a operação só recuperar a definição. Se seu tenant não aprovar esse aplicativo ou essas permissões, use a entrada por arquivo. [Login interativo MSAL](https://learn.microsoft.com/en-us/entra/msal/python/getting-started/acquiring-tokens) · [Permissões do relatório](https://learn.microsoft.com/en-us/rest/api/fabric/report/items/get-report-definition) · [Permissões do modelo](https://learn.microsoft.com/en-us/rest/api/fabric/semanticmodel/items/get-semantic-model-definition)
+
+macOS ou Linux, a partir da raiz do clone.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install msal
+.venv/bin/python scripts/inspecionar-power-bi.py "LINK_DO_RELATORIO" --login-fabric "TENANT_ID" "CLIENT_ID"
+```
+
+Windows com PowerShell, a partir da raiz do clone.
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install msal
+.\.venv\Scripts\python.exe scripts/inspecionar-power-bi.py "LINK_DO_RELATORIO" --login-fabric "TENANT_ID" "CLIENT_ID"
+```
+
+A opção de navegador usa o token em memória durante a execução. Se a empresa já fornece um token de acesso à API do Fabric com os escopos necessários, também é possível executar sem `--login-fabric`, usando `FABRICA_FABRIC_TOKEN` no ambiente do processo.
+
+## 3. Registrar o resultado
+
+| Verificação | Resultado esperado | Evidência a registrar |
+| --- | --- | --- |
+| Inventário visual | Uma página e um visual conhecidos aparecem com nome, tipo e posição. | Compare com o relatório original e anote divergências. |
+| Vínculo com o modelo | Quando há PBIR e a definição do modelo está acessível, campos e medidas aparecem em `linhagem_visual` e no inventário do modelo. | Identifique visual, tabela e medida comparados. |
+| Origem Databricks | Quando o conector é reconhecido no TMSL, aparece no inventário. A associação física permanece pendente. | Confirme catálogo, esquema e tabela num ambiente corporativo autorizado. |
+| Acesso ao modelo | Se obter a definição do modelo falhar, o relatório continua disponível e o JSON registra a lacuna. Se o acesso ao próprio relatório falhar, o CLI retorna código 2. | Registre o status e a etapa, omitindo tokens, identificadores internos e dados. |
+| Restrições de acesso | Quando a definição estiver disponível, compare os nomes de papéis. | A aplicação efetiva de RLS e OLS em um relatório reconstruído requer testes separados com perfis autorizados. |
+
+## 4. Preparar a comparação da próxima etapa
+
+Use a [matriz de destinos](importacao-power-bi.md#matriz-de-reconstrução) para escolher o primeiro candidato. Para um relatório de pagamentos, selecione dois períodos e registre os totais, a contagem de linhas, filtros ativos, uma interação de navegação e os perfis de acesso relevantes. Mantenha os resultados no ambiente corporativo. Esses valores serão a referência para comparar uma futura reconstrução em AI/BI, React ou HTML.
+
+O piloto atual termina no inventário. A reconstrução, a consulta ao warehouse e a publicação em qualquer destino ainda dependem das próximas etapas.

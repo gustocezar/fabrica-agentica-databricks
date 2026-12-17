@@ -4,6 +4,8 @@ A Fábrica recebe um link de relatório Power BI ou um arquivo de projeto, inven
 
 ## Piloto de inventário
 
+O [roteiro de homologação](homologacao-power-bi.md) inclui um projeto sintético, comandos para macOS e Windows e os critérios de validação para um relatório corporativo.
+
 A partir da raiz do repositório, use Python 3.10 ou superior.
 
 ```bash
