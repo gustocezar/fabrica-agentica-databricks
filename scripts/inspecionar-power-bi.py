@@ -447,6 +447,7 @@ def inspect(source, token=None):
     return {"paginas": pages, "filtros_relatorio": report_filters.get("filtros"),
             "assinatura_filtros_relatorio": report_filters.get("assinatura_filtros"),
             "layout_disponivel": bool(legacy or any(k.startswith("definition/pages/") for k in parts)),
+            "modelo_binario_no_arquivo": binary,
             "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
                                                    for k in parts if k.endswith(".bookmark.json")),
             "linhagem_visual": lineage, "modelo": metadata, "origem_remota": remote_model,

@@ -65,6 +65,20 @@ py -3 -m venv .venv
 
 A opção de navegador usa o token em memória durante a execução. Se a empresa já fornece um token de acesso à API do Fabric com os escopos necessários, também é possível executar sem `--login-fabric`, usando `FABRICA_FABRIC_TOKEN` no ambiente do processo.
 
+## Importar uma pasta e comparar versões
+
+Abra **Times → Importar Power BI → Pasta de relatórios** no painel local. Selecione a pasta que contém os arquivos e subpastas e clique em **Analisar pasta**. O lote aceita PBIX, PBIT, PBIP, TMDL e ZIP de TMDL. Se um modelo TMDL avulso tiver múltiplas definições, envie um ZIP com elas.
+
+- **PBIX** pode conter um modelo binário. A presença do modelo é registrada como sinal estrutural, sem afirmar que todos os dados ou valores de referência estão disponíveis.
+- **PBIT** é um template com as definições do relatório e do modelo. Metadados como filtros ainda podem conter valores. [Templates Power BI](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-templates)
+- **PBIP** é um projeto. Selecione a pasta que contém o manifesto e as pastas de definições do relatório PBIR e do modelo semântico referenciado. O upload desse formato inclui apenas os metadados selecionados, sem cache local. [Projetos Power BI](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+
+O painel sugere grupos por caminho e nome-base, ignorando a extensão e sufixos de versão como `v2`. Cada arquivo mantém o próprio assessment, baseline e resultado. Quando houver versões no mesmo grupo, escolha a baseline de referência e abra outra versão para comparar. O manifesto do lote registra os caminhos relativos, baselines e erros por arquivo. Um erro individual permite continuar o lote.
+
+O piloto processa até 24 candidatos por lote e 128 MiB por arquivo. Projetos PBIP aceitam até 1.000 arquivos e 16 MiB de definições. Analise um PBIX maior pelo CLI. Guarde o manifesto e as evidências no ambiente corporativo. As análises ficam disponíveis por até 30 minutos para iniciar a validação no servidor local, sujeitas ao limite de 24 análises recentes.
+
+Depois de abrir o assessment escolhido, valide uma medida no Unity Catalog. Se a diferença persistir após a reconsulta, confirme a hipótese, corrija a referência ou a fonte autorizada e execute novamente. A seleção de pasta não executa DAX nem SQL automaticamente.
+
 ## Criar a baseline e acompanhar a migração
 
 A importação gera automaticamente **Assessment e baseline** no painel. Confira páginas, visuais, tabelas, colunas, relacionamentos do modelo, indicadores, KPIs nativos, regras de transformação e segurança detectadas, filtros, papéis e vínculos. Os joins contabilizados são os relacionamentos declarados do modelo tabular. Joins internos em SQL ou M exigem análise da respectiva consulta.

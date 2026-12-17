@@ -1,3 +1,4 @@
+import { powerBIFolderLimit, powerBIProjectLimit, powerBIProjectMetadata, safePowerBIPath } from '../shared/power-bi-folder.ts';
 import { assessPowerBI } from '../shared/power-bi-assessment.ts';
 import { queryPowerBIReference } from './power-bi-reference.ts';
 import { randomUUID } from 'node:crypto';
@@ -5,10 +6,10 @@ import { catalogSources } from './catalog-report.ts';
 import { selectMeasure, validatePowerBI, validPowerBIReference } from './power-bi-validation.ts';
 import type { createPaymentSql } from './payment-sql.ts';
 import { execFile } from 'node:child_process';
-import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { powerBIAnalysis, powerBIMaxFile, type PowerBIInventory } from '../shared/power-bi-migration.ts';
@@ -26,13 +27,18 @@ type Helpers = {
 
 export function registerPowerBIImport(route: Route, { json, readBody, HttpError }: Helpers,
   sql?: ReturnType<typeof createPaymentSql>) {
-  let last: { id: string; inventory: PowerBIInventory; expires: number } | undefined;
+  const assessments = new Map<string, { source: PowerBIInventory; expires: number }>();
   const sources = catalogSources();
 
   function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string) {
-    last = { inventory, id: randomUUID(), expires: Date.now() + 30 * 60 * 1000 };
-    const baseline = assessPowerBI(inventory, last.id, source, new Date().toISOString());
-    return { id: last.id, baseline, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
+    const timestamp = Date.now();
+    for (const [key, entry] of assessments) if (entry.expires <= timestamp) assessments.delete(key);
+    if (assessments.size >= powerBIFolderLimit) assessments.delete(assessments.keys().next().value!);
+    const id = randomUUID();
+    // Only keep the model fields used to validate a measure, not all of the report layouts from a batch.
+    assessments.set(id, { source: { ...inventory, paginas: [], linhagem_visual: [], marcadores: [] }, expires: timestamp + 30 * 60 * 1000 });
+    const baseline = assessPowerBI(inventory, id, source, new Date(timestamp).toISOString());
+    return { id, baseline, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
   }
   let active = false;
 
@@ -78,8 +84,9 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const { id, medida, tabela, referencia, exportarHtml, confirmado, consultarOriginal } = await readBody<{
       id?: unknown; medida?: unknown; tabela?: unknown; referencia?: unknown; exportarHtml?: unknown; confirmado?: unknown; consultarOriginal?: unknown;
     }>(req, 8192);
-    if (!last || id !== last.id || last.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para validar a versão atual.');
-    const measure = selectMeasure(last.inventory, medida);
+    const reference = typeof id === 'string' ? assessments.get(id) : undefined;
+    if (!reference || reference.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para validar a versão atual.');
+    const measure = selectMeasure(reference.source, medida);
     const target = sources.find((source) => source.table === tabela);
     if ((consultarOriginal !== undefined && typeof consultarOriginal !== 'boolean') || confirmado !== true || !measure || !target || !validPowerBIReference(referencia) || typeof exportarHtml !== 'boolean') {
       throw new HttpError(400, 'Escolha uma soma compatível, uma fonte autorizada e um valor decimal de referência válido.');
@@ -89,7 +96,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     active = true;
     try {
       const original = consultarOriginal === true && !referencia
-        ? await queryPowerBIReference(last.inventory.origem_remota, measure.medida, process.env.FABRICA_POWERBI_QUERY_TOKEN)
+        ? await queryPowerBIReference(reference.source.origem_remota, measure.medida, process.env.FABRICA_POWERBI_QUERY_TOKEN)
         : { valor: referencia || undefined, origem: referencia ? 'Captura informada do Power BI' : 'Sem referência do Power BI' };
       const result = await validatePowerBI(sql, measure, target, original.valor ?? '', exportarHtml, original.origem);
       json(res, 200, result);
@@ -129,6 +136,36 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         await file.close();
       }
       return remember(await inventory(path), false, false, type.toUpperCase());
+    });
+    json(res, 200, result);
+  });
+
+  route('POST', base + '/projeto', async (req, res) => {
+    const { entrada, arquivos } = await readBody<{ entrada?: unknown; arquivos?: unknown }>(req, 24 * 1024 * 1024);
+    if (!safePowerBIPath(entrada) || !entrada.toLowerCase().endsWith('.pbip') || !Array.isArray(arquivos) ||
+        arquivos.length === 0 || arquivos.length > 1000) {
+      throw new HttpError(400, 'Informe um projeto PBIP com até 1.000 arquivos de definição.');
+    }
+    const files = new Map<string, string>();
+    let size = 0;
+    for (const pair of arquivos) {
+      if (!Array.isArray(pair) || pair.length !== 2) throw new HttpError(400, 'Definição do projeto inválida.');
+      const [path, content] = pair;
+      if (!safePowerBIPath(path) || !powerBIProjectMetadata(path) || typeof content !== 'string' || files.has(path)) {
+        throw new HttpError(400, 'O projeto contém um caminho inválido, duplicado ou não suportado.');
+      }
+      size += Buffer.byteLength(content);
+      if (size > powerBIProjectLimit) throw new HttpError(413, 'O projeto excede 16 MiB de metadados.');
+      files.set(path, content);
+    }
+    if (!files.has(entrada)) throw new HttpError(400, 'O manifesto PBIP está ausente.');
+    const result = await run(async (folder) => {
+      for (const [path, content] of files) {
+        const destination = join(folder, path);
+        await mkdir(dirname(destination), { recursive: true });
+        await writeFile(destination, content, { mode: 0o600, flag: 'wx' });
+      }
+      return remember(await inventory(join(folder, entrada)), false, false, 'PBIP');
     });
     json(res, 200, result);
   });
