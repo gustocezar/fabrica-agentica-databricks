@@ -3,6 +3,17 @@
 Referência de produto: <https://maestro.moriarty.com.br/> (Windows). Aqui é a versão **Mac**, local, sobre tmux + cmux + Claude Code.
 Legenda: ✅ feito · 🟡 parcial · 🔜 próxima onda · 🗓️ depois · ⛔ não se aplica ao Mac / fora de escopo
 
+## Fechamento da v1
+
+| Estado | Entrega |
+|---|---|
+| Integrado na `main` | Consulta a fontes autorizadas, comparação de períodos, galeria React e HTML interativo offline. |
+| Validado na homologação | Galeria independente no `dtd-workspace`, com OAuth, exportação HTML e paridade com a origem nos dados do piloto. |
+| Pendente | Login do Teams CLI no tenant de desenvolvimento, registro e instalação do bot, teste em chat privado e reprodução do deploy da galeria independente a partir do Git. |
+| Após o aceite | Integrar os PRs #53, #54 e #55, nessa ordem. Conferir o CI da `main` e publicar a v1.0.0. |
+
+Os [critérios de aceite](docs/spec-v1.md) e o [playbook de validação](docs/playbook-v1.md) acompanham a release.
+
 ## Já entregue (v0.1)
 
 | Feature | Status | Como ficou aqui |
