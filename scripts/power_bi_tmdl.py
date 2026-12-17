@@ -64,7 +64,14 @@ def read_model(parts):
                 if kind == "column":
                     table["columns"].append({"name": name})
                 elif kind == "measure":
-                    table["measures"].append({"name": name, "expression": expression(lines, index, depth, inline)})
+                    comments = []
+                    for previous in range(index - 1, -1, -1):
+                        comment = lines[previous].strip()
+                        if not comment.startswith("///"):
+                            break
+                        comments.append(comment[3:].strip())
+                    table["measures"].append({"name": name, "expression": expression(lines, index, depth, inline),
+                                              "description": "\n".join(reversed(comments))})
                 elif kind == "partition" and (inline or '').lower() == "m":
                     for source in range(index + 1, len(lines)):
                         raw_source = lines[source]

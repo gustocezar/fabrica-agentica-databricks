@@ -22,7 +22,7 @@ Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databric
 4. Registre na matriz o valor visto no rascunho AI/BI, na prévia React e no HTML aberto offline, se a exportação estiver autorizada. A evidência de SQL do AI/BI fica registrada como tal até a conferência na interface.
 5. Repita com perfis autorizado e restrito. Registre em cada destino o resultado esperado e o observado. No AI/BI, verifique também a identidade usada para acessar os dados. Preserve relatório e JSON de evidência no ambiente corporativo.
 
-Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visibilidade da identidade. Se o histórico não estiver acessível ou vier vazio, registre a pendência de linhagem. Se a medida divergir, confira unidade, filtros, nulos e contexto de cálculo antes de considerar o cartão equivalente. [Spec do piloto](spec-v1.md#piloto-de-importação-power-bi) · [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
+Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visibilidade da identidade. Se o histórico não estiver acessível ou vier vazio, registre a pendência de linhagem. Se a medida divergir, revise o diagnóstico da reconsulta e confira unidade, filtros, nulos e contexto de cálculo. Corrija a fonte ou o recorte e repita a validação, preservando as duas evidências. [Spec do piloto](spec-v1.md#piloto-de-importação-power-bi) · [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
 
 ## Validar em um chat privado do Teams
 

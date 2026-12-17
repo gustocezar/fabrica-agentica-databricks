@@ -271,8 +271,10 @@ def navigation_candidates(expression):
     return [{"nome": name, "tipo": kind} for name, kind in steps[:100]]
 
 
-def measure_reference(table, measure, expression):
+def measure_reference(table, measure, expression, description=None):
     reference = {"tabela": table, "medida": measure, "referencias": dax_references(expression)}
+    if isinstance(description, str) and description.strip():
+        reference["descricao"] = description.strip()
     content = " ".join(expression) if isinstance(expression, list) else expression
     match = re.fullmatch(r"\s*SUM\s*\(\s*(?:'((?:[^']|'')+)'|([A-Za-z_]\w*))\s*\[([^\]\r\n]+)\]\s*\)\s*",
                          content, re.I) if isinstance(content, str) else None
@@ -294,7 +296,7 @@ def model_inventory(data):
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
                        "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates})
     keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior")
-    references = [measure_reference(table.get("name"), measure.get("name"), measure.get("expression"))
+    references = [measure_reference(table.get("name"), measure.get("name"), measure.get("expression"), measure.get("description"))
                   for table in model.get("tables", []) for measure in table.get("measures", [])]
     return {"tabelas": tables, "referencias_dax": references, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
             "papeis": [role.get("name") for role in model.get("roles", [])]}
@@ -313,7 +315,7 @@ def pbix_binary_model(source):
         table, measure = row["TableName"], row["Name"]
         if table in tables:
             tables[table]["medidas"].append(measure)
-            references.append(measure_reference(table, measure, row["Expression"]))
+            references.append(measure_reference(table, measure, row["Expression"], row.get("Description")))
     for row in model.power_query.to_dict("records"):
         if row["TableName"] in tables:
             current = tables[row["TableName"]]["conectores"]
@@ -351,6 +353,7 @@ def browser_token(tenant_id, client_id):
 def inspect(source, token=None):
     gaps = []
     binary = False
+    remote_model = None
     if source.startswith("https://"):
         workspace, report = report_ids(source)
         token = token or os.environ.get("FABRICA_FABRIC_TOKEN", "").strip()
@@ -364,6 +367,7 @@ def inspect(source, token=None):
         if isinstance(model_id, str) and re.fullmatch(GUID, model_id):
             try:
                 parts.update(fabric_parts(f"/workspaces/{workspace}/semanticModels/{model_id}/getDefinition?format=TMSL", token))
+                remote_model = {"workspace": workspace, "dataset": model_id}
             except ValueError as e:
                 gaps.append(f"Modelo no mesmo workspace não pôde ser obtido. {e}")
         else:
@@ -392,7 +396,7 @@ def inspect(source, token=None):
     gaps.append("Os objetos físicos do Unity Catalog e as dependências DAX/M exigem confirmação. As referências DAX são indícios textuais.")
     return {"paginas": pages, "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
                                                    for k in parts if k.endswith(".bookmark.json")),
-            "linhagem_visual": lineage, "modelo": metadata,
+            "linhagem_visual": lineage, "modelo": metadata, "origem_remota": remote_model,
             "lacunas": gaps}
 
 

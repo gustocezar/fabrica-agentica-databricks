@@ -57,3 +57,43 @@ test('falha de acesso não entrega um cartão nem inventa paridade', async () =>
   assert.equal(evidence.aibi, undefined);
   assert.equal(evidence.html, undefined);
 });
+
+test('uma divergência aciona reconsulta e registra nulidade, contagem e valor anterior', async () => {
+  let calls = 0;
+  const sql = createPaymentSql(env, async (_url, init) => {
+    const { statement } = JSON.parse(String(init?.body));
+    calls += 1;
+    if (statement.includes('information_schema')) return result(['tipo'], ['DECIMAL']);
+    if (statement.includes('column_lineage')) return result(['dia'], ['2026-12-01']);
+    if (statement.includes('AS nulos')) return result(['valor', 'registros', 'nulos'], ['10', '12', '1']);
+    return result(['valor', 'identidade'], ['9', 'analista']);
+  })!;
+  const evidence = await validatePowerBI(sql, { ...measure, descricao: 'Soma do <valor> pago' }, source, '10', true);
+  assert.equal(calls, 4);
+  assert.equal(evidence.diagnostico?.primeiraLeitura, '9');
+  assert.equal(evidence.diagnostico?.segundaLeitura, '10');
+  assert.equal(evidence.diagnostico?.registros, '12');
+  assert.equal(evidence.diagnostico?.valoresNulos, '1');
+  assert.equal(evidence.valor, '10');
+  assert.match(evidence.html!, /Soma do &lt;valor&gt; pago/);
+  const card = JSON.parse(evidence.aibi!).pages[0].layout[0].widget.spec.frame;
+  assert.equal(card.description, 'Soma do <valor> pago');
+  assert.equal(evidence.paridade?.find((row) => row.destino === 'AI/BI' && row.criterio === 'Valor')?.estado, 'Pendente');
+  assert.equal(evidence.paridade?.find((row) => row.destino === 'React' && row.criterio === 'Valor')?.estado, 'Coincide');
+});
+
+test('uma divergência persistente não substitui a referência nem passa a homologação', async () => {
+  const sql = createPaymentSql(env, async (_url, init) => {
+    const { statement } = JSON.parse(String(init?.body));
+    if (statement.includes('information_schema')) return result(['tipo'], ['INT']);
+    if (statement.includes('column_lineage')) return result(['dia'], ['2026-12-01']);
+    if (statement.includes('AS nulos')) return result(['valor', 'registros', 'nulos'], ['123', '7', '0']);
+    return result(['valor', 'identidade'], ['123', 'analista']);
+  })!;
+  const evidence = await validatePowerBI(sql, measure, source, '1.23', false);
+  assert.equal(evidence.diagnostico?.regra, 'Divergência persistiu na reconsulta');
+  assert.equal(evidence.referencia, '1.23');
+  assert.match(evidence.diagnostico?.acao ?? '', /fator 100/);
+  assert.equal(evidence.html, undefined);
+  assert.equal(evidence.paridade?.find((row) => row.destino === 'React' && row.criterio === 'Valor')?.estado, 'Diverge');
+});

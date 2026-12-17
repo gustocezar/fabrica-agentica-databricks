@@ -90,6 +90,14 @@ A conexão usa a configuração existente do SQL Warehouse da Fábrica. Inicie o
 
 O piloto prepara um cartão de homologação. Medidas DAX complexas, relações que alteram o contexto, layout completo, filtros, sincronização e equivalência de segurança permanecem pendentes. [TMDL](https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview) · [Linhagem no Unity Catalog](https://docs.databricks.com/aws/en/admin/system-tables/lineage)
 
+## Comparar com o original e revisar divergências
+
+Para uma medida já inventariada, use **Validar no Unity Catalog**. Informe o valor registrado no Power BI para o mesmo recorte, perfil e unidade. Para um link com modelo identificado no mesmo workspace, o painel também pode obter o valor via Power BI Execute Queries. Configure `FABRICA_POWERBI_QUERY_TOKEN` no servidor com um token de usuário para a API do Power BI, com `Dataset.Read.All` ou `Dataset.ReadWrite.All`. O tenant precisa permitir Execute Queries e a identidade precisa de leitura e Build no modelo. Use a opção de consulta automática somente quando o contexto padrão da medida e a fonte Databricks corresponderem. Para um visual com filtros, use o valor capturado sob os filtros do original. [Power BI Execute Queries](https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries-in-group)
+
+A matriz compara o nome do indicador e sua descrição, quando disponível no modelo, com o cartão gerado. O valor é comparado como decimal. A coluna de evidência identifica o que foi obtido da consulta e o que foi registrado pelo operador. Para AI/BI, registre o valor exibido no workspace. Se uma referência ou artefato estiver ausente, a checagem permanece pendente.
+
+Uma divergência aciona uma reconsulta com soma, contagem e nulos. A Fábrica preserva a leitura inicial e a reconsulta. Uma diferença exata de fator 100 aparece como pista de unidade. Se o valor persistir divergente, confira os filtros, o perfil, a unidade, a atualização e o mapeamento da fonte. Selecione a view autorizada corrigida ou informe uma referência com o recorte correto e repita a validação. A exportação JSON preserva as últimas dez execuções da análise aberta no painel. O fluxo deixa os testes de visual e acesso corporativo pendentes até que a evidência seja registrada.
+
 ## 3. Registrar o resultado
 
 | Verificação | Resultado esperado | Evidência a registrar |

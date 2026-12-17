@@ -11,12 +11,15 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
   const [medida, setMedida] = useState('');
   const [tabela, setTabela] = useState('');
   const [referencia, setReferencia] = useState('');
+  const [consultarOriginal, setConsultarOriginal] = useState(false);
+  const [historico, setHistorico] = useState<Omit<PowerBIValidation, 'aibi' | 'html'>[]>([]);
   const [exportarHtml, setExportarHtml] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<PowerBIValidation>();
   const [observados, setObservados] = useState<Record<string, string>>({});
+  const [textos, setTextos] = useState<Record<string, string>>({});
   const [acessos, setAcessos] = useState<Record<string, string>>({});
   const medidas = analysis.inventario.modelo?.referencias_dax.flatMap((item, index) =>
     item.soma ? [{ ...item, index }] : []) ?? [];
@@ -34,10 +37,14 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
     setResult(undefined);
     setObservados({});
     setAcessos({});
+    setTextos({});
     try {
-      setResult(await api<PowerBIValidation>(base + '/validar', {
-        body: { id: analysis.id, medida: Number(medida), tabela, referencia: referencia.trim().replace(',', '.'), exportarHtml, confirmado },
-      }));
+      const resposta = await api<PowerBIValidation>(base + '/validar', {
+        body: { id: analysis.id, medida: Number(medida), tabela, referencia: referencia.trim().replace(',', '.'), exportarHtml, confirmado, consultarOriginal },
+      });
+      setResult(resposta);
+      const { aibi, html, ...evidencia } = resposta;
+      setHistorico((rows) => [...rows.slice(-9), evidencia]);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -48,11 +55,25 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
   const matriz = result?.matriz.map((row) => {
     const observado = observados[row.destino]?.trim().replace(',', '.');
     const normal = observado ? normalizePowerBIDecimal(observado) : null;
-    const benchmark = result.referencia ?? result.valor;
+    const benchmark = result.referencia;
     const estado = normal !== null && benchmark !== undefined
       ? normal === normalizePowerBIDecimal(benchmark) ? 'Coincide' : 'Diverge'
       : normal === null && observado ? 'Valor inválido' : 'Pendente';
     return { ...row, observado, estado, testeAcesso: acessos[row.destino] ?? "Pendente" };
+  });
+
+  const paridade = result?.paridade?.map((row) => {
+    if (row.criterio !== 'Valor') {
+      const observado = textos[row.destino + row.criterio]?.trim();
+      if (!observado) return row;
+      const compact = (text: string) => text.normalize('NFC').trim().replace(/\s+/g, ' ');
+      return { ...row, reconstruido: observado,
+        estado: row.original === undefined ? 'Pendente' : compact(row.original) === compact(observado) ? 'Coincide' : 'Diverge',
+        evidencia: 'Texto observado e registrado pelo operador' };
+    }
+    const observed = matriz?.find((item) => item.destino === row.destino);
+    if (!observed?.observado || observed.estado === 'Valor inválido') return row;
+    return { ...row, reconstruido: observed.observado, estado: observed.estado, evidencia: 'Valor observado e registrado pelo operador' };
   });
 
   return <section className="form" aria-label="Validar no Unity Catalog">
@@ -75,10 +96,14 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
         </select>
       </label>
       {fonte && selecionada?.soma && <p>{selecionada.soma.tabela}[{selecionada.soma.coluna}] → {fonte.tabela}.{fonte.coluna} · mínimo de {fonte.minimo} linhas.</p>}
+      {analysis.referenciaAutomatica && <label><input type="checkbox" checked={consultarOriginal}
+        disabled={busy || !!referencia.trim()} onChange={(event) => { setConsultarOriginal(event.target.checked); setResult(undefined); }} />
+        Consultar a medida no Power BI sem aplicar os filtros do visual</label>}
       <label>Valor de referência do Power BI
         <input value={referencia} inputMode="decimal" placeholder="Opcional, sem separador de milhares" disabled={busy}
           onChange={(event) => { setReferencia(event.target.value); setResult(undefined); }} />
       </label>
+      {consultarOriginal && !referencia.trim() && <p>Confirme que o contexto padrão do modelo e a fonte autorizada representam o mesmo recorte. Para um visual filtrado, informe o valor capturado com os filtros corretos.</p>}
       <label><input type="checkbox" checked={confirmado} disabled={busy || !fonte || !selecionada}
         onChange={(event) => setConfirmado(event.target.checked)} /> Confirmo que a coluna e o recorte correspondem à medida original</label>
       <label><input type="checkbox" checked={exportarHtml} disabled={busy}
@@ -94,8 +119,31 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
         <li>{result.metadados}</li><li>{result.linhagem}</li><li>{result.acesso}</li>
         {result.identidade && <li>Identidade observada · {result.identidade}</li>}
         {result.execucao && <li>Consulta · {result.execucao}</li>}
+        {result.referenciaOrigem && <li>{result.referenciaOrigem}</li>}
         <li>{result.comparacao}</li>
       </ul>
+      {result.descricao && <p>{result.descricao}</p>}
+      {result.diagnostico && <section aria-label="Diagnóstico da divergência">
+        <h4>{result.diagnostico.regra}</h4>
+        <p>Leitura inicial {result.diagnostico.primeiraLeitura} · reconsulta {result.diagnostico.segundaLeitura ?? 'indisponível'}</p>
+        {result.diagnostico.registros && <p>{result.diagnostico.registros} registros · {result.diagnostico.valoresNulos} valores nulos</p>}
+        <p>{result.diagnostico.acao}</p>
+      </section>}
+      {paridade && <div className="payment-table-scroll">
+        <h4>Matriz de valores, indicadores e descrições</h4>
+        <table className="table payment-evidence-table">
+          <thead><tr><th>Destino</th><th>Critério</th><th>Power BI</th><th>Reconstruído</th><th>Resultado</th><th>Evidência</th><th>Texto observado</th></tr></thead>
+          <tbody>{paridade.map((row) => <tr key={row.destino + row.criterio}>
+            <th scope="row">{row.destino}</th><td>{row.criterio}</td><td>{row.original ?? 'Indisponível'}</td>
+            <td>{row.reconstruido ?? 'Indisponível'}</td><td>{row.estado}</td><td>{row.evidencia}</td>
+            <td>{row.criterio !== 'Valor' && <input aria-label={row.criterio + ' observado em ' + row.destino}
+              maxLength={1000} value={textos[row.destino + row.criterio] ?? ''} onChange={(event) => {
+                const value = event.target.value;
+                setTextos((previous) => ({ ...previous, [row.destino + row.criterio]: value }));
+              }} />}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
       {result.valor && <p>Prévia React · {result.medida} <output>{result.valor}</output></p>}
       <p>Registre o valor observado e o resultado manual do acesso para cada destino. Use os mesmos perfis e recortes do Power BI.</p>
       <div className="payment-table-scroll"><table className="table payment-evidence-table">
@@ -117,7 +165,7 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
       <div className="row wrap">
         <button type="button" className="btn" onClick={() => {
           const { aibi, html, ...evidencia } = result;
-          baixar('evidencia-power-bi-uc.json', JSON.stringify({ ...evidencia, matriz }, null, 2), 'application/json');
+          baixar('evidencia-power-bi-uc.json', JSON.stringify({ ...evidencia, matriz, paridade, historico }, null, 2), 'application/json');
         }}>Baixar evidência UC</button>
         {result.aibi && <button type="button" className="btn" onClick={() => baixar('medida.lvdash.json', result.aibi!, 'application/json')}>Baixar cartão AI/BI</button>}
         {result.html && <button type="button" className="btn" onClick={() => baixar('medida.html', result.html!, 'text/html')}>Baixar cartão HTML</button>}

@@ -3,5 +3,6 @@ table Pagamentos
 		dataType: decimal
 		sourceColumn: valor
 
+	/// Soma dos valores pagos em centavos no recorte analisado.
 	measure 'Valor Pago' = SUM(Pagamentos[valor])
 		formatString: #,0.00
