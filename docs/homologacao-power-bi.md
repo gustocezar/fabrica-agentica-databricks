@@ -57,4 +57,4 @@ A opção de navegador usa o token em memória durante a execução. Se a empres
 
 Use a [matriz de destinos](importacao-power-bi.md#matriz-de-reconstrução) para escolher o primeiro candidato. Para um relatório de pagamentos, selecione dois períodos e registre os totais, a contagem de linhas, filtros ativos, uma interação de navegação e os perfis de acesso relevantes. Mantenha os resultados no ambiente corporativo. Esses valores serão a referência para comparar uma futura reconstrução em AI/BI, React ou HTML.
 
-O piloto atual termina no inventário. A reconstrução, a consulta ao warehouse e a publicação em qualquer destino ainda dependem das próximas etapas.
+O [kit de reconstrução](matriz-fidelidade-power-bi.md) permite ensaiar os três destinos com o exemplo sintético. A reconstrução de um relatório corporativo depende do mapeamento e da validação próprios desse relatório.

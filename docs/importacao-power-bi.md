@@ -26,6 +26,8 @@ Quando há TMSL, o inventário inclui tabelas, colunas, medidas por nome, relaci
 
 ## Matriz de reconstrução
 
+O [kit de reconstrução do exemplo](matriz-fidelidade-power-bi.md) gera os três destinos e inclui a matriz de fidelidade, os totais de referência e os passos de validação.
+
 | Critério | Databricks AI/BI | React com backend | HTML offline |
 | --- | --- | --- | --- |
 | Layout e visual | Componentes e layout nativos. Visuais customizados podem exigir adaptação. | Maior controle sobre layout, gráficos e interações. Cada visual ou interação especial exige implementação e teste. | Gráficos e apresentação embutidos. Interatividade limitada aos dados exportados. |
