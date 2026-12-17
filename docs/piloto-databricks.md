@@ -75,7 +75,7 @@ O [modo de cópia](../apps/principal.mjs) desliga o espelho no Lakebase e os sna
 
 ## Relatório HTML de pagamentos
 
-No painel local, abra **Times → Relatório HTML de pagamentos** e descreva a análise. Exemplo: “Compare todos os lotes de pagamentos e destaque onde o total bate mas os valores divergem”. A receita interpreta pedidos em português sobre os cinco cenários sintéticos do piloto. Ela aceita seleção por cenário e usa métricas fixas. Para pedidos com datas, fontes externas ou métricas fora do recorte, o painel explica como reformular.
+No painel local, abra **Times → Relatório HTML de dados** e descreva a análise. Exemplo: “Compare todos os lotes de pagamentos e destaque onde o total bate mas os valores divergem”. A receita interpreta pedidos em português sobre os cinco cenários sintéticos do piloto. Ela aceita seleção por cenário e usa métricas fixas. Para pedidos com datas, fontes externas ou métricas fora do recorte, o painel explica como reformular.
 
 Confira a revisão proposta e use **Autorizar e conferir**. A prévia e o download ficam disponíveis após a verificação. No HTML, filtre por lote ou decisão e use **Modo apresentação** para navegar pelas quatro seções. **Tela cheia** funciona nos navegadores que permitem essa ação. O arquivo abre offline e incorpora apenas a captura dos resultados sintéticos da revisão.
 
@@ -107,3 +107,12 @@ No dashboard React, marque **Comparar com outro período**, selecione as datas d
 Na fonte Unity Catalog com filtro por data, inclua os intervalos no pedido usando datas ISO. Exemplo: “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.” As datas são inclusivas e podem ser ajustadas no painel após a primeira consulta.
 
 A galeria oferece **Visão executiva**, **Análise por grupo** e **Apresentação**. Nos três layouts, escolha entre barras e pontos e alterne entre quantidade e valor sem consultar novamente o warehouse. A prévia e o HTML baixado abrem com o layout, gráfico e métrica escolhidos. O arquivo usa os agregados da revisão verificada e mantém os controles de visualização e os slides offline.
+
+
+## Galeria publicada no workspace de homologação
+
+Abra a [galeria sem Claude](https://fabrica-galeria-7474652013054006.aws.databricksapps.com/#teams) e autentique-se com a conta autorizada no `dtd-workspace`. O piloto usa `workspace.fabrica_piloto.fact_movimento_financeiro`. A captura contém somente `tipo_movimento`, `data_movimento_sk` e `valor_pago` de outubro e novembro de 2026.
+
+- **No React**, use **Atualizar dados** para consultar outro intervalo dentro da captura ou repetir a consulta.
+- **No HTML baixado**, explore os agregados salvos e use **Modo apresentação**. Para renovar os dados, volte à galeria publicada e faça uma nova consulta.
+- **No Teams**, o teste em chat real continua pendente. Acompanhe o [estado dos componentes na spec](spec-v1.md) e siga o [playbook de teste e release](playbook-v1.md).

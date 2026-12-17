@@ -2,7 +2,32 @@
 
 Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
 
-**Proposta em discussão** · [Arquitetura e MVP da Fábrica](docs/arquitetura-mvp.md) · [Exemplo local de pagamentos](docs/exemplos/pagamentos.sql) · [Avaliação da Free Edition](docs/piloto-databricks.md)
+[Galeria de relatórios](https://fabrica-galeria-7474652013054006.aws.databricksapps.com/#teams) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
+
+A galeria de homologação roda no `dtd-workspace` sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A versão publicada no GitHub é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+
+## Fluxo do projeto
+
+```mermaid
+flowchart LR
+    U["Usuário"] --> E["Escolher o fluxo"]
+    E -->|Agentes| A["Painel · Agentes e Times"]
+    A --> P["Revisar plano, permissões e limites"]
+    P --> G["Claude Code e Unity AI Gateway"]
+    G --> R["Resultados e evidências do time"]
+    E -->|Relatórios| D["Galeria · pedido em texto"]
+    T["Microsoft Teams · em validação"] --> C["Cartão com link e pedido cifrado"]
+    C --> D
+    D --> V["Revisar fonte, métricas e períodos"]
+    V --> H{"Autorizar consulta?"}
+    H -->|Sim| S["SQL Warehouse · Unity Catalog"]
+    H -->|Não| V
+    S --> Q["Revisão verificada"]
+    Q --> W["Dashboard React"]
+    Q --> O["HTML offline com filtros e slides"]
+```
+
+Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
 
 ## O que é
 

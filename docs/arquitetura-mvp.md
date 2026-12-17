@@ -8,6 +8,8 @@ Uma pessoa pede ao time que confira um lote de pagamentos. Na mesma tela, ela re
 
 Para os cinco lotes do exemplo, a Fábrica local também oferece uma comparação opcional em um warehouse. O clique de comparação autoriza uma consulta sintética e guarda seu identificador na revisão. [Piloto no Databricks SQL](piloto-databricks.md#comparar-o-resultado-do-piloto-pelo-painel-local)
 
+O desenho abaixo registra o fluxo original de conferência de lotes. Para acompanhar a galeria do Unity Catalog, o Microsoft Teams e os critérios de release, consulte a [spec da v1](spec-v1.md) e o [fluxograma do projeto no README](../README.md#fluxo-do-projeto).
+
 ## O que a pessoa verá
 
 1. Em **Times**, escolher “Conferir lote de pagamentos”. O formulário apresenta o objetivo, um contrato e uma amostra fictícia. O primeiro plano vem de um modelo fixo.
