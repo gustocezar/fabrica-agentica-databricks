@@ -1,0 +1,55 @@
+export const powerBIMaxFile = 128 * 1024 * 1024;
+
+export type PowerBIInventory = {
+  paginas: { id: string; nome: string; filtros?: number; visuais: {
+    id: string; tipo: string; campos?: { tabela: string; campo: string; tipo: string }[];
+  }[] }[];
+  marcadores: string[];
+  linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
+  modelo: null | {
+    tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[] }[];
+    referencias_dax: { tabela: string; medida: string; referencias: string[] }[];
+    relacionamentos: Record<string, unknown>[];
+    papeis: string[];
+  };
+  lacunas: string[];
+};
+
+export type PowerBIAnalysis = {
+  inventario: PowerBIInventory;
+  recomendado: string;
+  matriz: { destino: string; vantagem: string; limite: string; estado: string }[];
+  exemplo?: {
+    dados: { pagina: string; medida: string; porPeriodo: Record<string, number>; totalCentavos: number };
+    aibi: string;
+    html: string;
+  };
+};
+
+export function powerBIAnalysis(inventario: PowerBIInventory, demo: boolean, link: boolean): PowerBIAnalysis {
+  const conector = inventario.modelo?.tabelas.some(({ conectores }) => conectores.length > 0);
+  const comModelo = Boolean(inventario.modelo?.tabelas.length);
+  const status = demo ? 'Cartão do exemplo gerado' : 'Mapeamento e conferência pendentes';
+  return {
+    inventario,
+    recomendado: demo ? 'Compare o cartão e os valores nos três formatos.'
+      : !comModelo ? 'Obtenha a definição do modelo antes de traduzir medidas e permissões.'
+      : conector ? 'Confirme os objetos do Unity Catalog e use AI/BI como primeiro candidato para reconstrução.'
+      : 'Confirme a origem física das tabelas antes de escolher um destino.',
+    matriz: [
+      { destino: 'Databricks AI/BI', vantagem: 'Atualização pelo warehouse e governança do Unity Catalog.',
+        limite: 'Revise medidas, segurança e equivalência de visuais.', estado: status },
+      { destino: 'AI/BI incorporado em React', vantagem: 'Combina o dashboard nativo com o portal corporativo.',
+        limite: 'Exige incorporação e identidade por usuário homologadas.', estado: 'Avaliar configuração do workspace' },
+      { destino: 'React com backend', vantagem: 'Controle sobre layout, gráficos e interações.',
+        limite: 'Dados reais exigem backend autenticado e testes de permissões.', estado: status },
+      { destino: 'HTML offline', vantagem: 'Arquivo portátil e filtros sobre o recorte exportado.',
+        limite: 'Atualização por nova exportação. O arquivo não aplica RLS dinâmica.', estado: status },
+      { destino: 'Power BI original ou incorporado', vantagem: 'Preserva o relatório e o modelo existentes.',
+        limite: 'Depende de acesso, licenciamento e configuração de incorporação.',
+        estado: link ? 'Link original disponível' : 'Requer relatório publicado' },
+      { destino: 'PDF ou PowerPoint', vantagem: 'Distribuição e apresentação estáticas.',
+        limite: 'Filtros e navegação interativa ficam no relatório original.', estado: 'Avaliar exportação autorizada' },
+    ],
+  };
+}

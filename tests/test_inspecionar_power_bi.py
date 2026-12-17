@@ -40,6 +40,36 @@ class PowerBIInspection(unittest.TestCase):
         self.assertTrue(any("binário PBIX" in gap for gap in result["lacunas"]))
         self.assertNotIn("dados privados", json.dumps(result))
 
+    def test_legacy_query_resolves_local_alias(self):
+        query = {
+            "From": [{"Name": "p", "Entity": "Pagamentos"}],
+            "Select": [{"Measure": {"Expression": {"SourceRef": {"Source": "p"}}, "Property": "Valor Pago"}}],
+        }
+        result = pbi.legacy_pages({"sections": [{"name": "pag", "visualContainers": [
+            {"config": json.dumps({"name": "cartao", "singleVisual": {"prototypeQuery": query}}),
+             "filters": "[{}]"}
+        ]}]})
+        visual = result[0]["visuais"][0]
+        self.assertEqual(visual["campos"], [{"tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}])
+        self.assertEqual(visual["filtros"], 1)
+
+    def test_reports_navigation_candidates_without_exposing_connection_string(self):
+        expression = ('let Source = Databricks.Catalogs("private.example", "private-path"), '
+                      'a = Source{[Name="finance", Kind="Database"]}[Data], '
+                      'b = a{[Name="pagamentos", Kind="Schema"]}[Data], '
+                      'c = b{[Name="lancamentos", Kind="Table"]}[Data] in c')
+        model = pbi.model_inventory(as_bytes({"model": {"tables": [{"name": "Pagamentos",
+            "measures": [{"name": "Valor Pago", "expression": "SUM(Pagamentos[valor])"}],
+            "partitions": [{"source": {"expression": expression}}]
+        }]}}))
+        self.assertEqual(model["tabelas"][0]["navegacao_m"], [
+            {"nome": "finance", "tipo": "Database"},
+            {"nome": "pagamentos", "tipo": "Schema"},
+            {"nome": "lancamentos", "tipo": "Table"},
+        ])
+        self.assertEqual(model["referencias_dax"][0]["referencias"], ["Pagamentos[valor]"])
+        self.assertNotIn("private-path", json.dumps(model))
+
     def test_pbip_links_visual_to_measure_and_model(self):
         source = SCRIPT.parents[1] / "docs" / "exemplos" / "power-bi-pagamentos" / "piloto.pbip"
         output = subprocess.run([sys.executable, str(SCRIPT), str(source)], check=True, capture_output=True, text=True)

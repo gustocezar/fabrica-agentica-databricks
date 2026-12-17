@@ -4,7 +4,7 @@ A Fábrica recebe um link de relatório Power BI ou um arquivo de projeto, inven
 
 ## Piloto de inventário
 
-O [roteiro de homologação](homologacao-power-bi.md) inclui um projeto sintético, comandos para macOS e Windows e os critérios de validação para um relatório corporativo.
+No painel local, abra **Times → Importar Power BI**. O [roteiro de homologação](homologacao-power-bi.md) inclui um projeto sintético, comandos para macOS e Windows e os critérios de validação para um relatório corporativo.
 
 A partir da raiz do repositório, use Python 3.10 ou superior.
 
@@ -18,11 +18,11 @@ Para links, forneça `FABRICA_FABRIC_TOKEN` no ambiente do processo com um token
 
 | Entrada | O que o piloto consegue ler |
 | --- | --- |
-| PBIX ou PBIT compatível | Páginas, tipos e posições dos visuais. Lê também o esquema TMSL quando o arquivo inclui `DataModelSchema`. O modelo binário de um PBIX recebe uma indicação de lacuna. |
+| PBIX ou PBIT compatível | Páginas, tipos e posições dos visuais. Lê também o esquema TMSL quando o arquivo inclui `DataModelSchema`. O PBIXRay opcional extrai metadados de modelos binários compatíveis. |
 | PBIP ou diretório `.Report` | Definições PBIR, vínculos identificáveis entre visuais e campos, marcadores e modelo local quando existe um `model.bim` referenciado dentro do projeto. |
 | Link do Power BI ou Fabric | Layout PBIR ou legado, conforme a definição retornada pelo serviço. Quando a referência identifica um modelo no mesmo workspace, solicita também a definição TMSL. |
 
-Quando há TMSL, o inventário inclui tabelas, colunas, medidas por nome, relacionamentos, papéis e ocorrências conhecidas de conectores M do Databricks. A detecção de um conector é uma pista de origem. A confirmação de catálogo, esquema, tabela e coluna exige a resolução de partições, parâmetros e consultas M. A inspeção atual lê metadados e preserva o arquivo de entrada. A galeria, a execução de consultas e a publicação de relatórios ainda não fazem parte deste piloto.
+Quando há TMSL, o inventário inclui tabelas, colunas, medidas por nome, relacionamentos, papéis e ocorrências conhecidas de conectores M do Databricks. O inventário registra referências textuais de DAX e etapas literais de navegação M em partições compatíveis. Essas pistas indicam onde procurar o objeto de origem. A confirmação de catálogo, esquema, tabela e coluna exige a resolução de partições, parâmetros e consultas M. A inspeção atual lê metadados e preserva o arquivo de entrada. O painel gera uma matriz por destino e a prévia do cartão sintético. O relatório corporativo permanece na etapa de inventário até que sua semântica e suas fontes sejam confirmadas.
 
 ## Matriz de reconstrução
 
@@ -46,13 +46,15 @@ O Genie Code oferece `/importBI` para formatos documentados como PBIT e TMDL, co
 
 ## Componentes avaliados
 
+A [triagem dos repositórios e a matriz ampliada](alternativas-power-bi.md) incluem Power BI preservado, AI/BI incorporado em React e entregas estáticas.
+
 | Componente | Uso na Fábrica |
 | --- | --- |
 | [Power BI Analyzer](https://github.com/databricks-solutions/powerbi-analyzer) | Referência para auditoria de relatórios e modelos Power BI e avaliação de desempenho. |
 | [Power BI on Databricks Migration Accelerator](https://github.com/databricks-solutions/powerbi-on-databricks-migration-accelerator) | Referência para remapeamento de origens e consultas M quando o Power BI continua conectado ao Databricks. |
 | [Databricks Forge](https://github.com/databricks-solutions/databricks-forge) | Referência para autoria e validação de dashboards nativos. |
 | [AI/BI Design First Accelerator](https://github.com/databricks-solutions/databricks-aibi-design-first-accelerator) | Referência para definir KPIs governados antes de gerar a visualização. |
-| [PBIXRay](https://github.com/Hugoberry/pbixray) e [pbi-tools](https://github.com/pbi-tools/pbi-tools) | Candidatos ao adaptador de PBIX binário. Validar compatibilidade, consumo de recursos e tratamento dos dados incorporados antes de instalar. |
+| [PBIXRay](https://github.com/Hugoberry/pbixray) e [pbi-tools](https://github.com/pbi-tools/pbi-tools) | PBIXRay é o adaptador opcional do piloto. pbi-tools é uma alternativa para casos que exijam outra rota de extração. |
 | [Galeria da Fábrica](../README.md) | Base para reutilizar os layouts React, o HTML offline e o modo apresentação. |
 
 A validação ponta a ponta requer um PBIX autorizado ou um link acessível a um relatório ligado ao Databricks, com resultados esperados sob pelo menos dois recortes e perfis de acesso quando houver RLS ou OLS.

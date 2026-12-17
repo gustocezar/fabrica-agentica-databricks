@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import { powerBIMaxFile, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { api } from '../api.ts';
+
+const base = '/api/power-bi';
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function baixar(name: string, data: string, type: string) {
+  const href = URL.createObjectURL(new Blob([data], { type }));
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
+
+export function PowerBIImport() {
+  const [link, setLink] = useState('');
+  const [original, setOriginal] = useState('');
+  const [file, setFile] = useState<File>();
+  const [periodo, setPeriodo] = useState('todos');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<PowerBIAnalysis>();
+  const exemplo = result?.exemplo;
+  const inventario = result?.inventario;
+
+  async function analisar(origem: 'link' | 'arquivo' | 'exemplo') {
+    setBusy(true);
+    setResult(undefined);
+    setOriginal('');
+    setError('');
+    setPeriodo('todos');
+    try {
+      let body: unknown = {};
+      if (origem === 'arquivo') {
+        const type = file?.name.toLowerCase().split('.').pop();
+        if (!file || (type !== 'pbix' && type !== 'pbit')) throw new Error('Escolha um PBIX ou PBIT.');
+        if (file.size > powerBIMaxFile) throw new Error('O arquivo excede 128 MiB. Use o CLI local para este arquivo.');
+        body = file.slice(0, file.size, 'application/vnd.fabrica.' + type);
+      }
+      if (origem === 'link') body = { link: link.trim() };
+      const analysis = await api<PowerBIAnalysis>(base + '/' + origem, { body });
+      if (origem === 'link') setOriginal(link.trim());
+      setResult(analysis);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="team new-team" aria-label="Importar Power BI">
+      <h2>Importar Power BI</h2>
+      <div className="form">
+        <label>Link do relatório Power BI
+          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={busy}
+            placeholder="https://app.powerbi.com/groups/…/reports/…" />
+        </label>
+        <button type="button" className="btn" onClick={() => void analisar('link')} disabled={busy || !link.trim()}>Analisar link</button>
+        <label>Arquivo PBIX ou PBIT
+          <input type="file" accept=".pbix,.pbit" disabled={busy} onChange={(event) => setFile(event.target.files?.[0])} />
+        </label>
+        <div className="row wrap">
+          <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={busy || !file}>Analisar arquivo</button>
+          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={busy}>Testar com pagamentos</button>
+        </div>
+      </div>
+      {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {result && inventario && <>
+        <h3>Inventário</h3>
+        <p>{inventario.paginas.length} páginas · {inventario.linhagem_visual.length} vínculos com campos · {inventario.modelo?.tabelas.length ?? 0} tabelas identificadas</p>
+        <details><summary>Páginas e visuais</summary>
+          {inventario.paginas.map((pagina, index) => <section key={pagina.id ?? index}>
+            <h4>{pagina.nome ?? pagina.id}</h4>
+            <ul>{pagina.visuais.map((visual) => <li key={visual.id}>
+              {visual.tipo ?? 'Tipo indisponível'} · {visual.id}
+              {visual.campos?.map((campo) => ' · ' + campo.tabela + '[' + campo.campo + ']')}
+            </li>)}</ul>
+          </section>)}
+        </details>
+        {inventario.modelo && <details><summary>Modelo semântico</summary>
+          <p>{inventario.modelo.relacionamentos.length} relacionamentos · {inventario.modelo.papeis.length} papéis</p>
+          <ul>{inventario.modelo.tabelas.map((tabela) => <li key={tabela.nome}>
+            {tabela.nome} · {tabela.colunas.length} colunas · {tabela.medidas.length} medidas
+            {tabela.conectores.length ? ' · ' + tabela.conectores.join(', ') : ''}
+          </li>)}</ul>
+          {inventario.modelo.papeis.length > 0 && <p>Papéis · {inventario.modelo.papeis.join(', ')}</p>}
+          {inventario.modelo.relacionamentos.length > 0 && <ul aria-label="Relacionamentos">
+            {inventario.modelo.relacionamentos.map((rel, index) => <li key={index}>
+              {String(rel.fromTable ?? '?')}[{String(rel.fromColumn ?? '?')}] → {String(rel.toTable ?? '?')}[{String(rel.toColumn ?? '?')}]
+            </li>)}
+          </ul>}
+        </details>}
+        <details open><summary>Lacunas de fidelidade</summary><ul>{inventario.lacunas.map((item, index) => <li key={index}>{item}</li>)}</ul></details>
+        <h3>Opções de entrega</h3>
+        <p>{result.recomendado}</p>
+        <div className="payment-table-scroll"><table className="table payment-evidence-table">
+          <thead><tr><th>Destino</th><th>Vantagem</th><th>Limite</th><th>Situação</th></tr></thead>
+          <tbody>{result.matriz.map((row) => <tr key={row.destino}><th scope="row">{row.destino}</th>
+            <td>{row.vantagem}</td><td>{row.limite}</td><td>{row.estado}</td></tr>)}</tbody>
+        </table></div>
+        <div className="row wrap">
+          <button type="button" className="btn" onClick={() => baixar('inventario-power-bi.json', JSON.stringify({ inventario, recomendado: result.recomendado, matriz: result.matriz }, null, 2), 'application/json')}>Baixar inventário e matriz</button>
+          {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
+        </div>
+      </>}
+      {exemplo && <section aria-label="Prévia React de pagamentos">
+        <h3>{exemplo.dados.pagina} · prévia React</h3>
+        <label>Período <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>
+          <option value="todos">Todos os períodos</option>
+          {Object.keys(exemplo.dados.porPeriodo).map((mes) => <option key={mes}>{mes}</option>)}
+        </select></label>
+        <h4>{exemplo.dados.medida}</h4>
+        <output>{moeda.format((periodo === 'todos' ? exemplo.dados.totalCentavos : exemplo.dados.porPeriodo[periodo]) / 100)}</output>
+        <div className="row wrap">
+          <button type="button" className="btn" onClick={() => baixar('pagamentos.lvdash.json', exemplo.aibi, 'application/json')}>Baixar Databricks AI/BI</button>
+          <button type="button" className="btn" onClick={() => baixar('pagamentos.html', exemplo.html, 'text/html')}>Baixar HTML offline</button>
+        </div>
+      </section>}
+    </section>
+  );
+}
