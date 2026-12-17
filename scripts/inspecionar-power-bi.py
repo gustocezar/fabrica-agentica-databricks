@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
+from power_bi_tmdl import read_model as read_tmdl_model
+
 FABRIC_RESOURCE = "https://api.fabric.microsoft.com"
 FABRIC = FABRIC_RESOURCE + "/v1"
 GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
@@ -108,6 +110,15 @@ def project_path(root, relative):
 
 def local_parts(path):
     root = path.resolve().parent
+    if path.is_file() and path.suffix.lower() == ".tmdl":
+        return {"model.bim": json.dumps(read_tmdl_model([read_limited(path)])).encode()}, False
+    if path.is_file() and path.suffix.lower() == ".zip":
+        with ZipFile(path) as archive:
+            selected = [item for item in archive.infolist() if item.filename.lower().endswith(".tmdl")
+                        and not item.filename.startswith("__MACOSX/")]
+            if not selected or len(selected) > 1000 or sum(item.file_size for item in selected) > LIMIT:
+                raise ValueError("Use um ZIP com até 1.000 arquivos TMDL e até 16 MiB de definições descompactadas.")
+            return {"model.bim": json.dumps(read_tmdl_model(archive.read(item) for item in selected)).encode()}, False
     if path.suffix.lower() == ".pbip" and path.is_file():
         artifacts = json_object(read_limited(path)).get("artifacts", [])
         reports = [item["report"]["path"] for item in artifacts if "report" in item]
@@ -134,9 +145,22 @@ def local_parts(path):
                 bim = project_path(root, model_dir / "model.bim")
                 if bim.is_file():
                     parts["model.bim"] = read_limited(bim, remaining)
+                else:
+                    definition = project_path(root, model_dir / "definition")
+                    files = [entry for entry in sorted(definition.rglob("*.tmdl"))
+                             if entry.is_file() and entry.resolve().is_relative_to(definition)]
+                    if len(files) > 1000:
+                        raise ValueError("O projeto tem mais de 1.000 arquivos TMDL.")
+                    definitions = []
+                    for entry in files:
+                        data = read_limited(entry, remaining)
+                        remaining -= len(data)
+                        definitions.append(data)
+                    if definitions:
+                        parts["model.bim"] = json.dumps(read_tmdl_model(definitions)).encode()
         return parts, False
     if path.suffix.lower() not in {".pbix", ".pbit"}:
-        raise ValueError("Indique um .pbix, .pbit, .pbip, diretório .Report ou link suportado.")
+        raise ValueError("Indique um .pbix, .pbit, .pbip, .tmdl, ZIP de TMDL, diretório .Report ou link suportado.")
     with ZipFile(path) as archive:
         selected = [item for item in archive.infolist() if metadata_part(item.filename)]
         if sum(item.file_size for item in selected) > LIMIT:
@@ -247,6 +271,16 @@ def navigation_candidates(expression):
     return [{"nome": name, "tipo": kind} for name, kind in steps[:100]]
 
 
+def measure_reference(table, measure, expression):
+    reference = {"tabela": table, "medida": measure, "referencias": dax_references(expression)}
+    content = " ".join(expression) if isinstance(expression, list) else expression
+    match = re.fullmatch(r"\s*SUM\s*\(\s*(?:'((?:[^']|'')+)'|([A-Za-z_]\w*))\s*\[([^\]\r\n]+)\]\s*\)\s*",
+                         content, re.I) if isinstance(content, str) else None
+    if match:
+        reference["soma"] = {"tabela": (match[1] or match[2]).replace("''", "'"), "coluna": match[3]}
+    return reference
+
+
 def model_inventory(data):
     model = json_object(data).get("model", {})
     tables = []
@@ -260,8 +294,7 @@ def model_inventory(data):
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
                        "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates})
     keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior")
-    references = [{"tabela": table.get("name"), "medida": measure.get("name"),
-                   "referencias": dax_references(measure.get("expression"))}
+    references = [measure_reference(table.get("name"), measure.get("name"), measure.get("expression"))
                   for table in model.get("tables", []) for measure in table.get("measures", [])]
     return {"tabelas": tables, "referencias_dax": references, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
             "papeis": [role.get("name") for role in model.get("roles", [])]}
@@ -280,7 +313,7 @@ def pbix_binary_model(source):
         table, measure = row["TableName"], row["Name"]
         if table in tables:
             tables[table]["medidas"].append(measure)
-            references.append({"tabela": table, "medida": measure, "referencias": dax_references(row["Expression"])})
+            references.append(measure_reference(table, measure, row["Expression"]))
     for row in model.power_query.to_dict("records"):
         if row["TableName"] in tables:
             current = tables[row["TableName"]]["conectores"]
@@ -353,7 +386,7 @@ def inspect(source, token=None):
     if legacy:
         gaps.append("Layout legado. Confira os vínculos que o inventário conseguiu identificar em cada visual.")
     if not pages:
-        gaps.append("Nenhuma página pôde ser identificada.")
+        gaps.append("Nenhuma página pôde ser identificada. Uma definição TMDL descreve o modelo semântico e não contém o layout PBIR.")
     lineage = [{"pagina": page["id"], "visual": visual["id"], **field}
                for page in pages for visual in page["visuais"] for field in visual.get("campos", [])]
     gaps.append("Os objetos físicos do Unity Catalog e as dependências DAX/M exigem confirmação. As referências DAX são indícios textuais.")
@@ -365,7 +398,7 @@ def inspect(source, token=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("origem", help="Link de relatório no Power BI/Fabric, PBIX, PBIT, PBIP ou diretório .Report")
+    parser.add_argument("origem", help="Link de relatório no Power BI/Fabric, PBIX, PBIT, PBIP, TMDL, ZIP de TMDL ou diretório .Report")
     parser.add_argument("--login-fabric", nargs=2, metavar=("TENANT_ID", "CLIENT_ID"),
                         help="Abre o login do Entra no navegador com um aplicativo corporativo autorizado")
     args = parser.parse_args()

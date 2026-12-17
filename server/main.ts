@@ -714,7 +714,7 @@ route('POST', '/api/hook', async (req, res) => {
 
 if (!ON_APPS) {
   registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
-  registerPowerBIImport(route, { json, readBody, HttpError });
+  registerPowerBIImport(route, { json, readBody, HttpError }, paymentSql);
 }
 teams.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 residente.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });

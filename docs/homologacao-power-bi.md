@@ -16,7 +16,7 @@ Abra `http://127.0.0.1:4777` e entre em **Times → Importar Power BI → Testar
 
 1. Compare R$ 45,05 no total, R$ 20,00 em janeiro e R$ 25,05 em fevereiro na prévia React.
 2. Baixe o HTML e repita o teste com a rede desligada. Baixe o `.lvdash.json` e importe no Databricks AI/BI como rascunho.
-3. Escolha um PBIX/PBIT autorizado de até 128 MiB ou cole o link do Power BI. Baixe o JSON com o inventário, as lacunas e a matriz de destinos. Para PBIP ou arquivos acima desse limite, use o CLI abaixo.
+3. Escolha um PBIX/PBIT/TMDL ou ZIP de TMDL autorizado de até 128 MiB ou cole o link do Power BI. Baixe o JSON com o inventário, as lacunas e a matriz de destinos. Para PBIP ou arquivos acima desse limite, use o CLI abaixo.
 
 Para ler links pelo painel, inicie a Fábrica com `FABRICA_FABRIC_TENANT_ID` e `FABRICA_FABRIC_CLIENT_ID` do aplicativo Entra autorizado e instale `msal` no Python usado pelo servidor. Caso a empresa já forneça um token apropriado, disponibilize `FABRICA_FABRIC_TOKEN` ao processo do servidor. Identidade e escopos são descritos na seção de link deste roteiro.
 
@@ -39,7 +39,7 @@ No Windows, use `py -3` no lugar de `python3`. O exemplo deve mostrar a página 
 
 ## 2. Rodar com um relatório da empresa
 
-**Arquivo local.** Comece com um PBIX de teste ou exporte uma cópia PBIT/PBIP aprovada. Para um PBIP, preserve a estrutura das pastas `.Report` e `.SemanticModel`. O piloto lê modelos em `model.bim` ou `DataModelSchema`. Um modelo apenas em TMDL ou binário aparece como lacuna. Se o PBIX incorporar dados, use preferencialmente uma cópia aprovada sem dados, quando disponível. [Formatos de modelo semântico do PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset)
+**Arquivo local.** Comece com um PBIX de teste ou exporte uma cópia PBIT/PBIP aprovada. Para um PBIP, preserve a estrutura das pastas `.Report` e `.SemanticModel`. O piloto lê modelos em `model.bim` ou `DataModelSchema`. O piloto inventaria declarações TMDL simples. Um TMDL isolado traz o modelo. Para analisar também os visuais, use o PBIX/PBIT, um link ou um projeto PBIP com PBIR. Se o PBIX incorporar dados, use preferencialmente uma cópia aprovada sem dados, quando disponível. [Formatos de modelo semântico do PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset)
 
 ```bash
 python3 scripts/inspecionar-power-bi.py "/pasta-corporativa/Relatorio.pbix" > "/pasta-corporativa/inventario-power-bi.json"
@@ -64,6 +64,31 @@ py -3 -m venv .venv
 ```
 
 A opção de navegador usa o token em memória durante a execução. Se a empresa já fornece um token de acesso à API do Fabric com os escopos necessários, também é possível executar sem `--login-fabric`, usando `FABRICA_FABRIC_TOKEN` no ambiente do processo.
+
+## Validar uma medida no Unity Catalog pelo painel
+
+Use o painel local. Abra **Times → Importar Power BI**, importe um arquivo ou link e vá até **Validar no Unity Catalog**. O exemplo `docs/exemplos/power-bi-pagamentos/pagamentos.tmdl` permite testar a leitura de um modelo sem layout. Se o Power BI Desktop salvou o modelo em vários TMDL, compacte os arquivos numa pasta ZIP. Um PBIP com PBIR é a melhor entrada para conferir o vínculo entre a medida e o visual.
+
+A conexão usa a configuração existente do SQL Warehouse da Fábrica. Inicie o servidor com `FABRICA_PILOTO_SQL_HOST`, `FABRICA_PILOTO_SQL_WAREHOUSE` e `FABRICA_PILOTO_SQL_TOKEN` de uma identidade autorizada. Defina `FABRICA_RELATORIO_UC_FONTES` com a lista de fontes aprovadas.
+
+```json
+[
+  {
+    "table": "financeiro.piloto.pagamentos",
+    "label": "Pagamentos",
+    "dimensions": [{ "column": "tipo", "label": "Tipo" }],
+    "amount": { "column": "valor_pago", "label": "Valor" },
+    "minimumGroup": 10
+  }
+]
+```
+
+1. Escolha uma medida DAX da forma `SUM('Tabela'[coluna])` e confira o mapeamento para a coluna numérica autorizada. O painel calcula sobre a tabela ou view inteira. Para recortes menores, use uma view autorizada com o mesmo filtro do Power BI.
+2. Informe o valor do Power BI nesse recorte e confirme o mapeamento. O painel checa a visibilidade em `information_schema`, procura histórico de coluna nos 90 dias anteriores e executa a soma. Um evento registrado no UC prova atividade sobre a coluna. O vínculo com o Power BI depende do mapeamento conferido. A ausência de evento pode refletir permissões, o recorte ou a cobertura do histórico.
+3. Compare a prévia React com o rascunho AI/BI importado e, se a exportação foi autorizada, com o cartão HTML. Registre os valores na matriz. O HTML contém apenas o valor agregado e o rótulo. O React é uma prévia do agregado, e o AI/BI consulta a fonte ao abrir.
+4. Repita a verificação com um perfil autorizado e outro restrito. Registre os testes de acesso por destino. A consulta prova acesso da credencial em uso. RLS, OLS, máscaras, filtros por usuário e o comportamento de publicação no AI/BI exigem verificações próprias. Baixe a evidência JSON para o ambiente corporativo.
+
+O piloto prepara um cartão de homologação. Medidas DAX complexas, relações que alteram o contexto, layout completo, filtros, sincronização e equivalência de segurança permanecem pendentes. [TMDL](https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview) · [Linhagem no Unity Catalog](https://docs.databricks.com/aws/en/admin/system-tables/lineage)
 
 ## 3. Registrar o resultado
 
