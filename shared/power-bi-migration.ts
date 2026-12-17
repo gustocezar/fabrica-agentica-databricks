@@ -1,17 +1,25 @@
+import type { AssessmentRule, PowerBIBaseline } from './power-bi-assessment.ts';
+
 export const powerBIMaxFile = 128 * 1024 * 1024;
 
 export type PowerBIInventory = {
-  paginas: { id: string; nome: string; filtros?: number; visuais: {
-    id: string; tipo: string; campos?: { tabela: string; campo: string; tipo: string }[];
+  layout_disponivel?: boolean;
+  filtros_relatorio?: number | null;
+  assinatura_filtros_relatorio?: string | null;
+  paginas: { id: string; nome: string; filtros?: number | null; assinatura_filtros?: string | null; visuais: {
+    id: string; tipo: string; filtros?: number | null; assinatura_filtros?: string | null; posicao?: Record<string, number>; campos?: { tabela: string; campo: string; tipo: string }[];
   }[] }[];
   marcadores: string[];
   origem_remota?: { workspace: string; dataset: string } | null;
   linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
   modelo: null | {
     tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[] }[];
-    referencias_dax: { tabela: string; medida: string; descricao?: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
+    referencias_dax: { tabela: string; medida: string; descricao?: string; assinatura?: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
     relacionamentos: Record<string, unknown>[];
     papeis: string[];
+    regras?: AssessmentRule[];
+    kpis?: AssessmentRule[];
+    cobertura_regras?: string;
   };
   lacunas: string[];
 };
@@ -44,6 +52,7 @@ export type PowerBIValidation = {
 export type PowerBIAnalysis = {
   id?: string;
   referenciaAutomatica?: boolean;
+  baseline?: PowerBIBaseline;
   inventario: PowerBIInventory;
   recomendado: string;
   matriz: { destino: string; vantagem: string; limite: string; estado: string }[];

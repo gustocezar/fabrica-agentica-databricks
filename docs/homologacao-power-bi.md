@@ -65,6 +65,16 @@ py -3 -m venv .venv
 
 A opção de navegador usa o token em memória durante a execução. Se a empresa já fornece um token de acesso à API do Fabric com os escopos necessários, também é possível executar sem `--login-fabric`, usando `FABRICA_FABRIC_TOKEN` no ambiente do processo.
 
+## Criar a baseline e acompanhar a migração
+
+A importação gera automaticamente **Assessment e baseline** no painel. Confira páginas, visuais, tabelas, colunas, relacionamentos do modelo, indicadores, KPIs nativos, regras de transformação e segurança detectadas, filtros, papéis e vínculos. Os joins contabilizados são os relacionamentos declarados do modelo tabular. Joins internos em SQL ou M exigem análise da respectiva consulta.
+
+1. Baixe **baseline-power-bi.json** e guarde o arquivo no ambiente corporativo. Ele contém identificador, data, origem, cobertura, nomes e assinaturas das definições disponíveis. A leitura da baseline não executa métricas nem exporta linhas de dados.
+2. Em nova importação do mesmo relatório ou modelo, carregue o JSON em **Comparar com baseline anterior**. Confira antes e agora, itens novos, não encontrados e alterados. A comparação distingue cobertura parcial e indisponível. A ausência em uma leitura parcial exige confirmação antes de classificar uma remoção.
+3. Em **Validar no Unity Catalog**, compare os valores do Power BI com os reconstruídos. Baixe a evidência JSON e guarde com a baseline. O campo `baselineId` associa a evidência de homologação ao inventário daquela execução.
+
+As assinaturas indicam mudanças de definição, inclusive quando a quantidade não muda. Elas não provam equivalência semântica. A matriz de evolução acompanha versões do inventário Power BI, e a matriz de fidelidade acompanha o que foi validado em AI/BI, React e HTML.
+
 ## Validar uma medida no Unity Catalog pelo painel
 
 Use o painel local. Abra **Times → Importar Power BI**, importe um arquivo ou link e vá até **Validar no Unity Catalog**. O exemplo `docs/exemplos/power-bi-pagamentos/pagamentos.tmdl` permite testar a leitura de um modelo sem layout. Se o Power BI Desktop salvou o modelo em vários TMDL, compacte os arquivos numa pasta ZIP. Um PBIP com PBIR é a melhor entrada para conferir o vínculo entre a medida e o visual.

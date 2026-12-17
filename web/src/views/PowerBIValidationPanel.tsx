@@ -165,7 +165,7 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
       <div className="row wrap">
         <button type="button" className="btn" onClick={() => {
           const { aibi, html, ...evidencia } = result;
-          baixar('evidencia-power-bi-uc.json', JSON.stringify({ ...evidencia, matriz, paridade, historico }, null, 2), 'application/json');
+          baixar('evidencia-power-bi-uc.json', JSON.stringify({ ...evidencia, baselineId: analysis.baseline?.id, matriz, paridade, historico }, null, 2), 'application/json');
         }}>Baixar evidência UC</button>
         {result.aibi && <button type="button" className="btn" onClick={() => baixar('medida.lvdash.json', result.aibi!, 'application/json')}>Baixar cartão AI/BI</button>}
         {result.html && <button type="button" className="btn" onClick={() => baixar('medida.html', result.html!, 'text/html')}>Baixar cartão HTML</button>}

@@ -1,3 +1,4 @@
+import { assessPowerBI } from '../shared/power-bi-assessment.ts';
 import { queryPowerBIReference } from './power-bi-reference.ts';
 import { randomUUID } from 'node:crypto';
 import { catalogSources } from './catalog-report.ts';
@@ -28,9 +29,10 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   let last: { id: string; inventory: PowerBIInventory; expires: number } | undefined;
   const sources = catalogSources();
 
-  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean) {
+  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string) {
     last = { inventory, id: randomUUID(), expires: Date.now() + 30 * 60 * 1000 };
-    return { id: last.id, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
+    const baseline = assessPowerBI(inventory, last.id, source, new Date().toISOString());
+    return { id: last.id, baseline, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
   }
   let active = false;
 
@@ -103,7 +105,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       await python('reconstruir-power-bi.py', output);
       const [dados, aibi, html] = await Promise.all(['react/dados.json', 'pagamentos.lvdash.json', 'pagamentos.html']
         .map((name) => readFile(join(output, name), 'utf8')));
-      return { ...remember(report, true, false), exemplo: { dados: JSON.parse(dados), aibi, html } };
+      return { ...remember(report, true, false, 'Exemplo de pagamentos'), exemplo: { dados: JSON.parse(dados), aibi, html } };
     });
     json(res, 200, result);
   });
@@ -126,7 +128,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       } finally {
         await file.close();
       }
-      return remember(await inventory(path), false, false);
+      return remember(await inventory(path), false, false, type.toUpperCase());
     });
     json(res, 200, result);
   });
@@ -139,7 +141,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const { FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID, FABRICA_FABRIC_TOKEN } = process.env;
     const login = !FABRICA_FABRIC_TOKEN && FABRICA_FABRIC_TENANT_ID && FABRICA_FABRIC_CLIENT_ID
       ? ['--login-fabric', FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID] : [];
-    const result = await run(async () => remember(await inventory(link, ...login), false, true));
+    const result = await run(async () => remember(await inventory(link, ...login), false, true, 'Link do Power BI'));
     json(res, 200, result);
   });
 }
