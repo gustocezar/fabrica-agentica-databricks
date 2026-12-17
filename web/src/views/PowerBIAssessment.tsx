@@ -1,0 +1,73 @@
+import { useState } from 'react';
+import { assessmentTotal, comparePowerBIBaselines, readPowerBIBaseline,
+  type PowerBIBaseline } from '../../../shared/power-bi-assessment.ts';
+
+type Props = { baseline: PowerBIBaseline; baixar: (name: string, data: string, type: string) => void };
+
+export function PowerBIAssessment({ baseline, baixar }: Props) {
+  const [reference, setReference] = useState<PowerBIBaseline>();
+  const [error, setError] = useState('');
+  const comparison = reference && comparePowerBIBaselines(reference, baseline);
+
+  async function load(file?: File) {
+    setError('');
+    setReference(undefined);
+    if (!file) return;
+    if (file.size > 16 * 1024 * 1024) {
+      setError('A baseline deve ter até 16 MiB.');
+      return;
+    }
+    try {
+      const data = readPowerBIBaseline(JSON.parse(await file.text()));
+      if (!data) throw new Error('Formato de baseline incompatível.');
+      setReference(data);
+    } catch {
+      setError('Selecione um JSON de baseline exportado pela Fábrica.');
+    }
+  }
+
+  return <section aria-label="Assessment e baseline Power BI">
+    <h3>Assessment e baseline</h3>
+    <p>{baseline.origem} · {new Date(baseline.criadoEm).toLocaleString('pt-BR')}</p>
+    <p>Os totais representam as definições encontradas. A cobertura parcial indica que o formato ou o leitor pode omitir itens.</p>
+    <div className="payment-table-scroll"><table className="table payment-evidence-table">
+      <thead><tr><th>Indicador do inventário</th><th>Quantidade</th><th>Cobertura</th><th>Itens</th></tr></thead>
+      <tbody>{baseline.secoes.map((row) => <tr key={row.id}>
+        <th scope="row">{row.titulo}</th><td>{assessmentTotal(row) ?? '—'}</td>
+        <td>{row.cobertura === 'declarado' ? 'Declarada' : row.cobertura === 'parcial' ? 'Parcial' : 'Indisponível'}</td>
+        <td>{row.itens.length > 0 && <details><summary>Ver itens</summary>
+          <ul>{row.itens.map((item, index) => <li key={item.chave + index}>{item.descricao}
+            {item.quantidade === undefined ? '' : ' · ' + item.quantidade}</li>)}</ul>
+        </details>}</td>
+      </tr>)}</tbody>
+    </table></div>
+    <div className="row wrap">
+      <button type="button" className="btn" onClick={() => baixar('baseline-power-bi.json', JSON.stringify(baseline, null, 2), 'application/json')}>
+        Baixar baseline Power BI
+      </button>
+      <label>Comparar com baseline anterior
+        <input type="file" accept=".json,application/json" onChange={(event) => void load(event.target.files?.[0])} />
+      </label>
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+    {reference && comparison && <>
+      <h4>Matriz de evolução do inventário</h4>
+      <p>Referência {reference.origem} · {new Date(reference.criadoEm).toLocaleString('pt-BR')}</p>
+      <div className="payment-table-scroll"><table className="table payment-evidence-table">
+        <thead><tr><th>Indicador</th><th>Antes</th><th>Agora</th><th>Novos</th><th>Não encontrados</th><th>Alterados</th><th>Cobertura</th></tr></thead>
+        <tbody>{comparison.map((row) => <tr key={row.id}>
+          <th scope="row">{row.titulo}</th><td>{row.antes ?? '—'}</td><td>{row.agora ?? '—'}</td>
+          {[row.novos, row.naoEncontrados, row.alterados].map((entries, index) => <td key={index}>
+            {row.cobertura === 'Indisponível' ? '—' : !entries.length ? '0' : <details>
+              <summary>{entries.length}</summary><ul>{entries.map((entry, i) => <li key={i}>{entry}</li>)}</ul>
+            </details>}
+          </td>)}<td>{row.cobertura}</td>
+        </tr>)}</tbody>
+      </table></div>
+      <button type="button" className="btn" onClick={() => baixar('evolucao-power-bi.json',
+        JSON.stringify({ baseline: reference.id, atual: baseline.id, comparacao: comparison }, null, 2), 'application/json')}>
+        Baixar matriz de evolução
+      </button>
+    </>}
+  </section>;
+}

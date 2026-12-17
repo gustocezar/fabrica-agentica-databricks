@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { powerBIMaxFile, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { PowerBIAssessment } from './PowerBIAssessment.tsx';
 import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
 import { api } from '../api.ts';
 
@@ -71,6 +72,7 @@ export function PowerBIImport() {
       {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {result && inventario && <>
+        {result.baseline && <PowerBIAssessment baseline={result.baseline} baixar={baixar} />}
         <h3>Inventário</h3>
         <p>{inventario.paginas.length} páginas · {inventario.linhagem_visual.length} vínculos com campos · {inventario.modelo?.tabelas.length ?? 0} tabelas identificadas</p>
         <details><summary>Páginas e visuais</summary>
@@ -104,7 +106,7 @@ export function PowerBIImport() {
             <td>{row.vantagem}</td><td>{row.limite}</td><td>{row.estado}</td></tr>)}</tbody>
         </table></div>
         <div className="row wrap">
-          <button type="button" className="btn" onClick={() => baixar('inventario-power-bi.json', JSON.stringify({ inventario, recomendado: result.recomendado, matriz: result.matriz }, null, 2), 'application/json')}>Baixar inventário e matriz</button>
+          <button type="button" className="btn" onClick={() => baixar('inventario-power-bi.json', JSON.stringify({ inventario, baseline: result.baseline, recomendado: result.recomendado, matriz: result.matriz }, null, 2), 'application/json')}>Baixar inventário e matriz</button>
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}

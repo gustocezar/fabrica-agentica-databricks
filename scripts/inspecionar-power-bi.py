@@ -4,6 +4,7 @@ import argparse
 import base64
 import binascii
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -172,14 +173,16 @@ def visual_position(item):
     return {key: item[key] for key in ("x", "y", "z", "width", "height") if key in item}
 
 
-def filter_count(data):
-    value = data.get("filterConfig", {}).get("filters", data.get("filters", []))
+def filter_evidence(data):
+    config = data.get("filterConfig") or {}
+    value = config.get("filters", data.get("filters", []))
     if isinstance(value, str):
         try:
             value = json.loads(value)
         except ValueError:
-            return None
-    return len(value) if isinstance(value, list) else None
+            value = None
+    return {"filtros": len(value) if isinstance(value, list) else None,
+            "assinatura_filtros": definition_digest(value) if isinstance(value, list) and value else None}
 
 
 def legacy_fields(visual, item):
@@ -200,9 +203,9 @@ def legacy_pages(layout):
             visual = config.get("singleVisual", {})
             visuals.append({"id": config.get("name", str(i)), "tipo": visual.get("visualType"),
                             "posicao": visual_position(item), "campos": legacy_fields(visual, item),
-                            "filtros": filter_count(item)})
+                            **filter_evidence(item)})
         pages.append({"id": section.get("name"), "nome": section.get("displayName"), "visuais": visuals,
-                      "filtros": filter_count(section)})
+                      **filter_evidence(section)})
     return pages
 
 
@@ -236,7 +239,7 @@ def pbir_pages(parts):
         page = re.fullmatch(r"definition/pages/([^/]+)/page\.json", name)
         if page:
             value = json_object(payload)
-            pages[page[1]] = {"id": page[1], "nome": value.get("displayName"), "visuais": [], "filtros": filter_count(value)}
+            pages[page[1]] = {"id": page[1], "nome": value.get("displayName"), "visuais": [], **filter_evidence(value)}
     for name, payload in sorted(parts.items()):
         match = re.fullmatch(r"definition/pages/([^/]+)/visuals/([^/]+)/visual\.json", name)
         if not match or match[1] not in pages:
@@ -245,7 +248,7 @@ def pbir_pages(parts):
         visual = value.get("visual", {})
         pages[match[1]]["visuais"].append({"id": match[2], "tipo": visual.get("visualType"),
                                           "posicao": value.get("position", {}), "campos": bindings(visual.get("query", {})),
-                                          "filtros": filter_count(value)})
+                                          **filter_evidence(value)})
     order = json_object(parts.get("definition/pages/pages.json", b"{}")).get("pageOrder", [])
     return list({key: pages[key] for key in [*order, *pages] if key in pages}.values())
 
@@ -271,8 +274,25 @@ def navigation_candidates(expression):
     return [{"nome": name, "tipo": kind} for name, kind in steps[:100]]
 
 
+def definition_digest(value):
+    if value is None or value == "":
+        return None
+    if isinstance(value, list) and all(isinstance(part, str) for part in value):
+        value = "\n".join(value)
+    if isinstance(value, str):
+        value = value.strip()
+    return sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+
+
+def inventory_rule(kind, table, name, definition):
+    return {"tipo": kind, "tabela": table, "nome": name, "assinatura": definition_digest(definition)}
+
+
 def measure_reference(table, measure, expression, description=None):
     reference = {"tabela": table, "medida": measure, "referencias": dax_references(expression)}
+    fingerprint = definition_digest(expression)
+    if fingerprint:
+        reference["assinatura"] = fingerprint
     if isinstance(description, str) and description.strip():
         reference["descricao"] = description.strip()
     content = " ".join(expression) if isinstance(expression, list) else expression
@@ -286,6 +306,8 @@ def measure_reference(table, measure, expression, description=None):
 def model_inventory(data):
     model = json_object(data).get("model", {})
     tables = []
+    rules = []
+    kpis = []
     for table in model.get("tables", []):
         connectors = set()
         candidates = []
@@ -293,13 +315,32 @@ def model_inventory(data):
             expression = partition.get("source", {}).get("expression", "")
             connectors.update(connector_names(expression))
             candidates.extend(navigation_candidates(expression))
+        for partition in table.get("partitions", []):
+            source = partition.get("source", {})
+            if source.get("expression"):
+                rules.append(inventory_rule("Partição", table.get("name"), partition.get("name") or "Partição", source["expression"]))
+        for column in table.get("columns", []):
+            if column.get("expression"):
+                rules.append(inventory_rule("Coluna calculada", table.get("name"), column.get("name"), column["expression"]))
+        for measure in table.get("measures", []):
+            if measure.get("kpi"):
+                kpis.append(inventory_rule("KPI nativo", table.get("name"), measure.get("name"), measure["kpi"]))
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
                        "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates})
-    keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior")
+    for role in model.get("roles", []):
+        for rule in role.get("tablePermissions", []):
+            if rule.get("filterExpression"):
+                rules.append(inventory_rule("RLS", rule.get("name"), role.get("name"), rule["filterExpression"]))
+            if rule.get("metadataPermission") or rule.get("columnPermissions"):
+                rules.append(inventory_rule("OLS", rule.get("name"), role.get("name"),
+                                            [rule.get("metadataPermission"), rule.get("columnPermissions")]))
+    keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior", "fromCardinality", "toCardinality")
     references = [measure_reference(table.get("name"), measure.get("name"), measure.get("expression"), measure.get("description"))
                   for table in model.get("tables", []) for measure in table.get("measures", [])]
     return {"tabelas": tables, "referencias_dax": references, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
-            "papeis": [role.get("name") for role in model.get("roles", [])]}
+            "papeis": [role.get("name") for role in model.get("roles", [])],
+            "regras": rules, "kpis": kpis,
+            "cobertura_regras": "parcial" if model.get("assessmentPartial") else "declaracoes"}
 
 
 def pbix_binary_model(source):
@@ -324,9 +365,17 @@ def pbix_binary_model(source):
     relationships = [{"fromTable": r["FromTableName"], "fromColumn": r["FromColumnName"],
                       "toTable": r["ToTableName"], "toColumn": r["ToColumnName"]}
                      for r in model.relationships.to_dict("records")]
-    roles = sorted({r["RoleName"] for r in model.rls.to_dict("records") if isinstance(r["RoleName"], str)})
+    permissions = model.rls.to_dict("records")
+    roles = sorted({r["RoleName"] for r in permissions if isinstance(r["RoleName"], str)})
+    rules = [inventory_rule("RLS", row.get("TableName"), row["RoleName"], row["FilterExpression"])
+             for row in permissions if isinstance(row.get("FilterExpression"), str) and row["FilterExpression"].strip()]
+    for row in model.dax_columns.to_dict("records"):
+        rules.append(inventory_rule("Coluna calculada", row.get("TableName"), row.get("ColumnName"), row.get("Expression")))
+    for row in model.power_query.to_dict("records"):
+        if isinstance(row.get("Expression"), str) and row["Expression"].strip():
+            rules.append(inventory_rule("Consulta M", row.get("TableName"), row.get("TableName"), row["Expression"]))
     return {"tabelas": list(tables.values()), "referencias_dax": references,
-            "relacionamentos": relationships, "papeis": roles}
+            "relacionamentos": relationships, "papeis": roles, "regras": rules, "cobertura_regras": "parcial"}
 
 
 def browser_token(tenant_id, client_id):
@@ -394,7 +443,11 @@ def inspect(source, token=None):
     lineage = [{"pagina": page["id"], "visual": visual["id"], **field}
                for page in pages for visual in page["visuais"] for field in visual.get("campos", [])]
     gaps.append("Os objetos físicos do Unity Catalog e as dependências DAX/M exigem confirmação. As referências DAX são indícios textuais.")
-    return {"paginas": pages, "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
+    report_filters = filter_evidence(json_object(legacy or parts["definition/report.json"])) if legacy or "definition/report.json" in parts else {}
+    return {"paginas": pages, "filtros_relatorio": report_filters.get("filtros"),
+            "assinatura_filtros_relatorio": report_filters.get("assinatura_filtros"),
+            "layout_disponivel": bool(legacy or any(k.startswith("definition/pages/") for k in parts)),
+            "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
                                                    for k in parts if k.endswith(".bookmark.json")),
             "linhagem_visual": lineage, "modelo": metadata, "origem_remota": remote_model,
             "lacunas": gaps}

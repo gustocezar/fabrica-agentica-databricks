@@ -81,7 +81,7 @@ def read_model(parts):
                             break
                         if line_source.startswith("source ="):
                             _, _, start = line_source.partition("=")
-                            table["partitions"].append({"source": {"expression": expression(lines, source, source_depth, start.strip())}})
+                            table["partitions"].append({"name": name, "source": {"expression": expression(lines, source, source_depth, start.strip())}})
                             break
-    return {"model": {"tables": list(tables.values()), "roles": list(roles.values()),
+    return {"model": {"assessmentPartial": True, "tables": list(tables.values()), "roles": list(roles.values()),
                       "relationships": [rel for rel in relationships if "fromTable" in rel and "toTable" in rel]}}

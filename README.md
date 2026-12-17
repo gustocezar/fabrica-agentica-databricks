@@ -36,7 +36,7 @@ Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a anális
 
 ## Homologar uma migração Power BI
 
-Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58), abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
+Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58), abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. O assessment gera uma baseline exportável com os totais, a cobertura e as lacunas do inventário. Recarregue a baseline para medir alterações em uma nova importação. Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
 
 A verificação registra a coluna, o histórico de linhagem encontrado e a leitura da soma com a identidade do warehouse. A matriz reúne o SQL do cartão AI/BI, a prévia React e a captura HTML opcional. O piloto confirmou **3.529.400 centavos** na view sintética de pagamentos do `workspace-de-homologacao`. A renderização do cartão AI/BI e a equivalência de permissões com perfis distintos permanecem em homologação.
 

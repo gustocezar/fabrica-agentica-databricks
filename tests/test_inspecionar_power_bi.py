@@ -54,6 +54,23 @@ class PowerBIInspection(unittest.TestCase):
         self.assertEqual(visual["campos"], [{"tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}])
         self.assertEqual(visual["filtros"], 1)
 
+    def test_baseline_summarizes_model_rules_without_raw_expressions(self):
+        original = {"model": {"tables": [{"name": "Pagamentos", "columns": [
+            {"name": "calculada", "expression": "123 + 45"}],
+            "measures": [{"name": "Pago", "expression": "SUM(Pagamentos[valor])",
+                          "kpi": {"targetExpression": "500"}}],
+            "partitions": [{"name": "Origem", "source": {"expression": "Databricks.Catalogs(\"privado\")"}}]
+        }], "roles": [{"name": "Leitor", "tablePermissions": [
+            {"name": "Pagamentos", "filterExpression": "[segredo] = 0",
+             "columnPermissions": [{"name": "segredo", "metadataPermission": "none"}]}]}]}}
+        result = pbi.model_inventory(as_bytes(original))
+        self.assertEqual({rule["tipo"] for rule in result["regras"]},
+                         {"Coluna calculada", "Partição", "RLS", "OLS"})
+        self.assertEqual(result["kpis"][0]["nome"], "Pago")
+        self.assertEqual(len(result["referencias_dax"][0]["assinatura"]), 64)
+        self.assertNotIn("Databricks.Catalogs(\"privado", json.dumps(result))
+        self.assertNotIn("[segredo] = 0", json.dumps(result))
+
     def test_tmdl_file_and_zip_inventory(self):
         fixture = SCRIPT.parents[1] / "docs" / "exemplos" / "power-bi-pagamentos" / "pagamentos.tmdl"
         model = pbi.inspect(str(fixture))["modelo"]
