@@ -2,9 +2,18 @@
 
 Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
 
-[Galeria de relatórios](https://workspace-exemplo.invalid/) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
+[Entrar com Databricks](https://workspace-exemplo.invalid/) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
 
 A galeria de homologação roda no `workspace-de-homologacao` sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A versão publicada no GitHub é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+
+## Entrar na galeria pelo navegador
+
+1. Abra **Entrar com Databricks** e autentique-se com sua conta do Databricks. O login acontece na página oficial do workspace e pode reaproveitar uma sessão ativa.
+2. Escolha **Tabelas autorizadas · Unity Catalog**, escreva o pedido e clique em **Interpretar pedido**.
+3. Confira a fonte, as medidas e os períodos. Clique em **Autorizar e conferir** para executar a consulta com suas permissões.
+4. Escolha o layout, explore os resultados ou baixe o HTML para uso offline.
+
+O navegador é o caminho principal. Para usar a galeria publicada, basta uma conta autorizada no app, no warehouse e na fonte. A entrada pelo cartão do Teams abre a mesma galeria com o pedido preenchido e aguarda validação em chat real.
 
 ## Fluxo do projeto
 
@@ -15,9 +24,10 @@ flowchart LR
     A --> P["Revisar plano, permissões e limites"]
     P --> G["Claude Code e Unity AI Gateway"]
     G --> R["Resultados e evidências do time"]
-    E -->|Relatórios| D["Galeria · pedido em texto"]
+    E -->|Relatórios| L["Entrar com Databricks no navegador"]
+    L --> D["Galeria · pedido em texto"]
     T["Microsoft Teams · em validação"] --> C["Cartão com link e pedido cifrado"]
-    C --> D
+    C --> L
     D --> V["Revisar fonte, métricas e períodos"]
     V --> H{"Autorizar consulta?"}
     H -->|Sim| S["SQL Warehouse · Unity Catalog"]
@@ -27,7 +37,7 @@ flowchart LR
     Q --> O["HTML offline com filtros e slides"]
 ```
 
-Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
+No painel completo local, abra **Times → Relatório HTML de dados**. A configuração local está no [manual do piloto](docs/piloto-databricks.md#relat%C3%B3rios-a-partir-de-tabelas-do-unity-catalog).
 
 ## O que é
 

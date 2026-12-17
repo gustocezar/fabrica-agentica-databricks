@@ -1,9 +1,9 @@
 # Playbook de homologação e release da v1
 
-## Conferir a galeria
+## Homologar o fluxo principal pelo navegador
 
-1. Abra a [galeria no Databricks](https://workspace-exemplo.invalid/) e autentique-se com uma conta autorizada no `workspace-de-homologacao`.
-2. Abra **Tabelas autorizadas · Unity Catalog** e use o pedido abaixo. No painel completo local, entre por **Times → Relatório HTML de dados**.
+1. Em uma janela privativa, abra [Entrar com Databricks](https://workspace-exemplo.invalid/) e confira o redirecionamento para o login oficial. Entre com sua conta autorizada no `workspace-de-homologacao`.
+2. Confirme que voltou à galeria. Selecione **Tabelas autorizadas · Unity Catalog** e use o pedido abaixo. O acesso direto pelo navegador dispensa o Teams CLI.
 3. Use **Interpretar pedido**. Confira a fonte `exemplo.piloto.pagamentos`, a dimensão e os dois períodos. Clique em **Autorizar e conferir**.
 4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Análise por grupo** e **Apresentação**, e teste a troca de métricas e gráficos.
 5. Baixe o HTML, abra com a rede desligada e confira a captura, os filtros e a navegação dos slides.
@@ -17,7 +17,7 @@ Se a fonte aparecer indisponível, confira a autorização do Databricks App, o 
 1. Conecte o Teams Developer CLI com a conta Microsoft 365 do tenant de desenvolvimento. Confirme a conta ativa e a permissão para instalar apps personalizados.
 2. Registre e instale o bot de teste para uso pessoal no tenant. Siga o [manual da branch do PR #55](https://github.com/gustocezar/fabrica-agentica-databricks/blob/codex/bot-teams-relatorios/integrations/teams/README.md). Configure o destino HTTPS da galeria e use o secret do ambiente pelo mecanismo de segredos. Mantenha credenciais fora do Git, do chat e das evidências.
 3. Abra um chat privado com o bot e envie o mesmo pedido acima. Confirme o cartão **Abrir dashboard autenticado**.
-4. Abra o botão do cartão, autentique-se, confirme se o pedido foi preenchido e autorize a consulta. Compare os resultados com a spec e exporte o HTML.
+4. Abra o botão do cartão. Complete o mesmo login pelo navegador caso o Databricks solicite. Confirme que o pedido foi preenchido, autorize a consulta, compare o resultado com a spec e exporte o HTML.
 5. Registre data, ambiente, revisão, saída da consulta, referência do chat e resultado da exportação. Guarde no repositório somente a referência das evidências necessárias.
 
 Se o CLI mostrar `Not logged in` ou `TDP: not connected`, confirme a conta do tenant no terminal e a política de instalação antes de repetir. Se o cartão abrir um link expirado, peça outro no chat. Se a consulta falhar, confira a autorização e a fonte antes de classificar o teste.
