@@ -61,3 +61,18 @@ O painel **Validar no Unity Catalog** compara uma soma simples do Power BI com a
 [Passos de homologação no Unity Catalog](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel)
 
 No teste pelo Chrome com um TMDL sintético, o warehouse real do `workspace-de-homologacao` somou **3.529.400 centavos** na view de pagamentos fictícios. O Unity Catalog mostrou a coluna `valor_centavos` como `INT` e um evento de linhagem para ela. O SQL extraído do cartão AI/BI, a prévia React e o HTML aberto sem rede retornaram o mesmo agregado. A interface do cartão AI/BI gerado e os testes de acesso sob perfis diferentes ficam para homologação.
+
+
+## Reteste AI/BI e comparação de perfis
+
+O rascunho de homologação foi criado no `workspace-de-homologacao` com a definição do cartão **Valor Pago** gerada pelo piloto e a view sintética de pagamentos. Nesta execução, o warehouse voltou a retornar **3.529.400 centavos**. O catálogo confirmou a coluna `valor_centavos` como `INT` e mostrou um evento de linhagem em 16/12/2026. O Lakeview confirmou a criação do rascunho. A consulta à versão publicada indicou que não havia publicação.
+
+| Verificação | Perfil autorizado | Perfil restrito | Estado da evidência |
+| --- | --- | --- | --- |
+| AI/BI · acesso ao objeto | O CLI autenticado confirmou a ACL do rascunho com `CAN_MANAGE` herdado. | A listagem do workspace retornou um único usuário humano ativo. Nenhuma sessão restrita foi usada no teste. | ACL inspecionada. Comparação entre duas identidades pendente. |
+| AI/BI · leitura no Unity Catalog | A consulta autorizada ao warehouse retornou 3.529.400 centavos. | Sem execução sob uma credencial restrita. | Acesso positivo confirmado para a consulta. Negativa de acesso pendente. |
+| AI/BI · cartão no navegador | O Chrome chegou à confirmação de identidade do Google antes de carregar o dashboard. | Sem sessão de teste. | Renderização pendente. A tela de login não comprova negativa do Unity Catalog. |
+| React · valor da prévia | O teste anterior no Chrome exibiu o mesmo agregado. | Sem teste com um segundo usuário ou backend corporativo. | Valor confirmado para o recorte sintético. Permissões por usuário pendentes. |
+| HTML · captura | O teste anterior, com rede desativada, exibiu o mesmo agregado. | A autorização é verificada no momento da exportação. O arquivo distribuído não reavalia o acesso. | Valor offline confirmado. A política de distribuição precisa ser homologada. |
+
+Para isolar a restrição do Unity Catalog, os dois perfis de teste devem conseguir abrir o mesmo dashboard e usar o warehouse. Em modo de permissões individuais, dê acesso à view sintética apenas ao perfil autorizado. Confirme o cartão positivo e o estado de erro ou acesso negado do perfil restrito. Registre os resultados sob cada sessão. [Permissões de dados de dashboards AI/BI](https://docs.databricks.com/aws/en/dashboards/share/share)
