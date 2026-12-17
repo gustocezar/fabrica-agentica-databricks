@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fábrica Agêntica · Demonstração e aceite da v1</title>
+  <style>
+    :root{color-scheme:light;--ink:#142b39;--paper:#f7f4ec;--muted:#405563;--line:#adbdbe;--accent:#07685b;--mint:#bde6d0;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--paper);color:var(--ink)}
+    .slide{min-height:calc(100svh - 4.5rem);padding:clamp(1.5rem,4vw,4.5rem);display:grid;align-content:center;gap:clamp(1rem,2.7vw,2.8rem)}
+    .slide[hidden]{display:none}
+    .cover{background:var(--ink);color:var(--paper);border-left:clamp(.6rem,2vw,1.6rem) solid var(--mint)}
+    .cover p{color:var(--mint)}
+    h1,h2,p,ol{margin:0}
+    h1,h2{line-height:1.02;letter-spacing:-.045em;max-width:21ch}
+    h1{font-size:clamp(3.2rem,9vw,8.8rem)}
+    h2{font-size:clamp(2rem,5vw,4.7rem)}
+    p,li{font-size:clamp(1rem,2.15vw,2rem);line-height:1.42}
+    p{max-width:62ch;color:var(--muted)}
+    li+li{margin-top:.6rem}
+    a{color:var(--accent);text-underline-offset:.16em}
+    .flow{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem 1rem;font-weight:700;color:var(--accent);padding:0;list-style:none}
+    .flow li{padding:.45rem 0;font-size:clamp(1rem,1.7vw,1.5rem);margin:0}
+    .flow li+li::before{content:"→";padding-right:1rem;color:var(--muted)}
+    .table-wrap{overflow-x:auto}
+    table{width:100%;max-width:64rem;border-collapse:collapse;font-variant-numeric:tabular-nums}
+    th,td{border-bottom:1px solid var(--line);padding:.55em .45em;text-align:right;font-size:clamp(.86rem,1.6vw,1.35rem)}
+    th:first-child{text-align:left}
+    td:last-child{color:var(--accent);font-weight:700}
+    nav{min-height:4.5rem;border-top:1px solid var(--line);display:flex;gap:1rem;align-items:center;justify-content:center;padding:.65rem}
+    button{min-height:2.7rem;padding:.4rem 1rem;border:1px solid var(--accent);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}
+    button:disabled{opacity:.48;cursor:default}
+    :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+    @media print{nav{display:none}.slide,.slide[hidden]{display:grid;min-height:95vh;break-after:page}.cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  </style>
+</head>
+<body>
+<main aria-label="Apresentação da Fábrica Agêntica">
+  <section class="slide cover" aria-labelledby="s1">
+    <h1 id="s1">Fábrica Agêntica</h1>
+    <p>Galeria de pagamentos e critérios de aceite da v1</p>
+  </section>
+  <section class="slide" aria-labelledby="s2">
+    <h2 id="s2">Do pedido ao dashboard</h2>
+    <ol class="flow">
+      <li>Descrever a análise</li><li>Revisar fonte e datas</li><li>Autorizar a consulta</li><li>Explorar os resultados</li>
+    </ol>
+    <p>A galeria consulta o Unity Catalog com OAuth. A pessoa escolhe Visão executiva, Análise por grupo ou Apresentação e pode baixar a captura em HTML para explorar offline.</p>
+    <p><a href="https://workspace-exemplo.invalid/">Abrir galeria no Databricks</a></p>
+  </section>
+  <section class="slide" aria-labelledby="s3">
+    <h2 id="s3">A quantidade caiu [PERCENTUAL REMOVIDO] em novembro</h2>
+    <p>Grupo PAGAMENTO, de outubro para novembro de 2026</p>
+    <div class="table-wrap">
+      <table aria-label="Comparação de pagamentos entre outubro e novembro de 2026">
+        <thead><tr><th scope="col">Medida</th><th scope="col">Outubro</th><th scope="col">Novembro</th><th scope="col">Variação</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Quantidade</th><td>[VALOR REMOVIDO]</td><td>[VALOR REMOVIDO]</td><td>�[PERCENTUAL REMOVIDO]</td></tr>
+          <tr><th scope="row">Soma de valor pago</th><td>[VALOR REMOVIDO]</td><td>[VALOR REMOVIDO]</td><td>�[PERCENTUAL REMOVIDO]</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>O warehouse do workspace-de-homologacao retornou os mesmos agregados da origem. Consulte a <a href="spec-v1.md#dados-de-referência">referência do piloto</a>.</p>
+  </section>
+  <section class="slide" aria-labelledby="s4">
+    <h2 id="s4">O teste real do Teams decide o aceite</h2>
+    <ol>
+      <li>Registrar e instalar o bot no tenant de desenvolvimento.</li>
+      <li>Enviar o pedido em chat privado e abrir o cartão.</li>
+      <li>Autorizar a consulta no app e conferir os totais e a exportação HTML.</li>
+    </ol>
+    <p>A etapa em chat real está pendente. A galeria publicada já foi validada com OAuth.</p>
+  </section>
+  <section class="slide" aria-labelledby="s5">
+    <h2 id="s5">O que libera a v1.0.0</h2>
+    <ol>
+      <li>Guardar a evidência do teste em chat real e registrar a reprodução do deploy da galeria.</li>
+      <li>Integrar os PRs #53, #54 e #55, nessa ordem.</li>
+      <li>Conferir o CI da main e publicar a release.</li>
+    </ol>
+    <p><a href="playbook-v1.md">Consultar o playbook de homologação e release</a></p>
+  </section>
+</main>
+<nav hidden aria-label="Navegação da apresentação">
+  <button type="button" id="prev">Anterior</button>
+  <output id="position" aria-live="polite"></output>
+  <button type="button" id="next">Próximo</button>
+</nav>
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const nav = document.querySelector('nav');
+  const previous = document.querySelector('#prev');
+  const next = document.querySelector('#next');
+  const position = document.querySelector('#position');
+  let current = 0;
+
+  function show(index) {
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((slide, i) => { slide.hidden = i !== current; });
+    position.value = String(current + 1) + ' / ' + slides.length;
+    previous.disabled = current === 0;
+    next.disabled = current === slides.length - 1;
+    window.scrollTo(0, 0);
+  }
+
+  previous.addEventListener('click', () => show(current - 1));
+  next.addEventListener('click', () => show(current + 1));
+  document.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      show(current + (event.key === 'ArrowLeft' ? -1 : 1));
+    }
+  });
+  nav.hidden = false;
+  show(0);
+</script>
+</body>
+</html>
