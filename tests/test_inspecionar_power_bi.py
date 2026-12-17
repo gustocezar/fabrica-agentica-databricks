@@ -1,9 +1,12 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "inspecionar-power-bi.py"
@@ -38,31 +41,13 @@ class PowerBIInspection(unittest.TestCase):
         self.assertNotIn("dados privados", json.dumps(result))
 
     def test_pbip_links_visual_to_measure_and_model(self):
-        project = {
-            "piloto.pbip": {"artifacts": [{"report": {"path": "piloto.Report"}}]},
-            "piloto.Report/definition.pbir": {"datasetReference": {"byPath": {"path": "../piloto.SemanticModel"}}},
-            "piloto.Report/definition/pages/pag/page.json": {"displayName": "Pagamentos"},
-            "piloto.Report/definition/pages/pag/visuals/total/visual.json": {
-                "visual": {"visualType": "card", "query": {"Measure": {
-                    "Expression": {"SourceRef": {"Entity": "Pagamentos"}}, "Property": "Valor Pago"
-                }}}
-            },
-            "piloto.SemanticModel/model.bim": {"model": {"tables": [{
-                "name": "Pagamentos", "columns": [{"name": "valor"}], "measures": [{"name": "Valor Pago"}],
-                "partitions": [{"source": {"expression": 'Databricks.Catalogs("host", "path")'}}]
-            }], "roles": [{"name": "Analistas"}], "relationships": [
-                {"fromTable": "Pagamentos", "fromColumn": "data", "toTable": "Calendario", "toColumn": "data"}
-            ]}}
-        }
-        with tempfile.TemporaryDirectory() as directory:
-            for relative, payload in project.items():
-                file = Path(directory) / relative
-                file.parent.mkdir(parents=True, exist_ok=True)
-                file.write_bytes(as_bytes(payload))
-            result = pbi.inspect(str(Path(directory) / "piloto.pbip"))
+        source = SCRIPT.parents[1] / "docs" / "exemplos" / "power-bi-pagamentos" / "piloto.pbip"
+        output = subprocess.run([sys.executable, str(SCRIPT), str(source)], check=True, capture_output=True, text=True)
+        result = json.loads(output.stdout)
         self.assertEqual(result["linhagem_visual"], [
             {"pagina": "pag", "visual": "total", "tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}
         ])
+        self.assertEqual(result["paginas"][0]["visuais"][0]["posicao"]["width"], 256)
         self.assertEqual(result["modelo"]["tabelas"][0]["conectores"], ["Databricks.Catalogs"])
         self.assertEqual(result["modelo"]["relacionamentos"][0]["toTable"], "Calendario")
         self.assertEqual(result["modelo"]["papeis"], ["Analistas"])
@@ -99,6 +84,25 @@ class PowerBIInspection(unittest.TestCase):
             self.assertEqual(pbi.fabric_parts("/relatorio", "token-ficticio", fetch), {"definition.pbir": b"{}"})
         self.assertEqual(requests, [("/relatorio", "POST"), (f"/operations/{REPORT}", "GET"),
                                     (f"/operations/{REPORT}/result", "GET")])
+
+    def test_browser_login_uses_delegated_scopes_and_ephemeral_port(self):
+        client = Mock()
+        client.acquire_token_interactive.return_value = {"access_token": "token-ficticio"}
+        factory = Mock(return_value=client)
+        with patch.dict(sys.modules, {"msal": SimpleNamespace(PublicClientApplication=factory)}), patch("sys.stderr"):
+            self.assertEqual(pbi.browser_token(WORKSPACE, REPORT), "token-ficticio")
+        factory.assert_called_once_with(REPORT, authority=f"https://login.microsoftonline.com/{WORKSPACE}")
+        client.acquire_token_interactive.assert_called_once_with(
+            scopes=["https://api.fabric.microsoft.com/Report.ReadWrite.All",
+                    "https://api.fabric.microsoft.com/SemanticModel.ReadWrite.All"],
+            timeout=180,
+        )
+
+    def test_cli_refuses_browser_login_for_local_file(self):
+        result = subprocess.run([sys.executable, str(SCRIPT), "teste.pbix", "--login-fabric", WORKSPACE, REPORT],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Use o link", result.stderr)
 
     def test_rejects_foreign_host_before_api_call(self):
         with patch.object(pbi, "fabric_parts") as fetch:

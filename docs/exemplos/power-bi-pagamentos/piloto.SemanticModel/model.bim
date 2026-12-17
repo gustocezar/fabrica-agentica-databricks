@@ -1,0 +1,39 @@
+{
+  "model": {
+    "tables": [
+      {
+        "name": "Pagamentos",
+        "columns": [
+          {
+            "name": "valor"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Valor Pago"
+          }
+        ],
+        "partitions": [
+          {
+            "source": {
+              "expression": "Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\")"
+            }
+          }
+        ]
+      }
+    ],
+    "roles": [
+      {
+        "name": "Analistas"
+      }
+    ],
+    "relationships": [
+      {
+        "fromTable": "Pagamentos",
+        "fromColumn": "data",
+        "toTable": "Calendario",
+        "toColumn": "data"
+      }
+    ]
+  }
+}

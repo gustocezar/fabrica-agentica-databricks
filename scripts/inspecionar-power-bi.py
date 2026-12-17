@@ -14,7 +14,8 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
-FABRIC = "https://api.fabric.microsoft.com/v1"
+FABRIC_RESOURCE = "https://api.fabric.microsoft.com"
+FABRIC = FABRIC_RESOURCE + "/v1"
 GUID = r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 LIMIT = 16 * 1024 * 1024
 
@@ -211,12 +212,33 @@ def model_inventory(data):
             "papeis": [role.get("name") for role in model.get("roles", [])]}
 
 
-def inspect(source):
+def browser_token(tenant_id, client_id):
+    if not all(re.fullmatch(GUID, identifier) for identifier in (tenant_id, client_id)):
+        raise ValueError("Informe os IDs do tenant e do aplicativo Entra no formato UUID.")
+    try:
+        from msal import PublicClientApplication
+    except ImportError:
+        raise ValueError("Instale a dependência opcional com python3 -m pip install msal.") from None
+
+    scopes = [f"{FABRIC_RESOURCE}/{name}" for name in ("Report.ReadWrite.All", "SemanticModel.ReadWrite.All")]
+    print("Conclua o login do Microsoft Fabric no navegador.", file=sys.stderr)
+    try:
+        app = PublicClientApplication(client_id, authority=f"https://login.microsoftonline.com/{tenant_id}")
+        result = app.acquire_token_interactive(scopes=scopes, timeout=180)
+    except Exception:
+        raise ValueError("Falha ao abrir ou concluir o login. Confira a rede e o registro do aplicativo Entra.") from None
+    token = result.get("access_token")
+    if not token:
+        raise ValueError("Microsoft Entra não concedeu acesso. Confira o consentimento e a política do tenant.")
+    return token
+
+
+def inspect(source, token=None):
     gaps = []
     binary = False
     if source.startswith("https://"):
         workspace, report = report_ids(source)
-        token = os.environ.get("FABRICA_FABRIC_TOKEN", "").strip()
+        token = token or os.environ.get("FABRICA_FABRIC_TOKEN", "").strip()
         if not token:
             raise ValueError("Configure FABRICA_FABRIC_TOKEN com OAuth de uma identidade autorizada no Fabric.")
         parts = fabric_parts(f"/workspaces/{workspace}/reports/{report}/getDefinition", token)
@@ -254,9 +276,15 @@ def inspect(source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("origem", help="Link de relatório no Power BI/Fabric, PBIX, PBIT, PBIP ou diretório .Report")
+    parser.add_argument("--login-fabric", nargs=2, metavar=("TENANT_ID", "CLIENT_ID"),
+                        help="Abre o login do Entra no navegador com um aplicativo corporativo autorizado")
     args = parser.parse_args()
     try:
-        result = inspect(args.origem)
+        token = None
+        if args.login_fabric:
+            report_ids(args.origem)
+            token = browser_token(*args.login_fabric)
+        result = inspect(args.origem, token)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, BadZipFile, binascii.Error) as error:
         parser.exit(2, f"Falha na leitura: {error}\n")
     print(json.dumps(result, indent=2, ensure_ascii=False))
