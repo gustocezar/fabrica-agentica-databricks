@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { assessmentTotal, comparePowerBIBaselines, readPowerBIBaseline,
   type PowerBIBaseline } from '../../../shared/power-bi-assessment.ts';
 
-type Props = { baseline: PowerBIBaseline; baixar: (name: string, data: string, type: string) => void };
+type Props = { baseline: PowerBIBaseline; previous?: PowerBIBaseline; baixar: (name: string, data: string, type: string) => void };
 
-export function PowerBIAssessment({ baseline, baixar }: Props) {
-  const [reference, setReference] = useState<PowerBIBaseline>();
+export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
+  const [reference, setReference] = useState<PowerBIBaseline | undefined>(previous);
   const [error, setError] = useState('');
   const comparison = reference && comparePowerBIBaselines(reference, baseline);
 

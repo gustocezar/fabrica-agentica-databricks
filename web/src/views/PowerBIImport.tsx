@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { powerBIMaxFile, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { PowerBIFolder } from './PowerBIFolder.tsx';
 import { PowerBIAssessment } from './PowerBIAssessment.tsx';
 import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
 import { api } from '../api.ts';
@@ -23,6 +24,8 @@ export function PowerBIImport() {
   const [periodo, setPeriodo] = useState('todos');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [reference, setReference] = useState<PowerBIAnalysis['baseline']>();
   const [result, setResult] = useState<PowerBIAnalysis>();
   const exemplo = result?.exemplo;
   const inventario = result?.inventario;
@@ -30,6 +33,7 @@ export function PowerBIImport() {
   async function analisar(origem: 'link' | 'arquivo' | 'exemplo') {
     setBusy(true);
     setResult(undefined);
+    setReference(undefined);
     setOriginal('');
     setError('');
     setPeriodo('todos');
@@ -57,22 +61,25 @@ export function PowerBIImport() {
       <h2>Importar Power BI</h2>
       <div className="form">
         <label>Link do relatório Power BI
-          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={busy}
+          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={busy || folderBusy}
             placeholder="https://app.powerbi.com/groups/…/reports/…" />
         </label>
-        <button type="button" className="btn" onClick={() => void analisar('link')} disabled={busy || !link.trim()}>Analisar link</button>
+        <button type="button" className="btn" onClick={() => void analisar('link')} disabled={busy || folderBusy || !link.trim()}>Analisar link</button>
         <label>Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL
-          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={busy} onChange={(event) => setFile(event.target.files?.[0])} />
+          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={busy || folderBusy} onChange={(event) => setFile(event.target.files?.[0])} />
         </label>
         <div className="row wrap">
-          <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={busy || !file}>Analisar arquivo</button>
-          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={busy}>Testar com pagamentos</button>
+          <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={busy || folderBusy || !file}>Analisar arquivo</button>
+          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={busy || folderBusy}>Testar com pagamentos</button>
         </div>
       </div>
+      <PowerBIFolder disabled={busy || folderBusy} onBusy={setFolderBusy} baixar={baixar} onOpen={(analysis, previous) => {
+        setOriginal(''); setError(''); setReference(previous); setResult(analysis);
+      }} />
       {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {result && inventario && <>
-        {result.baseline && <PowerBIAssessment baseline={result.baseline} baixar={baixar} />}
+        {result.baseline && <PowerBIAssessment key={result.baseline.id + (reference?.id ?? '')} baseline={result.baseline} previous={reference} baixar={baixar} />}
         <h3>Inventário</h3>
         <p>{inventario.paginas.length} páginas · {inventario.linhagem_visual.length} vínculos com campos · {inventario.modelo?.tabelas.length ?? 0} tabelas identificadas</p>
         <details><summary>Páginas e visuais</summary>
@@ -110,7 +117,7 @@ export function PowerBIImport() {
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}
-      {result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} />}
+      {!folderBusy && result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} />}
       {exemplo && <section aria-label="Prévia React de pagamentos">
         <h3>{exemplo.dados.pagina} · prévia React</h3>
         <label>Período <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>

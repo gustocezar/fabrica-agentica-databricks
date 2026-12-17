@@ -4,6 +4,7 @@ export const powerBIMaxFile = 128 * 1024 * 1024;
 
 export type PowerBIInventory = {
   layout_disponivel?: boolean;
+  modelo_binario_no_arquivo?: boolean;
   filtros_relatorio?: number | null;
   assinatura_filtros_relatorio?: string | null;
   paginas: { id: string; nome: string; filtros?: number | null; assinatura_filtros?: string | null; visuais: {
