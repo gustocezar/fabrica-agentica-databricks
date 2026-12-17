@@ -1,3 +1,4 @@
+import { registerPowerBIImport } from './power-bi-import.ts';
 import { registerPaymentReports } from './payment-report.ts';
 import { createPaymentSql } from './payment-sql.ts';
 // Fábrica Agêntica — servidor local (só 127.0.0.1) ou no Databricks Apps (0.0.0.0 atrás do proxy com SSO).
@@ -711,7 +712,10 @@ route('POST', '/api/hook', async (req, res) => {
   json(res, 200, {});
 });
 
-if (!ON_APPS) registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
+if (!ON_APPS) {
+  registerPaymentReports(route, { json, readBody, HttpError }, paymentSql);
+  registerPowerBIImport(route, { json, readBody, HttpError });
+}
 teams.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 residente.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });
 scheduler.registerRoutes(route, { json, readBody, HttpError: HttpError as unknown as new (s: number, m: string) => Error });

@@ -5,6 +5,7 @@ import { PERMISSION_MODES, ago, usd } from '../util.ts';
 import { ModelOptions, useModels } from '../models.ts';
 import { StateDot } from '../components/StatePill.tsx';
 import { FolderInput } from '../components/FolderInput.tsx';
+import { PowerBIImport } from './PowerBIImport.tsx';
 import { PaymentReports } from './PaymentReports.tsx';
 import { PaymentPlans } from './PaymentPlans.tsx';
 
@@ -624,6 +625,7 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
   const [paymentReportsOpen, setPaymentReportsOpen] = useState(false);
+  const [powerBIOpen, setPowerBIOpen] = useState(false);
   return (
     <section className="view">
       {creating && <NewTeam onDone={() => setCreating(false)} />}
@@ -637,9 +639,15 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
           Relatório HTML de dados
         </button>
       )}
+      {!creating && !onApps() && (
+        <button className="btn ghost" aria-expanded={powerBIOpen} onClick={() => setPowerBIOpen(!powerBIOpen)}>
+          Importar Power BI
+        </button>
+      )}
+      {!creating && !onApps() && powerBIOpen && <PowerBIImport />}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
       {!creating && !onApps() && paymentReportsOpen && <PaymentReports />}
-      {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && (
+      {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && !powerBIOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.
         </div>

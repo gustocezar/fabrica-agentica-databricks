@@ -144,6 +144,27 @@ def local_parts(path):
         return {item.filename: archive.read(item) for item in selected}, "DataModel" in archive.namelist()
 
 
+def visual_position(item):
+    return {key: item[key] for key in ("x", "y", "z", "width", "height") if key in item}
+
+
+def filter_count(data):
+    value = data.get("filterConfig", {}).get("filters", data.get("filters", []))
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return None
+    return len(value) if isinstance(value, list) else None
+
+
+def legacy_fields(visual, item):
+    query = item.get("query") or {}
+    if isinstance(query, str):
+        query = json_object(query.encode())
+    return bindings([visual.get("prototypeQuery", {}), query])
+
+
 def legacy_pages(layout):
     pages = []
     for section in layout.get("sections", []):
@@ -152,28 +173,36 @@ def legacy_pages(layout):
             config = item.get("config") or "{}"
             if isinstance(config, str):
                 config = json_object(config.encode())
-            visuals.append({"id": config.get("name", str(i)), "tipo": config.get("singleVisual", {}).get("visualType"),
-                            "posicao": {k: item[k] for k in ("x", "y", "z", "width", "height") if k in item}})
-        pages.append({"id": section.get("name"), "nome": section.get("displayName"), "visuais": visuals})
+            visual = config.get("singleVisual", {})
+            visuals.append({"id": config.get("name", str(i)), "tipo": visual.get("visualType"),
+                            "posicao": visual_position(item), "campos": legacy_fields(visual, item),
+                            "filtros": filter_count(item)})
+        pages.append({"id": section.get("name"), "nome": section.get("displayName"), "visuais": visuals,
+                      "filtros": filter_count(section)})
     return pages
 
 
 def bindings(body):
     result = set()
-    def walk(node):
+    def walk(node, aliases):
         if isinstance(node, dict):
+            sources = node.get("From")
+            if isinstance(sources, list):
+                aliases = {**aliases, **{item["Name"]: item["Entity"] for item in sources
+                                          if isinstance(item, dict) and "Name" in item and "Entity" in item}}
             for kind in ("Column", "Measure"):
                 field = node.get(kind)
                 if isinstance(field, dict) and isinstance(field.get("Property"), str):
-                    entity = field.get("Expression", {}).get("SourceRef", {}).get("Entity")
+                    source = field.get("Expression", {}).get("SourceRef", {})
+                    entity = source.get("Entity") or aliases.get(source.get("Source"))
                     if isinstance(entity, str):
                         result.add((entity, field["Property"], kind))
             for child in node.values():
-                walk(child)
+                walk(child, aliases)
         elif isinstance(node, list):
             for child in node:
-                walk(child)
-    walk(body)
+                walk(child, aliases)
+    walk(body, {})
     return [{"tabela": table, "campo": field, "tipo": kind} for table, field, kind in sorted(result)]
 
 
@@ -183,7 +212,7 @@ def pbir_pages(parts):
         page = re.fullmatch(r"definition/pages/([^/]+)/page\.json", name)
         if page:
             value = json_object(payload)
-            pages[page[1]] = {"id": page[1], "nome": value.get("displayName"), "visuais": []}
+            pages[page[1]] = {"id": page[1], "nome": value.get("displayName"), "visuais": [], "filtros": filter_count(value)}
     for name, payload in sorted(parts.items()):
         match = re.fullmatch(r"definition/pages/([^/]+)/visuals/([^/]+)/visual\.json", name)
         if not match or match[1] not in pages:
@@ -191,9 +220,31 @@ def pbir_pages(parts):
         value = json_object(payload)
         visual = value.get("visual", {})
         pages[match[1]]["visuais"].append({"id": match[2], "tipo": visual.get("visualType"),
-                                          "posicao": value.get("position", {}), "campos": bindings(visual.get("query", {}))})
+                                          "posicao": value.get("position", {}), "campos": bindings(visual.get("query", {})),
+                                          "filtros": filter_count(value)})
     order = json_object(parts.get("definition/pages/pages.json", b"{}")).get("pageOrder", [])
     return list({key: pages[key] for key in [*order, *pages] if key in pages}.values())
+
+
+def dax_references(expression):
+    content = " ".join(expression) if isinstance(expression, list) else expression
+    if not isinstance(content, str):
+        return []
+    # References are evidence to review. Variables, comments and quoted text can be ambiguous.
+    return sorted(set(re.findall(r"(?:'[^']+'|[A-Za-z_][\w]*)?\[[^\]\r\n]+\]", content)))[:100]
+
+
+def connector_names(expression):
+    content = " ".join(expression) if isinstance(expression, list) else str(expression)
+    return re.findall(r"\b(?:Azure)?Databricks\.(?:Catalogs|Query)\b", content, re.I)
+
+
+def navigation_candidates(expression):
+    content = " ".join(expression) if isinstance(expression, list) else str(expression)
+    if not connector_names(content):
+        return []
+    steps = re.findall(r'\[\s*Name\s*=\s*"([^"]+)"\s*,\s*Kind\s*=\s*"(Database|Catalog|Schema|Table|View)"\s*\]', content, re.I)
+    return [{"nome": name, "tipo": kind} for name, kind in steps[:100]]
 
 
 def model_inventory(data):
@@ -201,15 +252,46 @@ def model_inventory(data):
     tables = []
     for table in model.get("tables", []):
         connectors = set()
+        candidates = []
         for partition in table.get("partitions", []):
             expression = partition.get("source", {}).get("expression", "")
-            content = " ".join(expression) if isinstance(expression, list) else str(expression)
-            connectors.update(re.findall(r"\b(?:Azure)?Databricks\.(?:Catalogs|Query)\b", content, re.I))
+            connectors.update(connector_names(expression))
+            candidates.extend(navigation_candidates(expression))
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
-                       "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors)})
+                       "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates})
     keys = ("fromTable", "fromColumn", "toTable", "toColumn", "isActive", "crossFilteringBehavior")
-    return {"tabelas": tables, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
+    references = [{"tabela": table.get("name"), "medida": measure.get("name"),
+                   "referencias": dax_references(measure.get("expression"))}
+                  for table in model.get("tables", []) for measure in table.get("measures", [])]
+    return {"tabelas": tables, "referencias_dax": references, "relacionamentos": [{k: rel[k] for k in keys if k in rel} for rel in model.get("relationships", [])],
             "papeis": [role.get("name") for role in model.get("roles", [])]}
+
+
+def pbix_binary_model(source):
+    from pbixray import PBIXRay
+    model = PBIXRay(source)
+    table_names = [str(table) for table in model.tables]
+    tables = {name: {"nome": name, "colunas": [], "medidas": [], "conectores": [], "navegacao_m": []} for name in table_names}
+    for row in model.schema.to_dict("records"):
+        if row["TableName"] in tables:
+            tables[row["TableName"]]["colunas"].append(row["ColumnName"])
+    references = []
+    for row in model.dax_measures.to_dict("records"):
+        table, measure = row["TableName"], row["Name"]
+        if table in tables:
+            tables[table]["medidas"].append(measure)
+            references.append({"tabela": table, "medida": measure, "referencias": dax_references(row["Expression"])})
+    for row in model.power_query.to_dict("records"):
+        if row["TableName"] in tables:
+            current = tables[row["TableName"]]["conectores"]
+            tables[row["TableName"]]["conectores"] = sorted(set(current + connector_names(row["Expression"])))
+            tables[row["TableName"]]["navegacao_m"].extend(navigation_candidates(row["Expression"]))
+    relationships = [{"fromTable": r["FromTableName"], "fromColumn": r["FromColumnName"],
+                      "toTable": r["ToTableName"], "toColumn": r["ToColumnName"]}
+                     for r in model.relationships.to_dict("records")]
+    roles = sorted({r["RoleName"] for r in model.rls.to_dict("records") if isinstance(r["RoleName"], str)})
+    return {"tabelas": list(tables.values()), "referencias_dax": references,
+            "relacionamentos": relationships, "papeis": roles}
 
 
 def browser_token(tenant_id, client_id):
@@ -258,18 +340,26 @@ def inspect(source, token=None):
     legacy = next((parts[k] for k in ("Report/Layout", "report.json") if k in parts), None)
     pages = pbir_pages(parts) if any(k.startswith("definition/pages/") for k in parts) else legacy_pages(json_object(legacy)) if legacy else []
     model = next((parts[k] for k in ("model.bim", "definition/model.bim", "DataModelSchema") if k in parts), None)
-    if model is None:
+    metadata = model_inventory(model) if model is not None else None
+    if model is None and binary and os.environ.get("FABRICA_POWERBI_PBIXRAY") == "1":
+        try:
+            metadata = pbix_binary_model(source)
+        except ImportError:
+            gaps.append("Modelo binário PBIX. Instale PBIXRay no Python configurado para extrair os metadados.")
+        except Exception:
+            gaps.append("PBIXRay não conseguiu extrair os metadados deste modelo binário.")
+    elif model is None:
         gaps.append("Modelo binário PBIX exige extrator específico." if binary else "Definição semântica TMSL indisponível.")
     if legacy:
-        gaps.append("Layout legado inventariado; as ligações por visual são extraídas apenas do PBIR.")
+        gaps.append("Layout legado. Confira os vínculos que o inventário conseguiu identificar em cada visual.")
     if not pages:
         gaps.append("Nenhuma página pôde ser identificada.")
     lineage = [{"pagina": page["id"], "visual": visual["id"], **field}
                for page in pages for visual in page["visuais"] for field in visual.get("campos", [])]
-    gaps.append("A linhagem até o objeto físico do Unity Catalog e as dependências DAX/M requerem validação adicional.")
+    gaps.append("Os objetos físicos do Unity Catalog e as dependências DAX/M exigem confirmação. As referências DAX são indícios textuais.")
     return {"paginas": pages, "marcadores": sorted(Path(k).name.removesuffix(".bookmark.json")
                                                    for k in parts if k.endswith(".bookmark.json")),
-            "linhagem_visual": lineage, "modelo": model_inventory(model) if model is not None else None,
+            "linhagem_visual": lineage, "modelo": metadata,
             "lacunas": gaps}
 
 

@@ -2,6 +2,28 @@
 
 O piloto gera um inventário JSON de um arquivo local ou um link autorizado. Rode em um diretório de trabalho aprovado pela sua empresa. O JSON pode conter nomes internos de relatórios, tabelas, medidas e papéis. Guarde o arquivo de origem e a saída no ambiente corporativo, fora do checkout e do GitHub.
 
+## Teste pelo painel local da Fábrica
+
+Na branch do PR #58, a partir da raiz do repositório, rode os comandos abaixo com Node 23.6+ e Python 3.10+.
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Abra `http://127.0.0.1:4777` e entre em **Times → Importar Power BI → Testar com pagamentos**. Se a porta estiver ocupada, inicie a Fábrica com outro valor em `FABRICA_PORT` e use o endereço exibido no terminal. No Windows, aponte `FABRICA_POWERBI_PYTHON` para o executável Python se `python3` não estiver no PATH.
+
+1. Compare R$ 45,05 no total, R$ 20,00 em janeiro e R$ 25,05 em fevereiro na prévia React.
+2. Baixe o HTML e repita o teste com a rede desligada. Baixe o `.lvdash.json` e importe no Databricks AI/BI como rascunho.
+3. Escolha um PBIX/PBIT autorizado de até 128 MiB ou cole o link do Power BI. Baixe o JSON com o inventário, as lacunas e a matriz de destinos. Para PBIP ou arquivos acima desse limite, use o CLI abaixo.
+
+Para ler links pelo painel, inicie a Fábrica com `FABRICA_FABRIC_TENANT_ID` e `FABRICA_FABRIC_CLIENT_ID` do aplicativo Entra autorizado e instale `msal` no Python usado pelo servidor. Caso a empresa já forneça um token apropriado, disponibilize `FABRICA_FABRIC_TOKEN` ao processo do servidor. Identidade e escopos são descritos na seção de link deste roteiro.
+
+Para modelos binários de PBIX, instale `pbixray==0.15.6` no mesmo ambiente Python e inicie a Fábrica ou o CLI com `FABRICA_POWERBI_PBIXRAY=1`. Use somente arquivos autorizados. O adaptador retorna metadados do modelo e indícios de referências DAX. A inspeção não executa fórmulas e não exporta as linhas do PBIX. [PBIXRay](https://github.com/Hugoberry/pbixray)
+
+Esta opção roda no painel local. O kit gera o cartão sintético nos três formatos. Para um relatório corporativo, o painel gera o inventário e a matriz para orientar a reconstrução. A conversão exige confirmar as fontes, as medidas e as permissões desse relatório.
+
 ## 1. Confirmar a instalação com o exemplo sintético
 
 Para arquivos locais, você precisa de Git e Python 3.10 ou superior. O exemplo tem só metadados fictícios. Ele funciona offline após clonar o repositório, sem Node, Databricks ou credenciais.
