@@ -12,6 +12,7 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 | Galeria de relatórios | Comparação por períodos, três layouts, gráficos selecionáveis, exportação HTML e modo apresentação integrados na `main` pelos PRs #51 e #52. |
 | Galeria publicada | A instância de homologação no `workspace-de-homologacao` opera sem Claude. A consulta por OAuth, a exportação e a abertura do pedido cifrado foram verificadas. O empacotamento da galeria isolada ainda precisa ser reproduzível a partir do Git. |
 | Entrega por canal | A adaptação para Databricks Apps, a recomendação de destino, a seleção de porta local e o bot estão nos PRs [#53](https://github.com/gustocezar/fabrica-agentica-databricks/pull/53), [#54](https://github.com/gustocezar/fabrica-agentica-databricks/pull/54) e [#55](https://github.com/gustocezar/fabrica-agentica-databricks/pull/55). O bot foi testado com mensagem simulada. |
+| Importação Power BI | Piloto no painel local em homologação no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A verificação de uma medida simples já passou no warehouse do `workspace-de-homologacao`. |
 | Registro e teste em Teams real | Pendentes. A v1 e a integração dos três PRs dependem desse teste. |
 
 ## Requisitos e critérios de aceite
@@ -24,6 +25,18 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 | Interação e exportação | Os três layouts, barras e pontos, busca e seleção de métrica funcionam. O HTML exportado abre offline, conserva a captura e permite navegar em modo apresentação. |
 | Teams | Em chat privado com o bot instalado, a mensagem gera um cartão. O botão abre a galeria autenticada, preenche o pedido e aguarda autorização antes de consultar. A pessoa recebe o mesmo resultado usando a fonte de homologação. |
 | Release | Guarde a evidência do chat, da consulta e da exportação. Depois do aceite, integre #53, #54 e #55, nessa ordem, confira a `main` e publique a release. |
+
+## Piloto de importação Power BI
+
+| Requisito | Critério de aceite |
+|---|---|
+| Entrada e inventário | Aceitar link autenticado, PBIX, PBIT, TMDL e ZIP de TMDL no painel local. Inventariar páginas e visuais quando a definição de relatório estiver disponível. O TMDL contém o modelo. Para PBIX binário compatível, usar o adaptador opcional PBIXRay. |
+| Mapeamento e linhagem | O operador confirma o vínculo entre uma medida DAX `SUM` de uma coluna e uma coluna numérica de uma fonte autorizada. A evidência informa a visibilidade no `information_schema` e se há um evento de coluna nos 90 dias anteriores. O histórico do Unity Catalog informa atividade sobre o objeto físico. O vínculo com o visual do Power BI depende da definição disponível e do mapeamento conferido. |
+| Paridade numérica | Executar a soma sobre a tabela ou view autorizada, respeitando o mínimo configurado de linhas. Usar o mesmo recorte e a mesma unidade do Power BI. Informar o valor de referência e registrar coincidência, divergência ou pendência por destino. |
+| Fidelidade visual | Conferir o cartão no rascunho AI/BI, a prévia React e o HTML autorizado aberto offline. Marcar o layout como adaptado enquanto a reconstrução abranger apenas um cartão. |
+| Identidade e publicação | Registrar a identidade efetiva do warehouse e o resultado de acesso em cada destino. Testar perfis autorizado e restrito para avaliar RLS, OLS e políticas Databricks. O painel exporta o rascunho AI/BI e exige autorização explícita para gerar o HTML com o agregado. |
+
+Na view sintética `exemplo.piloto.pagamentos`, o SQL do cartão AI/BI, a prévia React e o HTML offline retornaram **3.529.400 centavos**. O teste confirmou a visibilidade da coluna e um evento de linhagem no Unity Catalog. A validação visual no AI/BI e o teste com perfis corporativos distintos seguem pendentes. O piloto cobre uma soma simples por execução. Fórmulas DAX complexas e a reconstrução completa de páginas e interações permanecem fora do aceite atual. [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
 
 ## Dados de referência
 

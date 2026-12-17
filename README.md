@@ -25,11 +25,22 @@ flowchart LR
     S --> Q["Revisão verificada"]
     Q --> W["Dashboard React"]
     Q --> O["HTML offline com filtros e slides"]
+    E -->|Power BI| I["Painel local · link, PBIX, PBIT, TMDL ou ZIP"]
+    I --> M["Inventário e lacunas · páginas, medidas e papéis"]
+    M --> K["Conferir medida e fonte autorizada"]
+    K --> X["Unity Catalog · coluna, histórico e soma"]
+    X --> F["Matriz · AI/BI, React e HTML"]
 ```
 
 Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
 
-No painel local, abra **Times → Importar Power BI**. O [piloto de importação Power BI](docs/importacao-power-bi.md) inventaria um link autorizado ou um arquivo local e compara os destinos Databricks AI/BI, React e HTML offline.
+## Homologar uma migração Power BI
+
+Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58), abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
+
+A verificação registra a coluna, o histórico de linhagem encontrado e a leitura da soma com a identidade do warehouse. A matriz reúne o SQL do cartão AI/BI, a prévia React e a captura HTML opcional. O piloto confirmou **3.529.400 centavos** na view sintética de pagamentos do `workspace-de-homologacao`. A renderização do cartão AI/BI e a equivalência de permissões com perfis distintos permanecem em homologação.
+
+[Roteiro de homologação](docs/homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel) · [Opções de migração e entrega](docs/alternativas-power-bi.md)
 
 ## O que é
 
