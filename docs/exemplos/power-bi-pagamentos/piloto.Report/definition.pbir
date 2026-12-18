@@ -1,0 +1,8 @@
+{
+  "datasetReference": {
+    "byPath": {
+      "path": "../piloto.SemanticModel"
+    }
+  },
+  "version": "4.0"
+}

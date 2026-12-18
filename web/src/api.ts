@@ -40,10 +40,11 @@ export function onApps(): boolean {
 }
 
 export async function api<T = unknown>(path: string, opts: { method?: string; body?: unknown } = {}): Promise<T> {
+  const binary = opts.body instanceof Blob ? opts.body : undefined;
   const r = await fetch(path, {
     method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-    headers: { 'X-Fabrica-Token': token, ...(opts.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    headers: { 'X-Fabrica-Token': token, ...(opts.body !== undefined ? { 'Content-Type': binary?.type || 'application/json' } : {}) },
+    body: binary ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((data as { error?: string }).error ?? `erro ${r.status}`);

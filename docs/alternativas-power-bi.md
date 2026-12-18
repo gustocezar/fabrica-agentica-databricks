@@ -1,0 +1,30 @@
+# Alternativas de migração e entrega Power BI
+
+A triagem usou o catálogo público de 52 repositórios do Databricks Labs e 153 do Databricks Solutions. Foi cruzada com o índice de READMEs anterior. A investigação detalhada concentrou-se nos projetos relacionados a Power BI, semântica, linhagem, dashboards e incorporação.
+
+## Matriz de decisão
+
+| Saída | Vantagem | Limite | Quando testar primeiro |
+| --- | --- | --- | --- |
+| Databricks AI/BI nativo | Consumo governado com o Unity Catalog e atualização pelo warehouse. | Layout nativo, equivalência de DAX e visuais precisam de testes. | Relatório recorrente mantido no Databricks. [Importar BI no Databricks](https://docs.databricks.com/aws/en/dashboards/manage/import-bi) |
+| AI/BI incorporado num portal React | A visualização continua nativa e a equipe mantém o portal corporativo. | Configuração do workspace, autenticação e segurança por usuário precisam ser homologadas. | O portal precisa agrupar dashboards governados. [AI/BI External Embedding](https://github.com/databricks-solutions/aibi-dashboards-external-embedding) |
+| React próprio com backend | Controle sobre visual, navegação, filtros e integração com a Fábrica. | Cada interação e medida reconstruídas exigem testes e operação do backend. | A experiência existente precisa ser adaptada à aplicação corporativa. |
+| HTML interativo offline | Compartilhamento de um recorte aprovado, com filtros locais e opção de apresentação. | Cada atualização exige nova exportação. Após a distribuição, não há RLS dinâmica. | Apresentação, entrega pontual ou acesso sem rede. |
+| Power BI preservado, por link, aplicativo ou incorporação organizacional | Mantém o relatório, o modelo e os comportamentos já publicados. | Depende de Power BI Service, licenciamento, acesso e configuração do Microsoft Entra. | Fidelidade ao original tem prioridade ou os visuais ainda não podem ser migrados. [Incorporação segura](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-embed-secure) |
+| Power BI com origem remapeada para Databricks | Mantém os consumidores no Power BI enquanto a origem muda. | Exige verificar modos de armazenamento, parâmetros M, desempenho e atualização. | O objetivo é migrar a origem e conservar a experiência. [Migration Accelerator](https://github.com/databricks-solutions/powerbi-on-databricks-migration-accelerator) |
+| PDF ou PowerPoint | Distribuição estática e apresentação em ferramentas corporativas. | Sem interação de relatório no arquivo. Exporte somente o recorte autorizado. | Reuniões, registros de decisão e entrega executiva. [Distribuição no Power BI](https://learn.microsoft.com/en-us/power-bi/guidance/powerbi-implementation-planning-usage-scenario-content-distribution-sharing) |
+
+## O que aproveitar e em que ordem
+
+| Prioridade | Referência | Trabalho para a Fábrica |
+| --- | --- | --- |
+| Agora | [PBIXRay](https://github.com/Hugoberry/pbixray), [Power BI Analyzer](https://github.com/databricks-solutions/powerbi-analyzer) | A leitura binária opcional com PBIXRay coleta metadados. O Analyzer serve de referência para auditoria de modelo e diagnóstico de desempenho. |
+| Próxima | [Linhagem do Unity Catalog](https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage), [Power BI on Databricks Quickstarts](https://github.com/databricks-solutions/power-bi-on-databricks-quickstarts) | A partir de parâmetros e consultas M, resolver alvos autorizados e correlacionar a linhagem de tabela e coluna. Incluir Import, Dual e DirectQuery no cenário de teste. |
+| Próxima | [Databricks Labs LSQL](https://github.com/databrickslabs/lsql), [Databricks Forge](https://github.com/databricks-solutions/databricks-forge), [UC Semantics Patterns](https://github.com/databricks-solutions/uc-semantics-patterns) | Validar artefatos AI/BI e formalizar medidas elegíveis para metric views antes de comparar resultados sob filtros. |
+| Próxima | [Galeria atual da Fábrica](../README.md), [AI/BI External Embedding](https://github.com/databricks-solutions/aibi-dashboards-external-embedding) | Reusar filtros, layouts, HTML offline e modo apresentação para dados autorizados. A rota de embed usa um contrato próprio de identidade e de autorização. |
+| Depois | [Semantic Link Labs](https://github.com/microsoft/semantic-link-labs), [Lakebridge](https://github.com/databrickslabs/lakebridge) | Avaliar metadados e reconciliação via Fabric. Lakebridge pode apoiar migração de SQL e dados upstream quando isso fizer parte do escopo. |
+| Depois | [Power BI on Databricks Migration Accelerator](https://github.com/databricks-solutions/powerbi-on-databricks-migration-accelerator) | Oferecer um plano de remapeamento quando o destino escolhido continuar sendo o Power BI. |
+
+## Critério de aceite para relatório corporativo
+
+Selecione páginas e visuais de referência no original. Compare medidas, granularidade, nulos, formatação, filtros e navegação com os mesmos recortes. Registre se o requisito foi reproduzido, adaptado ou ficou pendente. Para RLS e OLS, use perfis autorizados com acesso diferente e confira os casos de acesso negado. A leitura de nomes de papéis e de referências DAX por si só não valida essas regras.

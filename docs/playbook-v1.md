@@ -12,6 +12,18 @@
 
 Se a fonte aparecer indisponível, confira a autorização do Databricks App, o warehouse e as permissões da identidade no Unity Catalog. Se o app estiver parado, inicie pela tela de Apps do workspace e espere o estado **Running**. Para o modo local, use o [guia de configuração](piloto-databricks.md#relatórios-a-partir-de-tabelas-do-unity-catalog).
 
+## Homologar Power BI no painel local
+
+Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). Rode `npm ci`, `npm run build` e `npm start`, e abra **Times → Importar Power BI**. O [roteiro do piloto](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) detalha a configuração do warehouse, da identidade e das fontes autorizadas.
+
+1. Clique em **Testar com pagamentos** para conferir a prévia React e os downloads. Em seguida, importe um PBIX, PBIT, TMDL, ZIP de TMDL ou link autenticado de um relatório autorizado. Use PBIX, PBIT ou link quando precisar da definição visual. Quando tiver várias versões, escolha **Pasta de relatórios**, abra o assessment do arquivo escolhido e compare com a baseline de referência. Baixe a baseline para validar novamente em outro momento. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)
+2. Em **Validar no Unity Catalog**, selecione uma medida `SUM` e confira a coluna autorizada. O painel consulta a fonte inteira. Se o original tiver filtros, selecione uma view autorizada com o mesmo recorte. Use a mesma unidade ao informar o valor de referência, como centavos ou reais.
+3. Revise **Melhorias propostas** e capture a referência no **Benchmark de execução e abertura dos indicadores**. Clique em **Validar no warehouse**. Confira a evidência do catálogo, o histórico de linhagem, o identificador da consulta e a identidade usada. Para reproduzir o teste sintético do warehouse, use o [TMDL de pagamentos](exemplos/power-bi-pagamentos/pagamentos.tmdl) com a view `workspace.fabrica_piloto.vw_pagamentos_demo_teams` e a coluna `valor_centavos`. O total esperado é **3.529.400 centavos**.
+4. Registre na matriz o valor visto no rascunho AI/BI, na prévia React e no HTML aberto offline, se a exportação estiver autorizada. A evidência de SQL do AI/BI fica registrada como tal até a conferência na interface.
+5. Repita com perfis autorizado e restrito. Registre em cada destino o resultado esperado e o observado. No AI/BI, verifique também a identidade usada para acessar os dados. Preserve relatório e JSON de evidência no ambiente corporativo.
+
+Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visibilidade da identidade. Se o histórico não estiver acessível ou vier vazio, registre a pendência de linhagem. Se a medida divergir, revise o diagnóstico da reconsulta e confira unidade, filtros, nulos e contexto de cálculo. Corrija a fonte ou o recorte e repita a validação, preservando as duas evidências. [Spec do piloto](spec-v1.md#piloto-de-importação-power-bi) · [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
+
 ## Validar em um chat privado do Teams
 
 1. Conecte o Teams Developer CLI com a conta Microsoft 365 do tenant de desenvolvimento. Confirme a conta ativa e a permissão para instalar apps personalizados.
