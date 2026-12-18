@@ -92,3 +92,17 @@ A importação gera uma referência versionada para comparar a estrutura em uma 
 ## Baseline de desempenho
 
 O teste de instrumentação no `workspace-de-homologacao` registrou **1.063 ms** entre o envio da consulta e o resultado de **3.529.400 centavos**. É uma observação do caminho da API. Para declarar ganho, compare as medianas de pelo menos três amostras por versão, usando o mesmo cenário e método. Registre a abertura do indicador em uma série própria. Os testes do comparador cobrem ganho, regressão e recusa de comparar cenas incompatíveis. [Roteiro de benchmark](homologacao-power-bi.md#planejar-melhorias-confirmar-a-origem-e-medir-ganho)
+
+## Reteste de consulta, abertura e linhagem
+
+O reteste de **17/12/2026** usou a definição do cartão **Valor Pago** em rascunho no `workspace-de-homologacao`. A consulta extraída do cartão leu `exemplo.piloto.pagamentos` na view sintética, com o limite mínimo de 10 registros da definição. Todas as execuções medidas retornaram **3.529.400 centavos**. O histórico em `system.access.column_lineage` confirmou um evento de leitura para a coluna em 17/12/2026. Esse evento comprova atividade sobre a coluna Databricks. A origem do relatório Power BI correspondente ainda precisa ser verificada.
+
+| Evidência | Baseline anterior | Reteste Databricks AI/BI | Power BI original | Comparação |
+| --- | --- | --- | --- | --- |
+| Valor do indicador | 3.529.400 centavos na view sintética | 3.529.400 centavos em todas as execuções do SQL extraído do cartão | Relatório correspondente indisponível nesta sessão | O valor Databricks coincide com a baseline sintética. |
+| Linhagem | Coluna `valor_centavos` e histórico UC confirmados anteriormente | A definição do cartão referencia a mesma coluna e há evento de leitura recente no UC | Sem PBIX/PBIP ou link autorizado do indicador correspondente | Vínculo do lado Databricks confirmado. Vínculo Power BI → Databricks pendente. |
+| API de consulta até o resultado | 1.063 ms em uma execução anterior da API de validação | 771, 692, 697, 692 e 740 ms. **Mediana 697 ms**, após uma execução de aquecimento | Sem amostras | A referência anterior é uma observação isolada e veio de outro percurso de consulta. Ganho entre plataformas pendente. |
+| Tempo no motor | Sem série comparável | 252, 253, 196, 202 e 171 ms. **Mediana 202 ms**, via Query History de uma série independente do mesmo SQL | Sem amostras | Tempo de engine registrado para Databricks. O regime de cache não foi confirmado. |
+| Abertura até o valor visível | Sem amostras | O Chrome redirecionou para a tela de login antes de renderizar o cartão | Relatório correspondente indisponível | Tempo de abertura pendente em ambos os destinos. |
+
+O reteste executou apenas o SQL de leitura do rascunho, sem publicar o dashboard. Para preencher as células pendentes, use o link ou arquivo autorizado do indicador original. Exporte o Performance Analyzer do Power BI para a parcela de consulta e cronometre a abertura da mesma interação em cada produto, sob o mesmo perfil, recorte e regime de cache. [Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-performance-analyzer) · [Histórico de consultas Databricks](https://docs.databricks.com/aws/en/sql/user/queries/query-history)
