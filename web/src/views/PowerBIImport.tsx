@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { powerBIMaxFile, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { powerBIMaxFile, type PowerBIAnalysis, type PowerBIValidation } from '../../../shared/power-bi-migration.ts';
+import { PowerBIGenieDraft } from './PowerBIGenieDraft.tsx';
 import { PowerBIFolder } from './PowerBIFolder.tsx';
 import { PowerBIAssessment } from './PowerBIAssessment.tsx';
 import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
@@ -26,6 +27,7 @@ export function PowerBIImport() {
   const [error, setError] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
   const [reference, setReference] = useState<PowerBIAnalysis['baseline']>();
+  const [validation, setValidation] = useState<PowerBIValidation>();
   const [result, setResult] = useState<PowerBIAnalysis>();
   const exemplo = result?.exemplo;
   const inventario = result?.inventario;
@@ -33,6 +35,7 @@ export function PowerBIImport() {
   async function analisar(origem: 'link' | 'arquivo' | 'exemplo') {
     setBusy(true);
     setResult(undefined);
+    setValidation(undefined);
     setReference(undefined);
     setOriginal('');
     setError('');
@@ -74,7 +77,7 @@ export function PowerBIImport() {
         </div>
       </div>
       <PowerBIFolder disabled={busy || folderBusy} onBusy={setFolderBusy} baixar={baixar} onOpen={(analysis, previous) => {
-        setOriginal(''); setError(''); setReference(previous); setResult(analysis);
+        setOriginal(''); setError(''); setReference(previous); setValidation(undefined); setResult(analysis);
       }} />
       {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
@@ -117,7 +120,12 @@ export function PowerBIImport() {
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}
-      {!folderBusy && result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} />}
+      {!folderBusy && result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} onValidated={setValidation} />}
+      {!folderBusy && result?.baseline && <PowerBIGenieDraft key={result.baseline.id} baseline={result.baseline} baixar={baixar}
+        fabrica={validation?.aibi ? { aibi: validation.aibi, indicador: validation.medida, valor: validation.valor,
+          origem: validation.tabela, referencia: validation.referencia } : exemplo ? { aibi: exemplo.aibi,
+          indicador: exemplo.dados.medida, valor: String(exemplo.dados.totalCentavos / 100),
+          referencia: String(exemplo.dados.totalCentavos / 100) } : undefined} />}
       {exemplo && <section aria-label="Prévia React de pagamentos">
         <h3>{exemplo.dados.pagina} · prévia React</h3>
         <label>Período <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>

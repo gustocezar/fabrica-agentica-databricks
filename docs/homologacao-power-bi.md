@@ -133,6 +133,15 @@ A matriz compara o nome do indicador e sua descrição, quando disponível no mo
 
 Uma divergência aciona uma reconsulta com soma, contagem e nulos. A Fábrica preserva a leitura inicial e a reconsulta. Uma diferença exata de fator 100 aparece como pista de unidade. Se o valor persistir divergente, confira os filtros, o perfil, a unidade, a atualização e o mapeamento da fonte. Selecione a view autorizada corrigida ou informe uma referência com o recorte correto e repita a validação. A exportação JSON preserva as últimas dez execuções da análise aberta no painel. O fluxo deixa os testes de visual e acesso corporativo pendentes até que a evidência seja registrada.
 
+## Gerar rascunho com Genie Code
+
+No painel local, importe o Power BI para criar a baseline e abra **Gerar rascunho com Genie Code**. Se você já validou a medida no Unity Catalog, o painel usa o cartão e a evidência numérica da Fábrica na mesma matriz. Para o piloto **Valor Pago** no `dtd-workspace`, selecione a view sintética `workspace.fabrica_piloto.vw_pagamentos_demo_teams` com `valor_centavos` e a referência de **3.529.400 centavos**. O cartão do exemplo offline usa outra amostra de pagamentos.
+
+1. Selecione um **PBIT** autorizado para gerar o relatório e as metric views. Use **TMDL** quando quiser apenas gerar metric views. Informe o caminho no Volume ou anexe o arquivo no Genie Code. Um PBIX ou PBIP inventariado pela Fábrica ainda precisa de uma entrada compatível para essa rota.
+2. Baixe o pacote com a baseline e o comando. Abra o Genie Code no workspace, revise o catálogo e o esquema e rode o comando. A importação depende de recursos de IA de parceiros habilitados na conta e no workspace. [Importar BI no Genie Code](https://docs.databricks.com/aws/en/dashboards/manage/import-bi)
+3. Exporte a definição do rascunho pela interface do AI/BI e selecione o `.lvdash.json` no painel. Registre o valor realmente observado e a referência da consulta ou do rascunho. A Fábrica lê a estrutura localmente e compara as duas rotas com a baseline. [Exportar dashboards AI/BI](https://docs.databricks.com/aws/en/dashboards/automate/import-export)
+4. Baixe a matriz e use o benchmark da baseline para registrar o tempo por rota. Confira filtros, permissões e linhagem no workspace antes de aprovar o resultado. O título e as contagens são evidências estruturais. A fidelidade semântica exige verificar o valor no mesmo recorte.
+
 ## 3. Registrar o resultado
 
 | Verificação | Resultado esperado | Evidência a registrar |
