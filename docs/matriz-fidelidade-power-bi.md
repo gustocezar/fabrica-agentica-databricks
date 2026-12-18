@@ -120,3 +120,9 @@ A matriz no painel usa o identificador da baseline selecionada. Para este teste,
 | Tempo e permissões | Mesmo método, recorte, unidade e perfis | Série de consulta registrada no reteste acima. | Pendente. Sem amostras e sem perfil verificado nesta rota. |
 
 Os testes locais cobriram o pacote PBIT/TMDL, o vínculo pela baseline e a matriz com valores coincidentes, divergentes e pendentes. A comparação estrutural pode usar um `.lvdash.json` exportado. A observação do valor do Genie Code vem da execução no workspace. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
+
+### Nova tentativa de importação PBIT
+
+O reteste reutilizou a mesma referência estrutural `valor-pago-dtd-validacao`, gerada a partir de `docs/exemplos/power-bi-pagamentos/piloto.pbip`. A impressão SHA-256 do JSON de inventário foi `7ddf7083661267ea1a1fc13fb7d60feb643fefc330524c2a3f2859815cb23abc`. O Lakeview voltou a entregar o rascunho da Fábrica com 1 página, 1 visual e 1 dataset, e o SQL do cartão confirmou **3.529.400 centavos**.
+
+A busca pelo PBIT do cartão não encontrou o arquivo no checkout, em Downloads ou no Volume de homologação `workspace.fabrica_piloto.carga_pagamentos`. O Chrome continuou na tela de login do `dtd-workspace`. A execução do `/importBI`, a inspeção do rascunho nativo e sua comparação numérica permanecem pendentes. Para retomar com a mesma referência, forneça o PBIT exportado do relatório correspondente e autentique a sessão no workspace. [Formatos aceitos pelo Genie Code](https://docs.databricks.com/aws/en/dashboards/manage/import-bi)
