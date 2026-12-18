@@ -4,10 +4,10 @@ import { suggestPowerBITargets } from '../../../shared/power-bi-opportunities.ts
 import { api } from '../api.ts';
 
 type Source = { tabela: string; rotulo: string; coluna: string; minimo: number };
-type Props = { analysis: PowerBIAnalysis; baixar: (name: string, data: string, type: string) => void };
+type Props = { onValidated?: (value: PowerBIValidation | undefined) => void; analysis: PowerBIAnalysis; baixar: (name: string, data: string, type: string) => void };
 const base = '/api/power-bi';
 
-export function PowerBIValidationPanel({ analysis, baixar }: Props) {
+export function PowerBIValidationPanel({ analysis, baixar, onValidated }: Props) {
   const [fontes, setFontes] = useState<Source[]>([]);
   const [medida, setMedida] = useState('');
   const [tabela, setTabela] = useState('');
@@ -38,6 +38,7 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
     setBusy(true);
     setError('');
     setResult(undefined);
+    onValidated?.(undefined);
     setObservados({});
     setAcessos({});
     setTextos({});
@@ -46,6 +47,7 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
         body: { id: analysis.id, medida: Number(medida), tabela, referencia: referencia.trim().replace(',', '.'), exportarHtml, confirmado, consultarOriginal },
       });
       setResult(resposta);
+      onValidated?.(resposta);
       const { aibi, html, ...evidencia } = resposta;
       setHistorico((rows) => [...rows.slice(-9), evidencia]);
     } catch (err) {

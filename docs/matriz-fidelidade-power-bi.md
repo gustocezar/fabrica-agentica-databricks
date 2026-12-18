@@ -106,3 +106,17 @@ O reteste de **17/12/2026** usou a definição do cartão **Valor Pago** em rasc
 | Abertura até o valor visível | Sem amostras | O Chrome redirecionou para a tela de login antes de renderizar o cartão | Relatório correspondente indisponível | Tempo de abertura pendente em ambos os destinos. |
 
 O reteste executou apenas o SQL de leitura do rascunho, sem publicar o dashboard. Para preencher as células pendentes, use o link ou arquivo autorizado do indicador original. Exporte o Performance Analyzer do Power BI para a parcela de consulta e cronometre a abertura da mesma interação em cada produto, sob o mesmo perfil, recorte e regime de cache. [Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-performance-analyzer) · [Histórico de consultas Databricks](https://docs.databricks.com/aws/en/sql/user/queries/query-history)
+
+
+## Rotas Fábrica e Genie Code no workspace-de-homologacao
+
+A matriz no painel usa o identificador da baseline selecionada. Para este teste, a estrutura veio do PBIP sintético de pagamentos. A referência numérica foi a soma de **3.529.400 centavos** na view de homologação, com o mesmo recorte do rascunho AI/BI.
+
+| Critério | Baseline | Rota Fábrica | Rota Genie Code |
+| --- | --- | --- | --- |
+| Estrutura | 1 página e 1 visual | O Lakeview devolveu 1 página, 1 visual de dados e 1 dataset. | Pendente. A interface do workspace solicitou login antes de permitir a geração. |
+| Indicador | Valor Pago | Título encontrado na definição do rascunho. | Pendente de exportar o rascunho produzido pelo Genie Code. |
+| Valor | 3.529.400 centavos | O SQL do cartão retornou 3.529.400 centavos no warehouse real. | Pendente de executar o cartão gerado sob o mesmo recorte. |
+| Tempo e permissões | Mesmo método, recorte, unidade e perfis | Série de consulta registrada no reteste acima. | Pendente. Sem amostras e sem perfil verificado nesta rota. |
+
+Os testes locais cobriram o pacote PBIT/TMDL, o vínculo pela baseline e a matriz com valores coincidentes, divergentes e pendentes. A comparação estrutural pode usar um `.lvdash.json` exportado. A observação do valor do Genie Code vem da execução no workspace. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
