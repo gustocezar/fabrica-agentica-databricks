@@ -71,6 +71,7 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
 
   const numeric = type && /^(?:TINYINT|SMALLINT|INT|INTEGER|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|REAL)(?:\(.*\))?$/i.test(type);
   if (numeric) {
+    const start = performance.now();
     const scalar = await sql.runPowerBI(
       'SELECT CAST(SUM(IDENTIFIER(:coluna)) AS STRING) AS valor, CAST(current_user() AS STRING) AS identidade FROM IDENTIFIER(:objeto) ' +
       'HAVING COUNT(*) >= CAST(:minimo AS BIGINT)',
@@ -78,6 +79,7 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
       ['valor', 'identidade'], 1);
     result.acesso = scalar.status === 'complete'
       ? 'Consulta de leitura concluída com a credencial configurada' : 'Leitura não confirmada. Verifique o acesso e o warehouse.';
+    if (scalar.status === 'complete') result.latenciaConsultaMs = Math.round(performance.now() - start);
     result.identidade = scalar.rows?.[0]?.[1] ?? undefined;
     let value = scalar.rows?.[0]?.[0];
     result.execucao = scalar.statementId;

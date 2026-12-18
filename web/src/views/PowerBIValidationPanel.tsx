@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { normalizePowerBIDecimal, type PowerBIAnalysis, type PowerBIValidation } from '../../../shared/power-bi-migration.ts';
+import { suggestPowerBITargets } from '../../../shared/power-bi-opportunities.ts';
 import { api } from '../api.ts';
 
 type Source = { tabela: string; rotulo: string; coluna: string; minimo: number };
@@ -25,6 +26,8 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
     item.soma ? [{ ...item, index }] : []) ?? [];
   const fonte = fontes.find((item) => item.tabela === tabela);
   const selecionada = medidas.find((item) => String(item.index) === medida);
+
+  const suggested = selecionada?.soma ? suggestPowerBITargets(analysis.inventario, selecionada.soma.tabela, fontes.map((item) => item.tabela)) : [];
 
   useEffect(() => {
     api<{ fontes: Source[] }>(base + '/uc').then((response) => setFontes(response.fontes))
@@ -95,6 +98,7 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
           {fontes.map((item) => <option key={item.tabela} value={item.tabela}>{item.rotulo} · {item.tabela}</option>)}
         </select>
       </label>
+      {suggested.length > 0 && <p>Origem candidata detectada no Power Query M e presente nas fontes permitidas · {suggested.join(', ')}</p>}
       {fonte && selecionada?.soma && <p>{selecionada.soma.tabela}[{selecionada.soma.coluna}] → {fonte.tabela}.{fonte.coluna} · mínimo de {fonte.minimo} linhas.</p>}
       {analysis.referenciaAutomatica && <label><input type="checkbox" checked={consultarOriginal}
         disabled={busy || !!referencia.trim()} onChange={(event) => { setConsultarOriginal(event.target.checked); setResult(undefined); }} />
@@ -118,6 +122,8 @@ export function PowerBIValidationPanel({ analysis, baixar }: Props) {
         <li>Mapeamento confirmado na tela · {result.origem} → {result.tabela}.{result.coluna}</li>
         <li>{result.metadados}</li><li>{result.linhagem}</li><li>{result.acesso}</li>
         {result.identidade && <li>Identidade observada · {result.identidade}</li>}
+        {result.candidatoUC && <li>Candidato do Power Query M coincide com a fonte selecionada · {result.candidatoUC}</li>}
+        {result.latenciaConsultaMs !== undefined && <li>Latência entre envio e resultado da consulta · {result.latenciaConsultaMs} ms</li>}
         {result.execucao && <li>Consulta · {result.execucao}</li>}
         {result.referenciaOrigem && <li>{result.referenciaOrigem}</li>}
         <li>{result.comparacao}</li>

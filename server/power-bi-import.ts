@@ -99,6 +99,8 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         ? await queryPowerBIReference(reference.source.origem_remota, measure.medida, process.env.FABRICA_POWERBI_QUERY_TOKEN)
         : { valor: referencia || undefined, origem: referencia ? 'Captura informada do Power BI' : 'Sem referência do Power BI' };
       const result = await validatePowerBI(sql, measure, target, original.valor ?? '', exportarHtml, original.origem);
+      const origin = reference.source.modelo?.tabelas.find((table) => table.nome === measure.soma?.tabela);
+      result.candidatoUC = origin?.objetos_uc_candidatos?.find((object) => object.toLowerCase() === target.table);
       json(res, 200, result);
     } finally {
       active = false;

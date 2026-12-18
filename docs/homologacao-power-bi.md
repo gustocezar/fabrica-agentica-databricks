@@ -89,6 +89,17 @@ A importação gera automaticamente **Assessment e baseline** no painel. Confira
 
 As assinaturas indicam mudanças de definição, inclusive quando a quantidade não muda. Elas não provam equivalência semântica. A matriz de evolução acompanha versões do inventário Power BI, e a matriz de fidelidade acompanha o que foi validado em AI/BI, React e HTML.
 
+## Planejar melhorias, confirmar a origem e medir ganho
+
+Abra **Assessment e baseline → Melhorias propostas**. O plano usa os sinais observados para sugerir prioridades, ações e critérios de aceite em performance, governança, ontologia e segurança. Para criar um relatório novo, reutilize o mesmo contrato de indicador, unidade, granularidade, dimensões e política de acesso. Para transformar um relatório, use também a baseline e os valores originais como referência.
+
+Quando o Power Query M expõe uma navegação literal de catálogo, esquema e tabela ou view, a Fábrica registra um candidato físico. Na validação de uma medida, o painel destaca candidatos que também estão na lista de fontes permitidas. Confirme o mapeamento, a coluna e o recorte antes de consultar. A evidência registra os metadados visíveis e os eventos de linhagem da coluna no Unity Catalog. Conexões parametrizadas, SQL nativo, aliases e múltiplas origens podem exigir mapeamento manual. Um candidato não confirma que um evento específico veio do relatório Power BI. [Linhagem no Unity Catalog](https://docs.databricks.com/aws/en/admin/system-tables/lineage)
+
+1. No Power BI original, capture tempos com o **Performance Analyzer**. Escolha o indicador, o perfil, os filtros, o volume e as condições de cache. Para abertura, cronometre da ação até o valor ficar visível. Separe o tempo de consulta do tempo de abrir o indicador. [Power BI Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-performance-analyzer)
+2. No assessment, abra **Benchmark de execução e abertura dos indicadores**. Informe de 3 a 30 amostras em milissegundos por indicador, método e cenário. Baixe a baseline com as amostras. A validação do warehouse registra também a latência da API entre o envio e a obtenção do resultado. Para medir somente o motor, obtenha o tempo no histórico de consultas. [Histórico do SQL Warehouse](https://docs.databricks.com/aws/en/compute/sql-warehouse/monitor/queries)
+3. Na versão seguinte, carregue a baseline anterior e registre as novas amostras. Use os mesmos identificadores de cenário e indicador, método e regime de cache. A matriz mostra as medianas e a variação em percentual. Um resultado negativo indica regressão. A homogeneidade dos recortes e perfis depende do protocolo usado no teste.
+4. Confira a paridade de valores e permissões antes de considerar a versão uma melhoria, mesmo se os tempos caírem.
+
 ## Validar uma medida no Unity Catalog pelo painel
 
 Use o painel local. Abra **Times → Importar Power BI**, importe um arquivo ou link e vá até **Validar no Unity Catalog**. O exemplo `docs/exemplos/power-bi-pagamentos/pagamentos.tmdl` permite testar a leitura de um modelo sem layout. Se o Power BI Desktop salvou o modelo em vários TMDL, compacte os arquivos numa pasta ZIP. Um PBIP com PBIR é a melhor entrada para conferir o vínculo entre a medida e o visual.
