@@ -88,3 +88,7 @@ No teste de divergência no warehouse real, a referência sintética em reais (`
 ## Baseline estrutural
 
 A importação gera uma referência versionada para comparar a estrutura em uma nova leitura e vincular a evidência de homologação. No teste com o PBIX público de RLS do PBIXRay, a API local registrou 3 páginas, 122 visuais, 11 tabelas, 68 colunas, 7 relacionamentos, 66 medidas, 25 regras detectadas, 17 filtros, 4 papéis e 173 vínculos de visuais a campos. A contagem de KPIs nativos ficou indisponível nessa leitura. Foi possível reimportar o mesmo exemplo sintético e confirmar que suas assinaturas permaneceram iguais. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)
+
+## Baseline de desempenho
+
+O teste de instrumentação no `workspace-de-homologacao` registrou **1.063 ms** entre o envio da consulta e o resultado de **3.529.400 centavos**. É uma observação do caminho da API. Para declarar ganho, compare as medianas de pelo menos três amostras por versão, usando o mesmo cenário e método. Registre a abertura do indicador em uma série própria. Os testes do comparador cobrem ganho, regressão e recusa de comparar cenas incompatíveis. [Roteiro de benchmark](homologacao-power-bi.md#planejar-melhorias-confirmar-a-origem-e-medir-ganho)

@@ -14,7 +14,7 @@ export type PowerBIInventory = {
   origem_remota?: { workspace: string; dataset: string } | null;
   linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
   modelo: null | {
-    tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[] }[];
+    tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[]; objetos_uc_candidatos?: string[] }[];
     referencias_dax: { tabela: string; medida: string; descricao?: string; assinatura?: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
     relacionamentos: Record<string, unknown>[];
     papeis: string[];
@@ -36,6 +36,8 @@ export type PowerBIValidation = {
   acesso: string;
   identidade?: string;
   execucao?: string;
+  latenciaConsultaMs?: number;
+  candidatoUC?: string;
   referencia?: string;
   referenciaOrigem?: string;
   descricao?: string;

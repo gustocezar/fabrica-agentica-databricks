@@ -1,3 +1,5 @@
+import { PowerBIBenchmark } from './PowerBIBenchmark.tsx';
+import { powerBIBenchmarkKey, type PowerBIBenchmark as Sample } from '../../../shared/power-bi-benchmark.ts';
 import { useState } from 'react';
 import { assessmentTotal, comparePowerBIBaselines, readPowerBIBaseline,
   type PowerBIBaseline } from '../../../shared/power-bi-assessment.ts';
@@ -6,6 +8,7 @@ type Props = { baseline: PowerBIBaseline; previous?: PowerBIBaseline; baixar: (n
 
 export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
   const [reference, setReference] = useState<PowerBIBaseline | undefined>(previous);
+  const [benchmarks, setBenchmarks] = useState<Sample[]>(baseline.benchmarks ?? []);
   const [error, setError] = useState('');
   const comparison = reference && comparePowerBIBaselines(reference, baseline);
 
@@ -41,8 +44,20 @@ export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
         </details>}</td>
       </tr>)}</tbody>
     </table></div>
+    {baseline.propostas && <details>
+      <summary>Melhorias propostas</summary>
+      <div className="payment-table-scroll"><table className="table payment-evidence-table">
+        <thead><tr><th>Área</th><th>Prioridade</th><th>Sinal</th><th>Proposta</th><th>Como validar</th></tr></thead>
+        <tbody>{baseline.propostas.map((p) => <tr key={p.area}><th scope="row">{p.area}</th>
+          <td>{p.prioridade}</td><td>{p.sinal}</td><td>{p.proposta}</td><td>{p.aceite}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </details>}
+    <PowerBIBenchmark baselineId={baseline.id} samples={benchmarks} reference={reference?.benchmarks}
+      baixar={baixar} onSave={(sample) => setBenchmarks((previous) => [...previous.filter((row) =>
+        row.destino !== sample.destino || powerBIBenchmarkKey(row) !== powerBIBenchmarkKey(sample)).slice(-99), sample])} />
     <div className="row wrap">
-      <button type="button" className="btn" onClick={() => baixar('baseline-power-bi.json', JSON.stringify(baseline, null, 2), 'application/json')}>
+      <button type="button" className="btn" onClick={() => baixar('baseline-power-bi.json', JSON.stringify({ ...baseline, benchmarks }, null, 2), 'application/json')}>
         Baixar baseline Power BI
       </button>
       <label>Comparar com baseline anterior

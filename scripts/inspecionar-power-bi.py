@@ -274,6 +274,18 @@ def navigation_candidates(expression):
     return [{"nome": name, "tipo": kind} for name, kind in steps[:100]]
 
 
+def physical_candidate(steps):
+    if len(steps) != 3 or [step["tipo"].lower() for step in steps][1] != "schema":
+        return None
+    kinds = [step["tipo"].lower() for step in steps]
+    names = [step["nome"] for step in steps]
+    if kinds[0] in {"database", "catalog"} and kinds[2] in {"table", "view"} and all(
+        re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII) for name in names
+    ):
+        return ".".join(names)
+    return None
+
+
 def definition_digest(value):
     if value is None or value == "":
         return None
@@ -311,10 +323,15 @@ def model_inventory(data):
     for table in model.get("tables", []):
         connectors = set()
         candidates = []
+        objects = set()
         for partition in table.get("partitions", []):
             expression = partition.get("source", {}).get("expression", "")
             connectors.update(connector_names(expression))
-            candidates.extend(navigation_candidates(expression))
+            steps = navigation_candidates(expression)
+            candidates.extend(steps)
+            object_name = physical_candidate(steps)
+            if object_name:
+                objects.add(object_name)
         for partition in table.get("partitions", []):
             source = partition.get("source", {})
             if source.get("expression"):
@@ -326,7 +343,8 @@ def model_inventory(data):
             if measure.get("kpi"):
                 kpis.append(inventory_rule("KPI nativo", table.get("name"), measure.get("name"), measure["kpi"]))
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
-                       "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates})
+                       "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates,
+                       "objetos_uc_candidatos": sorted(objects)})
     for role in model.get("roles", []):
         for rule in role.get("tablePermissions", []):
             if rule.get("filterExpression"):
@@ -347,7 +365,7 @@ def pbix_binary_model(source):
     from pbixray import PBIXRay
     model = PBIXRay(source)
     table_names = [str(table) for table in model.tables]
-    tables = {name: {"nome": name, "colunas": [], "medidas": [], "conectores": [], "navegacao_m": []} for name in table_names}
+    tables = {name: {"nome": name, "colunas": [], "medidas": [], "conectores": [], "navegacao_m": [], "objetos_uc_candidatos": []} for name in table_names}
     for row in model.schema.to_dict("records"):
         if row["TableName"] in tables:
             tables[row["TableName"]]["colunas"].append(row["ColumnName"])
@@ -361,7 +379,12 @@ def pbix_binary_model(source):
         if row["TableName"] in tables:
             current = tables[row["TableName"]]["conectores"]
             tables[row["TableName"]]["conectores"] = sorted(set(current + connector_names(row["Expression"])))
-            tables[row["TableName"]]["navegacao_m"].extend(navigation_candidates(row["Expression"]))
+            entry = tables[row["TableName"]]
+            steps = navigation_candidates(row["Expression"])
+            entry["navegacao_m"].extend(steps)
+            object_name = physical_candidate(steps)
+            if object_name and object_name not in entry["objetos_uc_candidatos"]:
+                entry["objetos_uc_candidatos"].append(object_name)
     relationships = [{"fromTable": r["FromTableName"], "fromColumn": r["FromColumnName"],
                       "toTable": r["ToTableName"], "toColumn": r["ToColumnName"]}
                      for r in model.relationships.to_dict("records")]

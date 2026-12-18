@@ -1,3 +1,5 @@
+import { readPowerBIBenchmark, type PowerBIBenchmark } from './power-bi-benchmark.ts';
+import { planPowerBIOpportunities, type PowerBIOpportunity } from './power-bi-opportunities.ts';
 import type { PowerBIInventory } from './power-bi-migration.ts';
 
 export type AssessmentRule = { tipo: string; tabela?: string | null; nome: string; assinatura?: string | null };
@@ -11,6 +13,8 @@ export type PowerBIBaseline = {
   origem: string;
   secoes: Section[];
   lacunas: string[];
+  propostas?: PowerBIOpportunity[];
+  benchmarks?: PowerBIBenchmark[];
 };
 
 function item(keys: unknown[], description: string, signature?: string | null): Item {
@@ -48,6 +52,9 @@ export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: s
         JSON.stringify([v.tipo, v.posicao, v.campos]))))),
     section('tabelas', 'Tabelas', model?.tabelas.map((t) => item([t.nome], t.nome)), modelCoverage),
     section('colunas', 'Colunas', model?.tabelas.flatMap((t) => t.colunas.map((c) => item([t.nome, c], t.nome + '[' + c + ']'))), modelCoverage),
+    section('origens-databricks', 'Origens Databricks detectadas', model?.tabelas.filter((t) => t.conectores.length)
+      .map((t) => item([t.nome], t.nome + ' · ' + t.conectores.join(', ') +
+        (t.objetos_uc_candidatos?.length ? ' → ' + t.objetos_uc_candidatos.join(', ') : ' · candidato físico pendente'))), 'parcial'),
     section('joins', 'Relacionamentos / joins do modelo', model?.relacionamentos.map((r) => {
       const endpoints = [r.fromTable, r.fromColumn, r.toTable, r.toColumn];
       return item(endpoints, String(r.fromTable) + '[' + String(r.fromColumn) + '] → ' + String(r.toTable) + '[' + String(r.toColumn) + ']',
@@ -63,7 +70,7 @@ export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: s
       item([l.pagina, l.visual, l.tabela, l.campo, l.tipo], l.visual + ' → ' + l.tabela + '[' + l.campo + ']')) : undefined, 'parcial'),
     section('marcadores', 'Marcadores', allPages ? inventory.marcadores.map((b) => item([b], b)) : undefined, 'parcial'),
   ];
-  return { versao: 1, id, criadoEm, origem, secoes: sections, lacunas: inventory.lacunas };
+  return { versao: 1, id, criadoEm, origem, secoes: sections, lacunas: inventory.lacunas, propostas: planPowerBIOpportunities(inventory) };
 }
 
 export function assessmentTotal(section?: Section) {
@@ -92,6 +99,8 @@ export function comparePowerBIBaselines(reference: PowerBIBaseline, current: Pow
 export function readPowerBIBaseline(value: unknown): PowerBIBaseline | undefined {
   if (typeof value !== 'object' || !value) return;
   const v = value as PowerBIBaseline;
+  if (v.benchmarks !== undefined && (!Array.isArray(v.benchmarks) || v.benchmarks.length > 100 ||
+      !v.benchmarks.every(readPowerBIBenchmark))) return;
   const text = (input: unknown) => typeof input === 'string';
   if (v.versao !== 1 || !text(v.id) || !text(v.origem) || !text(v.criadoEm) ||
       !Array.isArray(v.lacunas) || !v.lacunas.every(text) || !Array.isArray(v.secoes) || v.secoes.length > 30 ||

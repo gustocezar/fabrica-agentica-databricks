@@ -106,6 +106,8 @@ class PowerBIInspection(unittest.TestCase):
             {"nome": "lancamentos", "tipo": "Table"},
         ])
         self.assertEqual(model["referencias_dax"][0]["referencias"], ["Pagamentos[valor]"])
+        self.assertEqual(model["tabelas"][0]["objetos_uc_candidatos"], ["finance.pagamentos.lancamentos"])
+        self.assertIsNone(pbi.physical_candidate(model["tabelas"][0]["navegacao_m"] * 2))
         self.assertNotIn("private-path", json.dumps(model))
 
     def test_pbip_links_visual_to_measure_and_model(self):
