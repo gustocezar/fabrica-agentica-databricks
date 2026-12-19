@@ -14,6 +14,8 @@ Se a fonte aparecer indisponível, confira a autorização do Databricks App, o 
 
 ## Homologar Power BI no painel local
 
+Consulte a [revisão do harness do piloto](harness-power-bi.md) para ver os formatos de entrega, os gates propostos e o roteiro de execução com Copilot no VS Code.
+
 Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). Rode `npm ci`, `npm run build` e `npm start`, e abra **Times → Importar Power BI**. O [roteiro do piloto](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) detalha a configuração do warehouse, da identidade e das fontes autorizadas.
 
 1. Clique em **Testar com pagamentos** para conferir a prévia React e os downloads. Em seguida, importe um PBIX, PBIT, TMDL, ZIP de TMDL ou link autenticado de um relatório autorizado. Use PBIX, PBIT ou link quando precisar da definição visual. Quando tiver várias versões, escolha **Pasta de relatórios**, abra o assessment do arquivo escolhido e compare com a baseline de referência. Baixe a baseline para validar novamente em outro momento. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)

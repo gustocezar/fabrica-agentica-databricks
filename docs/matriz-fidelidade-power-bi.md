@@ -126,3 +126,18 @@ Os testes locais cobriram o pacote PBIT/TMDL, o vínculo pela baseline e a matri
 O reteste reutilizou a mesma referência estrutural `valor-pago-baseline-sintetica`, gerada a partir de `docs/exemplos/power-bi-pagamentos/piloto.pbip`. A impressão SHA-256 do JSON de inventário foi `7ddf7083661267ea1a1fc13fb7d60feb643fefc330524c2a3f2859815cb23abc`. O Lakeview voltou a entregar o rascunho da Fábrica com 1 página, 1 visual e 1 dataset, e o SQL do cartão confirmou **3.529.400 centavos**.
 
 A busca pelo PBIT do cartão não encontrou o arquivo no checkout, em Downloads ou no Volume de homologação `exemplo.piloto.pagamentos`. O Chrome continuou na tela de login do `workspace-de-homologacao`. A execução do `/importBI`, a inspeção do rascunho nativo e sua comparação numérica permanecem pendentes. Para retomar com a mesma referência, forneça o PBIT exportado do relatório correspondente e autentique a sessão no workspace. [Formatos aceitos pelo Genie Code](https://docs.databricks.com/aws/en/dashboards/manage/import-bi)
+
+### Execução com PBIT sintético
+
+O PBIT original não estava disponível nas origens verificadas. O reteste usou `Valor_Pago_baseline_sintetico.pbit`, um pacote de metadados montado para o piloto, sem linhas embutidas e sem exportação pelo Power BI Desktop. O inventário local confirmou uma página, o cartão **Valor Pago** e a referência à view sintética. O arquivo está em `/Volumes/workspace/exemplo_sintetico/carga_pagamentos/` e tem SHA-256 `671c39a66b50e6d55244b68dc9e934d7eb63ff0408a7f61e60fb962b2fd92292`.
+
+A referência foi a mesma baseline `valor-pago-baseline-sintetica`. O Lakeview confirmou que a Fábrica mantém uma página, um contador e um dataset. O SQL extraído do contador, com `HAVING COUNT(*) >= 10`, retornou **3.529.400 centavos** no warehouse do piloto (consulta `[IDENTIFICADOR REMOVIDO]`). O Chrome abriu o rascunho e exibiu **3,53 mi** no cartão **Valor Pago**. O valor exato vem do SQL, pois a interface abrevia a escala. [Rascunho da Fábrica](https://workspace-exemplo.invalid/)
+
+| Critério | Baseline | Fábrica | Genie Code `/importBI` |
+| --- | --- | --- | --- |
+| Página e indicador | Uma página e um cartão **Valor Pago** | Uma página **Homologação Power BI** e um contador **Valor Pago**. | Inventário do PBIT confirmou uma página **Pagamentos** e um cartão **Valor Pago**. Estrutura do rascunho pendente. |
+| Linhagem e medida | Soma de `valor_centavos` na view sintética do Unity Catalog | Definição do dataset aponta para a view e aplica um mínimo de dez linhas. | Inventário confirmou a origem Databricks e mapeou `SUM(Pagamentos[valor])` para a soma de `valor_centavos`. Validação do dataset do rascunho pendente. |
+| Valor exato | 3.529.400 centavos | 3.529.400 centavos, diferença zero. | A consulta de controle sem o mínimo retornou 3.529.400 centavos em 17 linhas, com 15 valores preenchidos. Resultado independente da rota Genie, cujo cartão permanece pendente. |
+| Permissões e tempos | Mesmo perfil, recorte e método | A abertura do cartão foi confirmada com o perfil autorizado. | Comparativo pendente de rascunho, amostras equivalentes e perfil restrito. |
+
+O `/importBI` carregou a skill, abriu o PBIT e confirmou uma tabela, uma medida, uma página, um cartão e zero relacionamentos. O Genie relatou erro de persistência da saída ao tentar criar a metric view. A retomada repetiu leituras de contexto e foi interrompida. A tentativa com dataset SQL direto também entrou em repetição, sem chegar à criação. A listagem do Lakeview confirmou apenas os rascunhos anteriores. A consulta de controle foi `[IDENTIFICADOR REMOVIDO]`. A fidelidade numérica, a renderização do rascunho Genie e a comparação com o Power BI corporativo permanecem pendentes.
