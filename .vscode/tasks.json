@@ -1,0 +1,14 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Fábrica: pagamentos em checkout limpo",
+      "dependsOrder": "sequence",
+      "dependsOn": ["Fábrica: bootstrap", "Fábrica: doctor", "Fábrica: verify"],
+      "problemMatcher": []
+    },
+    { "label": "Fábrica: bootstrap", "type": "npm", "script": "bootstrap", "problemMatcher": [] },
+    { "label": "Fábrica: doctor", "type": "npm", "script": "doctor", "problemMatcher": [] },
+    { "label": "Fábrica: verify", "type": "npm", "script": "verify", "problemMatcher": [] }
+  ]
+}

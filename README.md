@@ -6,6 +6,8 @@ Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os 
 
 A galeria de homologação roda no `workspace-de-homologacao` sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A versão publicada no GitHub é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
 
+Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
+
 ## Fluxo do projeto
 
 ```mermaid

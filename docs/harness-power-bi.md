@@ -16,7 +16,7 @@ Para o piloto atual, descompacte a entrega corporativa em uma pasta local aprova
 
 ## Gates e autonomia
 
-No PR #58 o GitHub Actions tem um job sequencial em Ubuntu que instala Node e tmux, roda npm ci, typecheck, build e testes Node com diretórios isolados. Há testes Python próprios, executados separadamente. Esse job comprova regressão local do software. As etapas de migração ainda dependem de ações no painel e de evidências externas. Os gates abaixo são proposta e devem compartilhar um manifesto com versão, identificador da baseline, hash do artefato, recorte, unidade, status e apontador para a evidência. [Workflow atual](../.github/workflows/ci.yml)
+O GitHub Actions chama o mesmo `npm run verify` usado no terminal. O job instala Node, Python, tmux e Chromium, executa os gates em sequência e conserva o manifesto. O piloto sintético cobre a baseline, a reconstrução em AI/BI, React e HTML, a homologação local e a entrega dos arquivos. Power BI corporativo, Unity Catalog, perfis de acesso e publicação ficam com estado pendente no manifesto. A tabela descreve os critérios do fluxo completo. [Workflow](../.github/workflows/ci.yml)
 
 | Gate | Prova produzida | Condição para seguir |
 | --- | --- | --- |
@@ -31,9 +31,19 @@ Autonomia proposta: retry com limite para falha temporária, checkpoint por etap
 
 ## Bootstrap local, Copilot e CI
 
-Usar um script Node versionado como ponto de entrada, com npm scripts para oferecer os mesmos comandos no Windows, macOS e Linux. Um Makefile pode ser uma conveniência futura. Proposta de interface: `npm run bootstrap` instala dependências fixadas no projeto e prepara um venv local quando solicitado. `npm run doctor` verifica Node, Python, dependências opcionais e porta. `npm run verify` liga Node, Python, build e smoke de navegador. O perfil Databricks e a configuração do tenant são verificados separadamente no modo de homologação. O CLI e o painel devem compartilhar a configuração já existente. O setup informa a porta efetivamente utilizada e o login fica no fluxo interativo do navegador.
+No checkout do PR #58, use Node.js 24 LTS, npm, Git e Python 3.10+ com SQLite.
 
-No VS Code, usar uma skill curta com instruções no repositório e uma tarefa que chama os comandos npm. Validar a descoberta da skill no Copilot e no Codex. Smoke de PR roda com dados sintéticos sem credenciais. A homologação em ambiente isolado pode rodar em workflow manual com credenciais daquele ambiente e evidências próprias. Confirmar quais checks são obrigatórios na proteção da branch antes de tratá-los como gates de merge. [Agent Skills no VS Code](https://code.visualstudio.com/docs/agent-customization/agent-skills)
+```bash
+npm run bootstrap
+npm run doctor
+npm run verify
+```
+
+- **Bootstrap** instala as versões do lockfile e o Chromium do Playwright no checkout. Em Linux, `npm run bootstrap -- --with-browser-deps` também instala as bibliotecas de sistema do navegador. O CI usa essa opção.
+- **Doctor** valida o executável Python, inicia o Chromium e testa a porta local. Se 4777 estiver ocupada, configure `FABRICA_PORT` com uma porta livre. Use `FABRICA_POWERBI_PYTHON` se o Python não estiver disponível pelo nome padrão. A ausência de tmux é indicada no relatório. No CI, o tmux é obrigatório.
+- **Verify** passa por ambiente, typecheck, build, suites Node e Python, baseline no painel, reconstrução, conferência do total e dos dois períodos no navegador, e entrega local. O teste SQLite da suíte Python executa a consulta do artefato AI/BI. Cada execução abre o painel local numa porta temporária e em diretórios isolados. Se um gate falhar, os seguintes ficam pendentes e o processo retorna erro. O manifesto fica em `.fabrica/evidencias/verify-*/manifesto.json`, ao lado dos artefatos sintéticos.
+
+No VS Code, execute a tarefa **Fábrica: pagamentos em checkout limpo** pelo menu **Tasks: Run Task**, ou peça ao Copilot em modo agente para executar a mesma sequência. No Codex, use a mesma solicitação. Para comparar execuções, use a mesma revisão e compare `baseline.resultado`, `reconstrucao.resultado` e `homologacaoLocal.resultado` no manifesto. A assinatura estrutural exclui o ID e o horário gerados em cada importação. [Agent Skills no VS Code](https://code.visualstudio.com/docs/agent-customization/agent-skills)
 
 ## O que aproveitar dos projetos
 

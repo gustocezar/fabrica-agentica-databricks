@@ -209,9 +209,10 @@ describe('sessões tmux: morte, colagem e captura', { skip: SKIP }, () => {
   test('listPanes marca o painel morto e o código de saída', async () => {
     newSession('morre-1', "sh -c 'sleep 1; exit 3'");
     raw(['set-option', '-t', 'morre-1', 'remain-on-exit', 'on']);
-    assert.ok(await until(async () => (await listPanes()).get('morre-1')?.dead === true, 6000), 'painel deveria morrer');
-    const pane = (await listPanes()).get('morre-1')!;
-    assert.equal(pane.exitStatus, 3);
+    assert.ok(await until(async () => {
+      const pane = (await listPanes()).get('morre-1');
+      return pane?.dead === true && pane.exitStatus === 3;
+    }, 6000), 'o tmux deveria registrar a morte e o código de saída');
     await killSession('morre-1');
   });
 
