@@ -163,10 +163,19 @@ def local_parts(path):
     if path.suffix.lower() not in {".pbix", ".pbit"}:
         raise ValueError("Indique um .pbix, .pbit, .pbip, .tmdl, ZIP de TMDL, diretório .Report ou link suportado.")
     with ZipFile(path) as archive:
-        selected = [item for item in archive.infolist() if metadata_part(item.filename)]
-        if sum(item.file_size for item in selected) > LIMIT:
+        selected = {}
+        for item in archive.infolist():
+            name = item.filename
+            # The enhanced PBIR definition is packaged under Report/ in PBIX and PBIT.
+            if name.startswith("Report/definition/") or name == "Report/definition.pbir":
+                name = name.removeprefix("Report/")
+            if metadata_part(name) or name == "Connections":
+                if name in selected:
+                    raise ValueError("Há uma definição de relatório duplicada no pacote.")
+                selected[name] = item
+        if sum(item.file_size for item in selected.values()) > LIMIT:
             raise ValueError("As definições compactadas excedem o limite de leitura.")
-        return {item.filename: archive.read(item) for item in selected}, "DataModel" in archive.namelist()
+        return {name: archive.read(item) for name, item in selected.items()}, "DataModel" in archive.namelist()
 
 
 def visual_position(item):
@@ -422,6 +431,23 @@ def browser_token(tenant_id, client_id):
     return token
 
 
+def has_remote_model(parts):
+    reference = json_object(parts.get("definition.pbir", b"{}")).get("datasetReference") or {}
+    if reference.get("byConnection") is not None:
+        return True
+    # Connections is optional. Preserve the layout if the package has an unknown form.
+    if "Connections" in parts:
+        try:
+            artifacts = json_object(parts["Connections"]).get("RemoteArtifacts")
+        except ValueError:
+            return False
+        return isinstance(artifacts, list) and any(
+            isinstance(item, dict) and isinstance(item.get("DatasetId"), str) and re.fullmatch(GUID, item["DatasetId"])
+            for item in artifacts
+        )
+    return False
+
+
 def inspect(source, token=None):
     gaps = []
     binary = False
@@ -457,6 +483,8 @@ def inspect(source, token=None):
             gaps.append("Modelo binário PBIX. Instale PBIXRay no Python configurado para extrair os metadados.")
         except Exception:
             gaps.append("PBIXRay não conseguiu extrair os metadados deste modelo binário.")
+    elif model is None and has_remote_model(parts):
+        gaps.append("O relatório referencia um modelo semântico remoto. Use uma definição autorizada do modelo para examinar medidas e fontes.")
     elif model is None:
         gaps.append("Modelo binário PBIX exige extrator específico." if binary else "Definição semântica TMSL indisponível.")
     if legacy:

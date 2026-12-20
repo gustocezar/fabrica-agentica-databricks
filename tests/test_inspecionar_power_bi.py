@@ -41,6 +41,34 @@ class PowerBIInspection(unittest.TestCase):
         self.assertTrue(any("binário PBIX" in gap for gap in result["lacunas"]))
         self.assertNotIn("dados privados", json.dumps(result))
 
+    def test_enhanced_pbir_in_thin_pbix_and_pbit(self):
+        project = SCRIPT.parents[1] / "docs" / "exemplos" / "power-bi-pagamentos"
+        definition = next(project.glob("*.Report")) / "definition"
+        with tempfile.TemporaryDirectory() as directory:
+            for extension in ("pbix", "pbit"):
+                with self.subTest(extension=extension):
+                    package = Path(directory) / f"piloto.{extension}"
+                    with ZipFile(package, "w") as archive:
+                        if extension == "pbix":
+                            archive.writestr("Connections", as_bytes({
+                                "Connections": [{"ConnectionString": "host-sintetico"}],
+                                "RemoteArtifacts": [{"DatasetId": MODEL}],
+                            }))
+                        else:
+                            archive.writestr("Report/definition.pbir", as_bytes({
+                                "datasetReference": {"byConnection": {"connectionString": "host-sintetico"}}
+                            }))
+                        for entry in definition.rglob("*.json"):
+                            archive.write(entry, "Report/definition/" + entry.relative_to(definition).as_posix())
+                    result = pbi.inspect(str(package))
+                    self.assertTrue(result["layout_disponivel"])
+                    self.assertEqual(result["paginas"][0]["nome"], "Pagamentos")
+                    self.assertEqual(result["linhagem_visual"][0]["campo"], "Valor Pago")
+                    self.assertIsNone(result["modelo"])
+                    self.assertTrue(any("modelo semântico remoto" in gap for gap in result["lacunas"]))
+                    self.assertNotIn("host-sintetico", json.dumps(result))
+                    self.assertNotIn(MODEL, json.dumps(result))
+
     def test_legacy_query_resolves_local_alias(self):
         query = {
             "From": [{"Name": "p", "Entity": "Pagamentos"}],
