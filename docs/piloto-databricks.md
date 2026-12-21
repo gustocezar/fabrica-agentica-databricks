@@ -90,10 +90,10 @@ No painel local, **Times → Relatório HTML de dados → Tabelas autorizadas** 
   {
     "table": "exemplo.piloto.pagamentos",
     "label": "Movimentos financeiros",
-    "dimensions": [{"column": "tipo_movimento", "label": "tipo de movimento"}],
-    "amount": {"column": "valor_pago", "label": "Soma de valor pago"},
-    "minimumGroup": 5,
-    "dateKey": {"column": "data_movimento_sk", "label": "Data do movimento"}
+    "dimensions": [{"column": "tipo", "label": "tipo de movimento"}],
+    "amount": {"column": "valor", "label": "Soma de valor pago"},
+    "minimumGroup": 2,
+    "dateKey": {"column": "dia", "label": "Data do movimento"}
   }
 ]
 ```
@@ -104,14 +104,14 @@ O dashboard React permite buscar e ordenar os grupos da captura. O HTML baixado 
 
 No dashboard React, marque **Comparar com outro período**, selecione as datas dos dois intervalos e clique em **Atualizar dados**. A comparação permite alternar entre quantidade e valor agregado e buscar grupos tanto no painel quanto no HTML offline. A variação é a diferença dividida pelo valor absoluto do período base. Quando o valor base é zero ou o grupo não aparece em um período, a variação aparece como indisponível. O mínimo configurado é aplicado a cada período.
 
-Na fonte Unity Catalog com filtro por data, inclua os intervalos no pedido usando datas ISO. Exemplo: “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.” As datas são inclusivas e podem ser ajustadas no painel após a primeira consulta.
+Na fonte Unity Catalog com filtro por data, inclua os intervalos no pedido usando datas ISO. Exemplo: “Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-01-01 a 2026-01-31, comparando com 2026-02-01 a 2026-02-28.” As datas são inclusivas e podem ser ajustadas no painel após a primeira consulta.
 
 A galeria oferece **Visão executiva**, **Análise por grupo** e **Apresentação**. Nos três layouts, escolha entre barras e pontos e alterne entre quantidade e valor sem consultar novamente o warehouse. A prévia e o HTML baixado abrem com o layout, gráfico e métrica escolhidos. O arquivo usa os agregados da revisão verificada e mantém os controles de visualização e os slides offline.
 
 
 ## Galeria publicada no workspace de homologação
 
-Abra a [galeria sem Claude](https://workspace-exemplo.invalid/) e autentique-se com a conta autorizada no `workspace-de-homologacao`. O piloto usa `exemplo.piloto.pagamentos`. A captura contém somente `tipo_movimento`, `data_movimento_sk` e `valor_pago` de outubro e novembro de 2026.
+Abra a galeria no endereço da instância que você implantou para o teste e autentique-se com a conta autorizada. Configure a fonte, a dimensão, a medida e a coluna de data para a sua amostra sintética.
 
 - **No React**, use **Atualizar dados** para consultar outro intervalo dentro da captura ou repetir a consulta.
 - **No HTML baixado**, explore os agregados salvos e use **Modo apresentação**. Para renovar os dados, volte à galeria publicada e faça uma nova consulta.
