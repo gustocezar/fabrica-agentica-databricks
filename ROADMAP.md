@@ -8,7 +8,7 @@ Legenda: ✅ feito · 🟡 parcial · 🔜 próxima onda · 🗓️ depois · �
 | Estado | Entrega |
 |---|---|
 | Integrado na `main` | Consulta a fontes autorizadas, comparação de períodos, galeria React e HTML interativo offline. |
-| Validado na homologação | Galeria independente no `workspace-de-homologacao`, com OAuth, exportação HTML e paridade com a origem nos dados do piloto. |
+| Validado na homologação | Galeria independente no workspace de homologação, com OAuth, exportação HTML e paridade com a origem nos dados do piloto. |
 | Pendente | Login do Teams CLI no tenant de desenvolvimento, registro e instalação do bot, teste em chat privado e reprodução do deploy da galeria independente a partir do Git. |
 | Após o aceite | Integrar os PRs #53, #54 e #55, nessa ordem. Conferir o CI da `main` e publicar a v1.0.0. |
 
