@@ -90,10 +90,10 @@ No painel local, **Times → Relatório HTML de dados → Tabelas autorizadas** 
   {
     "table": "exemplo.piloto.pagamentos",
     "label": "Movimentos financeiros",
-    "dimensions": [{"column": "tipo_movimento", "label": "tipo de movimento"}],
-    "amount": {"column": "valor_pago", "label": "Soma de valor pago"},
-    "minimumGroup": 5,
-    "dateKey": {"column": "data_movimento_sk", "label": "Data do movimento"}
+    "dimensions": [{"column": "tipo", "label": "tipo de movimento"}],
+    "amount": {"column": "valor", "label": "Soma de valor pago"},
+    "minimumGroup": 2,
+    "dateKey": {"column": "dia", "label": "Data do movimento"}
   }
 ]
 ```
