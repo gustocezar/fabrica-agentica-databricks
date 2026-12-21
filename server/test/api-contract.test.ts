@@ -612,6 +612,11 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
   const SID = randomUUID();
   const encoded = TMP.replace(/[^a-zA-Z0-9]/g, '-');
   let agentId = '';
+  const waitForSessionState = (open: boolean) => until(async () => {
+    const sessions = (await api('/api/sessions', { headers: auth() })).json as { id: string; agentKey?: string; liveAgentKey?: string }[];
+    const session = sessions.find((item) => item.id === SID);
+    return session?.agentKey === agentId && (open ? session.liveAgentKey === agentId : !session.liveAgentKey);
+  }, 6000);
 
   before(() => {
     const dir = join(CLAUDE_DIR, 'projects', encoded);
@@ -675,6 +680,7 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
 
   test('encerrado, o agente retoma a própria conversa pelo painel (mesmo id, mesmo modo)', async () => {
     assert.equal((await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() })).status, 200);
+    assert.ok(await waitForSessionState(false), 'a lista deveria publicar o encerramento antes da retomada');
     const r = await api(`/api/agents/${agentId}/resume`, { method: 'POST', headers: auth(), body: { prompt: 'continue' } });
     assert.equal(r.status, 200, JSON.stringify(r.json));
     assert.equal(r.json.reused, true);
@@ -688,14 +694,13 @@ describe('sessões: listar e retomar', { skip: SKIP_TMUX }, () => {
   });
 
   test('pela lista, uma conversa encerrada reaproveita o agente que a usou', async () => {
-    await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() });
-    const s = await until(async () => {
-      const x = ((await api('/api/sessions', { headers: auth() })).json as any[]).find((y) => y.id === SID);
-      return !x.liveAgentKey && x.agentKey === agentId;
-    }, 6000);
-    assert.ok(s, 'depois de encerrar, a sessão deveria apontar o agente sem estar aberta');
+    // O store publica o agente retomado no próximo ciclo. Observe esse estado antes
+    // de encerrá-lo para o polling abaixo não aceitar a janela da sessão anterior.
+    assert.ok(await waitForSessionState(true), 'a lista deveria mostrar a sessão retomada antes do encerramento');
+    assert.equal((await api(`/api/agents/${agentId}/kill`, { method: 'POST', headers: auth() })).status, 200);
+    assert.ok(await waitForSessionState(false), 'depois de encerrar, a sessão deveria apontar o agente sem estar aberta');
     const r = await api(`/api/sessions/${SID}/resume`, { method: 'POST', headers: auth(), body: {} });
-    assert.equal(r.status, 201);
+    assert.equal(r.status, 201, JSON.stringify(r.json));
     assert.equal(r.json.reused, true);
     assert.equal(r.json.agent.id, agentId);
   });
