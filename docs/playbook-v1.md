@@ -2,13 +2,13 @@
 
 ## Conferir a galeria
 
-1. Abra a [galeria no Databricks](https://workspace-exemplo.invalid/) e autentique-se com uma conta autorizada no `workspace-de-homologacao`.
+1. Abra a galeria implantada para o seu teste e autentique-se com a identidade autorizada no workspace.
 2. Abra **Tabelas autorizadas · Unity Catalog** e use o pedido abaixo. No painel completo local, entre por **Times → Relatório HTML de dados**.
 3. Use **Interpretar pedido**. Confira a fonte `exemplo.piloto.pagamentos`, a dimensão e os dois períodos. Clique em **Autorizar e conferir**.
 4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Análise por grupo** e **Apresentação**, e teste a troca de métricas e gráficos.
 5. Baixe o HTML, abra com a rede desligada e confira a captura, os filtros e a navegação dos slides.
 
-> Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.
+> Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-01-01 a 2026-01-31, comparando com 2026-02-01 a 2026-02-28.
 
 Se a fonte aparecer indisponível, confira a autorização do Databricks App, o warehouse e as permissões da identidade no Unity Catalog. Se o app estiver parado, inicie pela tela de Apps do workspace e espere o estado **Running**. Para o modo local, use o [guia de configuração](piloto-databricks.md#relatórios-a-partir-de-tabelas-do-unity-catalog).
 
@@ -20,7 +20,7 @@ Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databric
 
 1. Clique em **Testar com pagamentos** para conferir a prévia React e os downloads. Em seguida, importe um PBIX, PBIT, TMDL, ZIP de TMDL ou link autenticado de um relatório autorizado. Use PBIX, PBIT ou link quando precisar da definição visual. Quando tiver várias versões, escolha **Pasta de relatórios**, abra o assessment do arquivo escolhido e compare com a baseline de referência. Baixe a baseline para validar novamente em outro momento. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)
 2. Em **Validar no Unity Catalog**, selecione uma medida `SUM` e confira a coluna autorizada. O painel consulta a fonte inteira. Se o original tiver filtros, selecione uma view autorizada com o mesmo recorte. Use a mesma unidade ao informar o valor de referência, como centavos ou reais.
-3. Revise **Melhorias propostas** e capture a referência no **Benchmark de execução e abertura dos indicadores**. Clique em **Validar no warehouse**. Confira a evidência do catálogo, o histórico de linhagem, o identificador da consulta e a identidade usada. Para reproduzir o teste sintético do warehouse, use o [TMDL de pagamentos](exemplos/power-bi-pagamentos/pagamentos.tmdl) com a view `exemplo.piloto.pagamentos` e a coluna `valor_centavos`. O total esperado é **3.529.400 centavos**.
+3. Revise **Melhorias propostas** e capture a referência no **Benchmark de execução e abertura dos indicadores**. Clique em **Validar no warehouse**. Confira a evidência do catálogo, o histórico de linhagem, o identificador da consulta e a identidade usada. Para uma conferência sintética, use a fixture do painel ou vincule o modelo de pagamentos a uma view fictícia autorizada.
 4. Registre na matriz o valor visto no rascunho AI/BI, na prévia React e no HTML aberto offline, se a exportação estiver autorizada. A evidência de SQL do AI/BI fica registrada como tal até a conferência na interface.
 5. Repita com perfis autorizado e restrito. Registre em cada destino o resultado esperado e o observado. No AI/BI, verifique também a identidade usada para acessar os dados. Preserve relatório e JSON de evidência no ambiente corporativo.
 
@@ -32,7 +32,7 @@ Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visi
 2. Registre e instale o bot de teste para uso pessoal no tenant. Siga o [manual da branch do PR #55](https://github.com/gustocezar/fabrica-agentica-databricks/blob/codex/bot-teams-relatorios/integrations/teams/README.md). Configure o destino HTTPS da galeria e use o secret do ambiente pelo mecanismo de segredos. Mantenha credenciais fora do Git, do chat e das evidências.
 3. Abra um chat privado com o bot e envie o mesmo pedido acima. Confirme o cartão **Abrir dashboard autenticado**.
 4. Abra o botão do cartão, autentique-se, confirme se o pedido foi preenchido e autorize a consulta. Compare os resultados com a spec e exporte o HTML.
-5. Registre data, ambiente, revisão, saída da consulta, referência do chat e resultado da exportação. Guarde no repositório somente a referência das evidências necessárias.
+5. Registre data, ambiente, revisão, saída da consulta, referência do chat e resultado da exportação. Guarde o registro e as evidências em uma pasta privada fora do Git.
 
 Se o CLI mostrar `Not logged in` ou `TDP: not connected`, confirme a conta do tenant no terminal e a política de instalação antes de repetir. Se o cartão abrir um link expirado, peça outro no chat. Se a consulta falhar, confira a autorização e a fonte antes de classificar o teste.
 

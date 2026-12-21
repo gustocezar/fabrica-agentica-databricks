@@ -10,9 +10,9 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 |---|---|
 | Painel completo | A `main` contém o painel de agentes no Mac e o código de implantação no Databricks Apps. A execução de agentes no workspace exige Claude no Unity AI Gateway. |
 | Galeria de relatórios | Comparação por períodos, três layouts, gráficos selecionáveis, exportação HTML e modo apresentação integrados na `main` pelos PRs #51 e #52. |
-| Galeria publicada | A instância de homologação no `workspace-de-homologacao` opera sem Claude. A consulta por OAuth, a exportação e a abertura do pedido cifrado foram verificadas. O empacotamento da galeria isolada ainda precisa ser reproduzível a partir do Git. |
+| Galeria publicada | A galeria de homologação opera sem Claude. A consulta por OAuth, a exportação e a abertura do pedido cifrado foram verificadas. O empacotamento da galeria isolada ainda precisa ser reproduzível a partir do Git. |
 | Entrega por canal | A adaptação para Databricks Apps, a recomendação de destino, a seleção de porta local e o bot estão nos PRs [#53](https://github.com/gustocezar/fabrica-agentica-databricks/pull/53), [#54](https://github.com/gustocezar/fabrica-agentica-databricks/pull/54) e [#55](https://github.com/gustocezar/fabrica-agentica-databricks/pull/55). O bot foi testado com mensagem simulada. |
-| Importação Power BI | Piloto no painel local em homologação no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A verificação de uma medida simples já passou no warehouse do `workspace-de-homologacao`. |
+| Importação Power BI | Piloto no painel local em homologação no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A retomada seletiva após reinício foi verificada com a fixture de pagamentos. |
 | Registro e teste em Teams real | Pendentes. A v1 e a integração dos três PRs dependem desse teste. |
 
 ## Requisitos e critérios de aceite
@@ -40,15 +40,15 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 | Fidelidade visual | Conferir o cartão no rascunho AI/BI, a prévia React e o HTML autorizado aberto offline. Marcar o layout como adaptado enquanto a reconstrução abranger apenas um cartão. |
 | Identidade e publicação | Registrar a identidade efetiva do warehouse e o resultado de acesso em cada destino. Testar perfis autorizado e restrito para avaliar RLS, OLS e políticas Databricks. O painel exporta o rascunho AI/BI e exige autorização explícita para gerar o HTML com o agregado. |
 
-Na view sintética `exemplo.piloto.pagamentos`, o SQL do cartão AI/BI, a prévia React e o HTML offline retornaram **3.529.400 centavos**. O teste confirmou a visibilidade da coluna e um evento de linhagem no Unity Catalog. A validação visual no AI/BI e o teste com perfis corporativos distintos seguem pendentes. O piloto cobre uma soma simples por execução. Fórmulas DAX complexas e a reconstrução completa de páginas e interações permanecem fora do aceite atual. [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
+O ensaio local cobre soma simples, retomada seletiva em dois recortes e paridade React e HTML offline. O cartão AI/BI no workspace e os perfis de acesso exigem homologação própria. [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
 
 ## Dados de referência
 
-Fonte de homologação `exemplo.piloto.pagamentos`, no `workspace-de-homologacao`. É uma captura de `exemplo.piloto.pagamentos` com [VALOR REMOVIDO] linhas e três colunas para os dois períodos de 2026. Os valores a seguir são do grupo `PAGAMENTO`.
+Use uma fonte sintética configurada no workspace de homologação. No exemplo abaixo, o grupo A tem quatro lançamentos fictícios, com valores de 5,00 e 7,00 em janeiro e 6,00 e 9,00 em fevereiro.
 
-| Medida | Outubro | Novembro | Variação relativa a outubro |
+| Medida | Janeiro | Fevereiro | Variação relativa a janeiro |
 |---|---:|---:|---:|
-| Quantidade | [VALOR REMOVIDO] | [VALOR REMOVIDO] | �[PERCENTUAL REMOVIDO] |
-| Soma de valor pago | [VALOR REMOVIDO] | [VALOR REMOVIDO] | �[PERCENTUAL REMOVIDO] |
+| Quantidade | 2 | 2 | 0% |
+| Soma de valor pago | 12,00 | 15,00 | +25% |
 
 O [playbook](playbook-v1.md) descreve o teste e a evidência esperada.

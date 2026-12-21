@@ -122,3 +122,10 @@ O gate de homologação do `npm run verify` exercita os quatro modelos, a aprese
 No resumo de **Apresentação**, escolha Executiva, Mista, Técnica, Storytelling do indicador ou Diagnóstico e exceções. O roteiro usa os dados e filtros da galeria e sugere o grupo com maior variação absoluta comparável. É possível trocar o grupo, informar uma meta para o recorte exibido e escolher se a direção esperada é maior ou menor. O modo de diagnóstico usa um limiar editável, com 20% como ponto de partida. Sem série histórica, a sinalização representa uma variação para investigação.
 
 O roteiro técnico mostra as evidências disponíveis. O storytelling oferece foco em resultado ou risco. Atribuição à meta geral e avaliação da gravidade exigem evidência adicional. Os controles também funcionam na exportação HTML offline. A meta preenchida na interface vale para a sessão de apresentação.
+
+
+## Iniciar o painel local
+
+Abra `Iniciar-Fabrica.command` no macOS, `Iniciar-Fabrica.cmd` no Windows ou execute `npm run iniciar`. O inicializador instala dependências, compila a interface e abre o painel. Ele usa outra porta livre caso a padrão esteja ocupada e mantém a escuta em `127.0.0.1`. Use `npm run iniciar -- --sem-navegador` para abrir o endereço manualmente. Mantenha a janela do inicializador aberta durante o uso.
+
+Node.js 24 LTS com npm e Python 3.10+ com SQLite são pré-requisitos. No Linux, se faltarem as bibliotecas do Chromium, rode `npm run bootstrap -- --with-browser-deps` antes da primeira abertura.

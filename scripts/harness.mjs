@@ -1,11 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode, option] = process.argv.slice(2);
@@ -51,7 +52,7 @@ async function checkPort(port) {
     await once(socket, 'listening');
     return socket.address().port;
   } finally {
-    socket.close();
+    if (socket.listening) await new Promise(resolve => socket.close(resolve));
   }
 }
 
@@ -133,15 +134,105 @@ async function verify(runtime) {
   }
 }
 
+
+async function bootstrap(withDeps) {
+  await runNpm(['ci'], browserEnv);
+  await installBrowser(withDeps);
+}
+function installBrowser(withDeps) {
+  return runNpm(['exec', '--', 'playwright', 'install', '--only-shell', ...(withDeps ? ['--with-deps'] : []), 'chromium'], browserEnv);
+}
+
+function openBrowser(address) {
+  const [program, ...args] = process.platform === 'darwin' ? ['open', address] :
+    process.platform === 'win32' ? ['rundll32.exe', 'url.dll,FileProtocolHandler', address] : ['xdg-open', address];
+  command(program, args).catch(() => console.log('Abra este endereço no navegador: ' + address));
+}
+
+async function startLocal(runtime) {
+  const requested = Number(process.env.FABRICA_PORT ?? 4777);
+  if (!Number.isInteger(requested) || requested < 1 || requested > 65535) {
+    throw new Error('FABRICA_PORT deve ser um inteiro entre 1 e 65535.');
+  }
+  console.log('[1/3] Preparando dependências. A primeira abertura pode levar alguns minutos.');
+  const marker = join(root, 'node_modules', '.fabrica-bootstrap');
+  const lock = await readFile(join(root, 'package-lock.json'));
+  const stamp = createHash('sha256').update(lock).update(process.version + process.platform + process.arch).digest('hex');
+  const ready = await Promise.all([
+    readFile(marker, 'utf8'), access(join(root, 'node_modules', 'vite', 'package.json')),
+    access(join(root, 'node_modules', 'playwright', 'package.json')),
+  ]).then(([value]) => value === stamp).catch(() => false);
+  if (!ready) {
+    await bootstrap(false);
+    await writeFile(marker, stamp);
+  } else {
+    await installBrowser(false);
+  }
+  console.log('[2/3] Preparando a interface.');
+  await runNpm(['run', 'build']);
+
+  const port = await checkPort(requested).catch(error => {
+    if (error.code !== 'EADDRINUSE') throw error;
+    console.log('A porta ' + requested + ' está ocupada. Vou usar outra porta livre.');
+    return checkPort(0);
+  });
+  const address = 'http://127.0.0.1:' + port;
+  const env = { ...process.env, FABRICA_HOST: '127.0.0.1', FABRICA_PORT: String(port),
+    FABRICA_POWERBI_PYTHON: runtime.python };
+  delete env.FABRICA_ON_APPS;
+  delete env.DATABRICKS_APP_PORT;
+  console.log('[3/3] Iniciando a Fábrica.');
+  const child = spawn(process.execPath, ['server/main.ts'], { cwd: root, env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const finished = once(child, 'exit');
+  // A abertura depende da confirmação emitida por este processo e da resposta HTTP do painel.
+  let output = '';
+  let listening = false;
+  child.stdout.on('data', buffer => {
+    process.stdout.write(buffer);
+    if (listening) return;
+    output = (output + buffer).slice(-4096);
+    listening = output.includes('Fábrica Agêntica rodando em ' + address);
+  });
+  const stop = () => { if (child.exitCode === null && child.signalCode === null) child.kill(); };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  try {
+    let available = false;
+    for (let attempt = 0; attempt < 100 && child.exitCode === null && child.signalCode === null; attempt++) {
+      if (listening) {
+        const response = await fetch(address + '/api/bootstrap', { signal: AbortSignal.timeout(500) }).catch(() => null);
+        if (response?.ok && (await response.json().catch(() => null))?.build) {
+          available = true;
+          break;
+        }
+      }
+      await delay(100);
+    }
+    if (!available) throw new Error('O painel não ficou pronto. Confira as mensagens de inicialização.');
+    console.log('Painel pronto: ' + address);
+    console.log('Mantenha esta janela aberta. Para parar, pressione Ctrl+C.');
+    if (option !== '--sem-navegador') openBrowser(address);
+    const [code] = await finished;
+    if (code) process.exitCode = code;
+  } finally {
+    stop();
+    await finished;
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+  }
+}
+
 try {
-  if (!['bootstrap', 'doctor', 'verify'].includes(mode) || process.argv.length > 4 ||
-    (option && !(mode === 'bootstrap' && option === '--with-browser-deps' && process.platform === 'linux'))) {
-    throw new Error('Use npm run bootstrap, npm run doctor ou npm run verify.');
+  if (!['bootstrap', 'doctor', 'verify', 'iniciar'].includes(mode) || process.argv.length > 4 ||
+    (option && !(mode === 'bootstrap' && option === '--with-browser-deps' && process.platform === 'linux') &&
+      !(mode === 'iniciar' && option === '--sem-navegador'))) {
+    throw new Error('Use npm run iniciar, bootstrap, doctor ou verify.');
   }
   const runtime = runtimes();
   if (mode === 'bootstrap') {
-    await runNpm(['ci'], browserEnv);
-    await runNpm(['exec', '--', 'playwright', 'install', '--only-shell', ...(option ? ['--with-deps'] : []), 'chromium'], browserEnv);
+    await bootstrap(Boolean(option));
+  } else if (mode === 'iniciar') {
+    await startLocal(runtime);
   } else if (mode === 'doctor') {
     await doctor(runtime, true);
   } else {

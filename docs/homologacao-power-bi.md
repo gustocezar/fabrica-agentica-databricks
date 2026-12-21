@@ -135,7 +135,7 @@ Uma divergência aciona uma reconsulta com soma, contagem e nulos. A Fábrica pr
 
 ## Gerar rascunho com Genie Code
 
-No painel local, importe o Power BI para criar a baseline e abra **Gerar rascunho com Genie Code**. Se você já validou a medida no Unity Catalog, o painel usa o cartão e a evidência numérica da Fábrica na mesma matriz. Para o piloto **Valor Pago** no `workspace-de-homologacao`, selecione a view sintética `exemplo.piloto.pagamentos` com `valor_centavos` e a referência de **3.529.400 centavos**. O cartão do exemplo offline usa outra amostra de pagamentos.
+No painel local, importe o Power BI para criar a baseline e abra **Gerar rascunho com Genie Code**. Se você já validou a medida no Unity Catalog, o painel usa o cartão e a evidência numérica da Fábrica na mesma matriz. Use uma view fictícia autorizada para o ensaio de pagamentos.
 
 1. Selecione um **PBIT** autorizado para gerar o relatório e as metric views. Use **TMDL** quando quiser apenas gerar metric views. Informe o caminho no Volume ou anexe o arquivo no Genie Code. Um PBIX ou PBIP inventariado pela Fábrica ainda precisa de uma entrada compatível para essa rota.
 2. Baixe o pacote com a baseline e o comando. Abra o Genie Code no workspace, revise o catálogo e o esquema e rode o comando. A importação depende de recursos de IA de parceiros habilitados na conta e no workspace. [Importar BI no Genie Code](https://docs.databricks.com/aws/en/dashboards/manage/import-bi)

@@ -1,6 +1,6 @@
 {
   "name": "fabrica-agentica",
-  "version": "0.2.0",
+  "version": "0.2.1-rc.1",
   "private": true,
   "description": "Painel local para monitorar, criar e orquestrar agentes Claude Code no Mac",
   "type": "module",
@@ -11,6 +11,7 @@
     "bootstrap": "node scripts/harness.mjs bootstrap",
     "doctor": "node scripts/harness.mjs doctor",
     "verify": "node scripts/harness.mjs verify",
+    "iniciar": "node scripts/harness.mjs iniciar",
     "start": "node server/main.ts",
     "dev": "node --watch server/main.ts",
     "dev:web": "vite --config web/vite.config.ts",

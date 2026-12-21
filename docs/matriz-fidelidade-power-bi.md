@@ -30,7 +30,7 @@ Escolha um caminho novo para a saída. No Windows, use `py -3` para Python e `"$
 
 ## Evidência da execução do piloto
 
-O `workspace-de-homologacao` aceitou a definição em rascunho. O SQL do widget retornou 45,05 no Serverless Starter Warehouse. A apresentação do cartão na interface AI/BI ainda precisa ser confirmada. No Chrome, React e HTML exibiram 45,05 no total, 20,00 em janeiro e 25,05 em fevereiro. O HTML passou com a rede desativada. A suíte do Power BI passou com nove testes.
+No Chromium, React e HTML exibiram 45,05 no total, 20,00 em janeiro e 25,05 em fevereiro. A execução offline foi verificada com a rede desativada. O SQL sintético do AI/BI é testado separadamente em SQLite.
 
 ## Matriz de fidelidade
 
@@ -60,30 +60,24 @@ O painel **Validar no Unity Catalog** compara uma soma simples do Power BI com a
 
 [Passos de homologação no Unity Catalog](homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel)
 
-No teste pelo Chrome com um TMDL sintético, o warehouse real do `workspace-de-homologacao` somou **3.529.400 centavos** na view de pagamentos fictícios. O Unity Catalog mostrou a coluna `valor_centavos` como `INT` e um evento de linhagem para ela. O SQL extraído do cartão AI/BI, a prévia React e o HTML aberto sem rede retornaram o mesmo agregado. A interface do cartão AI/BI gerado e os testes de acesso sob perfis diferentes ficam para homologação.
+A homologação em um warehouse autorizado deve registrar separadamente a visibilidade da coluna, a linhagem, a identidade da consulta e o valor em cada destino.
 
 
 ## Reteste AI/BI e comparação de perfis
 
-O rascunho de homologação foi criado no `workspace-de-homologacao` com a definição do cartão **Valor Pago** gerada pelo piloto e a view sintética de pagamentos. Nesta execução, o warehouse voltou a retornar **3.529.400 centavos**. O catálogo confirmou a coluna `valor_centavos` como `INT` e mostrou um evento de linhagem em 16/12/2026. O Lakeview confirmou a criação do rascunho. A consulta à versão publicada indicou que não havia publicação.
+A matriz separa a autorização do dashboard da autorização da consulta. Registre o resultado com as duas identidades do ensaio.
 
-| Verificação | Perfil autorizado | Perfil restrito | Estado da evidência |
-| --- | --- | --- | --- |
-| AI/BI · acesso ao objeto | O CLI autenticado confirmou a ACL do rascunho com `CAN_MANAGE` herdado. | A listagem do workspace retornou um único usuário humano ativo. Nenhuma sessão restrita foi usada no teste. | ACL inspecionada. Comparação entre duas identidades pendente. |
-| AI/BI · leitura no Unity Catalog | A consulta autorizada ao warehouse retornou 3.529.400 centavos. | Sem execução sob uma credencial restrita. | Acesso positivo confirmado para a consulta. Negativa de acesso pendente. |
-| AI/BI · cartão no navegador | O Chrome chegou à confirmação de identidade do Google antes de carregar o dashboard. | Sem sessão de teste. | Renderização pendente. A tela de login não comprova negativa do Unity Catalog. |
-| React · valor da prévia | O teste anterior no Chrome exibiu o mesmo agregado. | Sem teste com um segundo usuário ou backend corporativo. | Valor confirmado para o recorte sintético. Permissões por usuário pendentes. |
-| HTML · captura | O teste anterior, com rede desativada, exibiu o mesmo agregado. | A autorização é verificada no momento da exportação. O arquivo distribuído não reavalia o acesso. | Valor offline confirmado. A política de distribuição precisa ser homologada. |
-
-Para isolar a restrição do Unity Catalog, os dois perfis de teste devem conseguir abrir o mesmo dashboard e usar o warehouse. Em modo de permissões individuais, dê acesso à view sintética apenas ao perfil autorizado. Confirme o cartão positivo e o estado de erro ou acesso negado do perfil restrito. Registre os resultados sob cada sessão. [Permissões de dados de dashboards AI/BI](https://docs.databricks.com/aws/en/dashboards/share/share)
+| Verificação | Perfil autorizado | Perfil restrito |
+| --- | --- | --- |
+| AI/BI · abertura e leitura no Unity Catalog | Confira a abertura e o valor do mesmo cartão. | Registre o resultado de acesso e confirme se o dado restrito é omitido. |
+| React · valor da prévia | Confira o agregado e a identidade efetiva da consulta. | Teste o acesso à mesma fonte com a credencial restrita. |
+| HTML offline · distribuição | Gere a captura somente com a autorização do recorte. | Avalie a política de distribuição, pois o arquivo aberto offline conserva os dados exportados. |
 
 ## Validação com o original e reconsulta
 
 A matriz do painel apresenta três critérios por destino. O indicador usa o nome da medida do modelo, e a descrição é preservada quando fornecida. A linha de valor compara o agregado reconstruído com uma referência do Power BI, obtida pela API quando o contexto padrão é aplicável ou informada a partir de uma captura. Uma matriz sem referência ou sem observação de um destino mantém a respectiva célula pendente. O resultado de permissões continua separado.
 
 Se o valor divergir, a reconsulta mostra se o resultado mudou e registra contagem de linhas e nulos. Uma diferença de escala entre reais e centavos é indicada como hipótese. Para repetir com o recorte ou a fonte corrigida, use o mesmo painel e baixe a evidência da nova execução. [Roteiro de revalidação](homologacao-power-bi.md#comparar-com-o-original-e-revisar-divergências)
-
-No teste de divergência no warehouse real, a referência sintética em reais (`35294`) foi comparada intencionalmente com o agregado em centavos (`3529400`). A reconsulta retornou o mesmo agregado em 17 registros, com dois nulos, e indicou a diferença de fator 100. A repetição com a referência na unidade correta confirmou a paridade da prévia React e da captura HTML. A execução da API Power BI foi coberta por testes simulados. O valor do cartão AI/BI na interface e o teste de acesso com dois perfis continuam pendentes.
 
 ## Dois recortes e retomada seletiva
 
@@ -103,53 +97,8 @@ A importação gera uma referência versionada para comparar a estrutura em uma 
 
 ## Baseline de desempenho
 
-O teste de instrumentação no `workspace-de-homologacao` registrou **1.063 ms** entre o envio da consulta e o resultado de **3.529.400 centavos**. É uma observação do caminho da API. Para declarar ganho, compare as medianas de pelo menos três amostras por versão, usando o mesmo cenário e método. Registre a abertura do indicador em uma série própria. Os testes do comparador cobrem ganho, regressão e recusa de comparar cenas incompatíveis. [Roteiro de benchmark](homologacao-power-bi.md#planejar-melhorias-confirmar-a-origem-e-medir-ganho)
+Compare pelo menos três amostras por versão sob o mesmo recorte, perfil, método e estado de cache. Registre separadamente a duração da consulta e o tempo até o valor aparecer no navegador. Guarde as amostras do ambiente autorizado junto da evidência local. [Roteiro de benchmark](homologacao-power-bi.md#planejar-melhorias-confirmar-a-origem-e-medir-ganho)
 
-## Reteste de consulta, abertura e linhagem
+## Rotas Fábrica e Genie Code
 
-O reteste de **17/12/2026** usou a definição do cartão **Valor Pago** em rascunho no `workspace-de-homologacao`. A consulta extraída do cartão leu `exemplo.piloto.pagamentos` na view sintética, com o limite mínimo de 10 registros da definição. Todas as execuções medidas retornaram **3.529.400 centavos**. O histórico em `system.access.column_lineage` confirmou um evento de leitura para a coluna em 17/12/2026. Esse evento comprova atividade sobre a coluna Databricks. A origem do relatório Power BI correspondente ainda precisa ser verificada.
-
-| Evidência | Baseline anterior | Reteste Databricks AI/BI | Power BI original | Comparação |
-| --- | --- | --- | --- | --- |
-| Valor do indicador | 3.529.400 centavos na view sintética | 3.529.400 centavos em todas as execuções do SQL extraído do cartão | Relatório correspondente indisponível nesta sessão | O valor Databricks coincide com a baseline sintética. |
-| Linhagem | Coluna `valor_centavos` e histórico UC confirmados anteriormente | A definição do cartão referencia a mesma coluna e há evento de leitura recente no UC | Sem PBIX/PBIP ou link autorizado do indicador correspondente | Vínculo do lado Databricks confirmado. Vínculo Power BI → Databricks pendente. |
-| API de consulta até o resultado | 1.063 ms em uma execução anterior da API de validação | 771, 692, 697, 692 e 740 ms. **Mediana 697 ms**, após uma execução de aquecimento | Sem amostras | A referência anterior é uma observação isolada e veio de outro percurso de consulta. Ganho entre plataformas pendente. |
-| Tempo no motor | Sem série comparável | 252, 253, 196, 202 e 171 ms. **Mediana 202 ms**, via Query History de uma série independente do mesmo SQL | Sem amostras | Tempo de engine registrado para Databricks. O regime de cache não foi confirmado. |
-| Abertura até o valor visível | Sem amostras | O Chrome redirecionou para a tela de login antes de renderizar o cartão | Relatório correspondente indisponível | Tempo de abertura pendente em ambos os destinos. |
-
-O reteste executou apenas o SQL de leitura do rascunho, sem publicar o dashboard. Para preencher as células pendentes, use o link ou arquivo autorizado do indicador original. Exporte o Performance Analyzer do Power BI para a parcela de consulta e cronometre a abertura da mesma interação em cada produto, sob o mesmo perfil, recorte e regime de cache. [Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/desktop-performance-analyzer) · [Histórico de consultas Databricks](https://docs.databricks.com/aws/en/sql/user/queries/query-history)
-
-
-## Rotas Fábrica e Genie Code no workspace-de-homologacao
-
-A matriz no painel usa o identificador da baseline selecionada. Para este teste, a estrutura veio do PBIP sintético de pagamentos. A referência numérica foi a soma de **3.529.400 centavos** na view de homologação, com o mesmo recorte do rascunho AI/BI.
-
-| Critério | Baseline | Rota Fábrica | Rota Genie Code |
-| --- | --- | --- | --- |
-| Estrutura | 1 página e 1 visual | O Lakeview devolveu 1 página, 1 visual de dados e 1 dataset. | Pendente. A interface do workspace solicitou login antes de permitir a geração. |
-| Indicador | Valor Pago | Título encontrado na definição do rascunho. | Pendente de exportar o rascunho produzido pelo Genie Code. |
-| Valor | 3.529.400 centavos | O SQL do cartão retornou 3.529.400 centavos no warehouse real. | Pendente de executar o cartão gerado sob o mesmo recorte. |
-| Tempo e permissões | Mesmo método, recorte, unidade e perfis | Série de consulta registrada no reteste acima. | Pendente. Sem amostras e sem perfil verificado nesta rota. |
-
-Os testes locais cobriram o pacote PBIT/TMDL, o vínculo pela baseline e a matriz com valores coincidentes, divergentes e pendentes. A comparação estrutural pode usar um `.lvdash.json` exportado. A observação do valor do Genie Code vem da execução no workspace. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
-
-### Nova tentativa de importação PBIT
-
-O reteste reutilizou a mesma referência estrutural `valor-pago-baseline-sintetica`, gerada a partir de `docs/exemplos/power-bi-pagamentos/piloto.pbip`. A impressão SHA-256 do JSON de inventário foi `7ddf7083661267ea1a1fc13fb7d60feb643fefc330524c2a3f2859815cb23abc`. O Lakeview voltou a entregar o rascunho da Fábrica com 1 página, 1 visual e 1 dataset, e o SQL do cartão confirmou **3.529.400 centavos**.
-
-A busca pelo PBIT do cartão não encontrou o arquivo no checkout, em Downloads ou no Volume de homologação `exemplo.piloto.pagamentos`. O Chrome continuou na tela de login do `workspace-de-homologacao`. A execução do `/importBI`, a inspeção do rascunho nativo e sua comparação numérica permanecem pendentes. Para retomar com a mesma referência, forneça o PBIT exportado do relatório correspondente e autentique a sessão no workspace. [Formatos aceitos pelo Genie Code](https://docs.databricks.com/aws/en/dashboards/manage/import-bi)
-
-### Execução com PBIT sintético
-
-O PBIT original não estava disponível nas origens verificadas. O reteste usou `Valor_Pago_baseline_sintetico.pbit`, um pacote de metadados montado para o piloto, sem linhas embutidas e sem exportação pelo Power BI Desktop. O inventário local confirmou uma página, o cartão **Valor Pago** e a referência à view sintética. O arquivo está em `/Volumes/workspace/exemplo_sintetico/carga_pagamentos/` e tem SHA-256 `671c39a66b50e6d55244b68dc9e934d7eb63ff0408a7f61e60fb962b2fd92292`.
-
-A referência foi a mesma baseline `valor-pago-baseline-sintetica`. O Lakeview confirmou que a Fábrica mantém uma página, um contador e um dataset. O SQL extraído do contador, com `HAVING COUNT(*) >= 10`, retornou **3.529.400 centavos** no warehouse do piloto (consulta `[IDENTIFICADOR REMOVIDO]`). O Chrome abriu o rascunho e exibiu **3,53 mi** no cartão **Valor Pago**. O valor exato vem do SQL, pois a interface abrevia a escala. [Rascunho da Fábrica](https://workspace-exemplo.invalid/)
-
-| Critério | Baseline | Fábrica | Genie Code `/importBI` |
-| --- | --- | --- | --- |
-| Página e indicador | Uma página e um cartão **Valor Pago** | Uma página **Homologação Power BI** e um contador **Valor Pago**. | Inventário do PBIT confirmou uma página **Pagamentos** e um cartão **Valor Pago**. Estrutura do rascunho pendente. |
-| Linhagem e medida | Soma de `valor_centavos` na view sintética do Unity Catalog | Definição do dataset aponta para a view e aplica um mínimo de dez linhas. | Inventário confirmou a origem Databricks e mapeou `SUM(Pagamentos[valor])` para a soma de `valor_centavos`. Validação do dataset do rascunho pendente. |
-| Valor exato | 3.529.400 centavos | 3.529.400 centavos, diferença zero. | A consulta de controle sem o mínimo retornou 3.529.400 centavos em 17 linhas, com 15 valores preenchidos. Resultado independente da rota Genie, cujo cartão permanece pendente. |
-| Permissões e tempos | Mesmo perfil, recorte e método | A abertura do cartão foi confirmada com o perfil autorizado. | Comparativo pendente de rascunho, amostras equivalentes e perfil restrito. |
-
-O `/importBI` carregou a skill, abriu o PBIT e confirmou uma tabela, uma medida, uma página, um cartão e zero relacionamentos. O Genie relatou erro de persistência da saída ao tentar criar a metric view. A retomada repetiu leituras de contexto e foi interrompida. A tentativa com dataset SQL direto também entrou em repetição, sem chegar à criação. A listagem do Lakeview confirmou apenas os rascunhos anteriores. A consulta de controle foi `[IDENTIFICADOR REMOVIDO]`. A fidelidade numérica, a renderização do rascunho Genie e a comparação com o Power BI corporativo permanecem pendentes.
+Use a mesma baseline em ambas as rotas. Compare quantidade de páginas, visuais e datasets, valor por recorte, filtros e identidade de acesso. Marque a linha como pendente quando o rascunho ou a consulta ainda precisar ser observado. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
