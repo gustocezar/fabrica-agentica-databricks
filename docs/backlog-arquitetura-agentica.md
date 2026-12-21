@@ -9,7 +9,7 @@ O caso de referência é a migração Power BI → Databricks. Trabalhe com fixt
 | P0 | Homologar dois recortes pelo painel | Repetir um recorte divergente, conservar a execução do recorte homologado e aprovar o conjunto apenas quando os dois coincidirem e tiverem evidência. |
 | P0 | Contrato de intenção e métrica para painel, Copilot e Codex | Recorte, unidade, fonte, identidade, atualização e aceite explícitos. Mudança de contexto invalida a evidência correspondente. |
 | P0 | Matriz de linhagem e evidência por destino | Registrar vínculo de medida até objeto físico, valor, filtros e permissões para AI/BI, React e HTML. Cobrir um perfil autorizado e um restrito. |
-| P1 | Checkpoints duráveis para o painel | Retomar após reiniciar o processo com plano e evidências privadas, validar contexto e repetir apenas etapas afetadas. |
+| Entregue no piloto | Checkpoint durável dos dois recortes | Reabrir o mesmo relatório após reiniciar o servidor, recuperar o plano privado e repetir apenas o recorte divergente. |
 | P1 | Telemetria e benchmark reproduzível | Correlacionar execução, consulta, artefato e resultado do gate. Medir tempo, tentativas e custo no mesmo cenário. |
 | P2 | Interoperabilidade e novos destinos | Comparar Genie Code pela mesma baseline. Avaliar A2A a partir de uma necessidade concreta de delegação entre dois runtimes. |
 

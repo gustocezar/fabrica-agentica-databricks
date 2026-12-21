@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, stat, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { localOutput } from '../private-local-output.ts';
 import { prepare, runMatrix } from '../../scripts/homologar-power-bi.ts';
 
 const base = { medida: 'Valor Pago', assinatura: 'soma-sintetica', filtros: 'sem filtros adicionais',
@@ -27,4 +32,16 @@ test('sem referência ou evidência de linhagem o valor não é homologado', () 
   const [jan] = prepare(plan);
   const result = runMatrix([jan], new Map(), [{ chave: jan.chave, consulta: { id: 'sql', valor: '20' } }]);
   assert.equal(result[0].estado, 'pendente');
+});
+
+test('recusa criar a pasta privada dentro de um checkout Git', async () => {
+  const repo = await mkdtemp(join(tmpdir(), 'fabrica-checkpoint-git-'));
+  const output = join(repo, 'power-bi');
+  try {
+    execFileSync('git', ['init', '--quiet', repo]);
+    await assert.rejects(localOutput(output), /fora de qualquer repositório Git/);
+    await assert.rejects(stat(output), { code: 'ENOENT' });
+  } finally {
+    await rm(repo, { recursive: true, force: true });
+  }
 });

@@ -32,6 +32,8 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
   const [periods, setPeriods] = useState(demo ? demoPeriods : [empty, empty]);
   const [confirmed, setConfirmed] = useState(false);
   const [started, setStarted] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [restored, setRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
@@ -40,6 +42,23 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
       .then(({ fontes }) => setSources(fontes.filter(item => !!item.data)))
       .catch((err: Error) => setError(err.message));
   }, [demo]);
+
+  useEffect(() => {
+    let mounted = true;
+    api<{ plano: { medida: number; tabela: string; recortes: Period[] } | null }>(
+      '/api/power-bi/homologar-recortes/' + encodeURIComponent(analysis.id ?? ''))
+      .then(({ plano }) => {
+        if (!mounted || !plano) return;
+        setMedida(String(plano.medida));
+        setTabela(plano.tabela);
+        setPeriods(plano.recortes);
+        setStarted(true);
+        setRestored(true);
+      })
+      .catch((err: Error) => { if (mounted) setError(err.message); })
+      .finally(() => { if (mounted) setLoading(false); });
+    return () => { mounted = false; };
+  }, [analysis.id]);
 
   function reset() {
     setResult(undefined);
@@ -57,6 +76,7 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
   async function compare(retomar: boolean) {
     setBusy(true);
     setStarted(true);
+    setRestored(false);
     setResult(undefined);
     setError('');
     try {
@@ -75,7 +95,8 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
     {demo ? <p>Exemplo local com pagamentos sintéticos de janeiro e fevereiro de 2026.</p> :
       <p>Use uma fonte autorizada com chave de data configurada. Informe a referência do Power BI para cada intervalo inclusivo.</p>}
     {(!measures.length || (!demo && !sources.length)) && <p>Para executar, o relatório precisa de uma soma simples e o warehouse de uma fonte autorizada com chave de data.</p>}
-    <fieldset disabled={busy}>
+    {restored && <p role="status">Plano local recuperado. Confira o contexto e retome a homologação.</p>}
+    <fieldset disabled={loading || busy}>
       <legend>Configuração dos recortes</legend>
       <label>Medida da comparação
         <select value={medida} onChange={event => { setMedida(event.target.value); reset(); }}>

@@ -1,28 +1,28 @@
 import { powerBIFolderLimit, powerBIProjectLimit, powerBIProjectMetadata, safePowerBIPath } from '../shared/power-bi-folder.ts';
 import { assessPowerBI } from '../shared/power-bi-assessment.ts';
 import { queryPowerBIReference } from './power-bi-reference.ts';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { catalogSources, readPeriod } from './catalog-report.ts';
 import { selectMeasure, validatePowerBI, validPowerBIReference } from './power-bi-validation.ts';
 import type { createPaymentSql } from './payment-sql.ts';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { FABRICA_HOME } from './config.ts';
+import { localOutput, saveLocalJson } from './private-local-output.ts';
 import { powerBIAnalysis, powerBIMaxFile, normalizePowerBIDecimal, type PowerBIInventory } from '../shared/power-bi-migration.ts';
 
 const exec = promisify(execFile);
 const scripts = fileURLToPath(new URL('../scripts/', import.meta.url));
 const demoSource = fileURLToPath(new URL('../docs/exemplos/power-bi-pagamentos/piloto.pbip', import.meta.url));
 const base = '/api/power-bi';
-type Route = (method: string, path: string, handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>) => void;
-type PeriodResult = {
-  from: string;
-  to: string;
-  referencia: string;
+type Route = (method: string, path: string, handler: (req: IncomingMessage, res: ServerResponse, params: string[]) => void | Promise<void>) => void;
+type Period = { from: string; to: string; referencia: string };
+type PeriodResult = Period & {
   valor?: string;
   estado: 'Homologado' | 'Divergente' | 'Pendente';
   linhagem: string;
@@ -35,8 +35,44 @@ type Assessment = {
   source: PowerBIInventory;
   expires: number;
   months?: Record<string, number>;
-  checkpoint?: Map<string, PeriodResult>;
+  signature: string;
 };
+type Checkpoint = {
+  versao: 1;
+  contexto: string;
+  medida: number;
+  tabela: string;
+  recortes: Period[];
+  aprovados: { chave: string; resultado: PeriodResult }[];
+};
+
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+async function checkpointPath() {
+  const folder = await localOutput(join(FABRICA_HOME, 'power-bi'));
+  if (process.platform !== 'win32' && ((await lstat(folder)).mode & 0o077)) throw new Error('Diretório compartilhado.');
+  return join(folder, 'homologacao-recortes.json');
+}
+
+async function readCheckpoint(path: string): Promise<Checkpoint | undefined> {
+  const file = await lstat(path).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return undefined;
+  });
+  if (!file) return;
+  if (!file.isFile() || file.size > 32_768 || (process.platform !== 'win32' && (file.mode & 0o077))) {
+    throw new Error('Checkpoint fora das condições de armazenamento privado.');
+  }
+  const saved: Checkpoint | null = JSON.parse(await readFile(path, 'utf8'));
+  if (saved?.versao === 1 && typeof saved.contexto === 'string' && typeof saved.tabela === 'string' &&
+      Number.isSafeInteger(saved.medida) && Array.isArray(saved.recortes) && saved.recortes.length === 2 &&
+      saved.recortes.every(period => readPeriod(period) && typeof period.referencia === 'string' &&
+        normalizePowerBIDecimal(period.referencia) === period.referencia) &&
+      Array.isArray(saved.aprovados) && saved.aprovados.length <= 2 &&
+      saved.aprovados.every(entry => typeof entry?.chave === 'string' && entry.resultado?.estado === 'Homologado' &&
+        typeof entry.resultado.valor === 'string' && typeof entry.resultado.execucao === 'string' &&
+        typeof entry.resultado.linhagem === 'string')) return saved;
+}
+
 type Helpers = {
   json: (res: ServerResponse, status: number, value: unknown) => void;
   readBody: <T>(req: IncomingMessage, limit?: number) => Promise<T>;
@@ -48,13 +84,13 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   const assessments = new Map<string, Assessment>();
   const sources = catalogSources();
 
-  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string) {
+  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string, origin?: string) {
     const timestamp = Date.now();
     for (const [key, entry] of assessments) if (entry.expires <= timestamp) assessments.delete(key);
     if (assessments.size >= powerBIFolderLimit) assessments.delete(assessments.keys().next().value!);
     const id = randomUUID();
     // Only keep the model fields used to validate a measure, not all of the report layouts from a batch.
-    assessments.set(id, { source: { ...inventory, paginas: [], linhagem_visual: [], marcadores: [] }, expires: timestamp + 30 * 60 * 1000 });
+    assessments.set(id, { source: { ...inventory, paginas: [], linhagem_visual: [], marcadores: [] }, expires: timestamp + 30 * 60 * 1000, signature: digest([inventory, origin]) });
     const baseline = assessPowerBI(inventory, id, source, new Date(timestamp).toISOString());
     return { id, baseline, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
   }
@@ -125,6 +161,33 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     }
   });
 
+  function checkpointContext(assessment: Assessment, table: string) {
+    if (assessment.months) return digest(['fixture', assessment.signature, assessment.months]);
+    const target = sources.find(source => source.table === table);
+    if (sql && target?.dateKey) {
+      return digest(['warehouse', assessment.signature, sql.checkpointScope, target.table, target.amount,
+        target.dateKey.column, target.minimumGroup]);
+    }
+  }
+
+  function checkpointError() {
+    return new HttpError(503, 'Não foi possível usar o checkpoint privado. Verifique as permissões e mantenha FABRICA_HOME fora do Git. Para substituir um checkpoint ilegível, inicie uma nova homologação.');
+  }
+
+  route('GET', base + '/homologar-recortes/:id', async (_req, res, [id]) => {
+    const assessment = assessments.get(id);
+    if (!assessment || assessment.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para retomar a homologação.');
+    try {
+      const saved = await readCheckpoint(await checkpointPath());
+      const plan = saved && saved.contexto === checkpointContext(assessment, saved.tabela) &&
+        selectMeasure(assessment.source, saved.medida)
+        ? { medida: saved.medida, tabela: saved.tabela, recortes: saved.recortes } : null;
+      json(res, 200, { plano: plan });
+    } catch {
+      throw checkpointError();
+    }
+  });
+
   route('POST', base + '/homologar-recortes', async (req, res) => {
     const input = await readBody<{ id?: unknown; medida?: unknown; tabela?: unknown; confirmado?: unknown; retomar?: unknown;
       recortes?: { from?: unknown; to?: unknown; referencia?: unknown }[] }>(req, 8192);
@@ -143,7 +206,9 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     }
     const target = sources.find((source) => source.table === input.tabela);
     const connection = sql;
-    if (!assessment.months && (!target?.dateKey || !connection)) {
+    const table = assessment.months ? '' : target?.table ?? '';
+    const context = checkpointContext(assessment, table);
+    if (!context || typeof input.medida !== 'number') {
       throw new HttpError(400, 'Selecione uma fonte autorizada com coluna de data configurada.');
     }
     if (active) throw new HttpError(409, 'Já existe uma análise Power BI em andamento.');
@@ -157,17 +222,37 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
             throw new HttpError(400, 'No exemplo, selecione janeiro ou fevereiro de 2026 completos.');
           }
         }
-        const key = JSON.stringify([input.medida, measure.assinatura, target?.table, target?.amount.column,
-          target?.dateKey?.column, period.from, period.to, period.referencia]);
+        const key = digest([context, input.medida, measure.assinatura, period]);
         return { period, month, key };
       });
-      const previous = input.retomar === true ? assessment.checkpoint : undefined;
-      const checkpoint = new Map<string, PeriodResult>();
-      for (const { key } of plans) {
-        const saved = previous?.get(key);
-        if (saved?.estado === 'Homologado') checkpoint.set(key, saved);
+      let path: string;
+      let previous: Checkpoint | undefined;
+      try {
+        path = await checkpointPath();
+        if (input.retomar === true) previous = await readCheckpoint(path);
+      } catch {
+        throw checkpointError();
       }
-      assessment.checkpoint = checkpoint;
+      const checkpoint = new Map<string, PeriodResult>();
+      if (previous?.contexto === context) {
+        for (const { key, period } of plans) {
+          const saved = previous.aprovados.find(entry => entry.chave === key)?.resultado;
+          if (saved && saved.from === period.from && saved.to === period.to && saved.referencia === period.referencia &&
+              typeof saved.valor === 'string' && normalizePowerBIDecimal(saved.valor) === period.referencia) checkpoint.set(key, saved);
+        }
+      }
+      const measureIndex = input.medida;
+      const saveCheckpoint = async () => {
+        const snapshot: Checkpoint = { versao: 1, contexto: context, medida: measureIndex, tabela: table,
+          recortes: plans.map(({ period }) => period), aprovados: [...checkpoint].map(([chave, resultado]) => ({ chave, resultado })) };
+        try {
+          await saveLocalJson(path, snapshot);
+        } catch {
+          throw checkpointError();
+        }
+      };
+      // Record the active plan before the first query and each approval before the next query.
+      await saveCheckpoint();
       const results = [];
       for (const { period, month, key } of plans) {
         let result = checkpoint.get(key);
@@ -189,7 +274,10 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
               : lineage && observed.execucao && !observed.diagnostico ? 'Homologado' : 'Pendente' };
         }
         if (!result) throw new Error('Fonte de homologação indisponível.');
-        if (result.estado === 'Homologado') checkpoint.set(key, result);
+        if (!reutilizado && result.estado === 'Homologado') {
+          checkpoint.set(key, result);
+          await saveCheckpoint();
+        }
         results.push({ ...result, reutilizado });
       }
       json(res, 200, { versao: 1, baseline: input.id, medida: measure.medida, assinatura: measure.assinatura,
@@ -221,18 +309,20 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const result = await run(async (folder) => {
       const path = join(folder, 'origem.' + type);
       const file = await open(path, 'wx', 0o600);
+      const fingerprint = createHash('sha256');
       try {
         let bytes = 0;
         for await (const chunk of req.iterator({ destroyOnReturn: false })) {
           bytes += chunk.byteLength;
           if (bytes > powerBIMaxFile) throw new HttpError(413, 'O limite de upload é 128 MiB.');
+          fingerprint.update(chunk);
           await file.writeFile(chunk);
         }
         if (!bytes) throw new HttpError(400, 'O arquivo selecionado está vazio.');
       } finally {
         await file.close();
       }
-      return remember(await inventory(path), false, false, type.toUpperCase());
+      return remember(await inventory(path), false, false, type.toUpperCase(), fingerprint.digest('hex'));
     });
     json(res, 200, result);
   });
@@ -262,7 +352,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         await mkdir(dirname(destination), { recursive: true });
         await writeFile(destination, content, { mode: 0o600, flag: 'wx' });
       }
-      return remember(await inventory(join(folder, entrada)), false, false, 'PBIP');
+      return remember(await inventory(join(folder, entrada)), false, false, 'PBIP', digest([entrada, [...files.keys()].sort().map(path => [path, files.get(path)])]));
     });
     json(res, 200, result);
   });
@@ -275,7 +365,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const { FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID, FABRICA_FABRIC_TOKEN } = process.env;
     const login = !FABRICA_FABRIC_TOKEN && FABRICA_FABRIC_TENANT_ID && FABRICA_FABRIC_CLIENT_ID
       ? ['--login-fabric', FABRICA_FABRIC_TENANT_ID, FABRICA_FABRIC_CLIENT_ID] : [];
-    const result = await run(async () => remember(await inventory(link, ...login), false, true, 'Link do Power BI'));
+    const result = await run(async () => remember(await inventory(link, ...login), false, true, 'Link do Power BI', link));
     json(res, 200, result);
   });
 }

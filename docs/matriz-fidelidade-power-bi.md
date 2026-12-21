@@ -87,15 +87,15 @@ No teste de divergência no warehouse real, a referência sintética em reais (`
 
 ## Dois recortes e retomada seletiva
 
-O gate `homologacaoLocal` usa a fixture **Valor Pago**. Janeiro coincide em **R$ 20,00**. Em fevereiro, a referência sintética **R$ 25,04** diverge do valor consultado **R$ 25,05**. A matriz mantém o aceite do conjunto pendente. Na primeira retomada, fevereiro recebe uma nova execução e continua divergente. Após corrigir a referência para **R$ 25,05**, a nova execução homologa fevereiro e mantém o ID de execução original de janeiro.
+O gate `homologacaoLocal` usa a fixture **Valor Pago**. Janeiro coincide em **R$ 20,00**. Em fevereiro, a referência sintética **R$ 25,04** diverge do valor consultado **R$ 25,05**. A matriz mantém o aceite do conjunto pendente. O teste encerra o processo do painel, inicia outro e reabre o exemplo em uma nova sessão do navegador. O formulário recupera a referência de R$ 25,04 e pede nova confirmação. Na primeira retomada, fevereiro recebe um novo ID de execução e continua divergente. Após corrigir a referência para **R$ 25,05**, a nova execução homologa fevereiro. Janeiro mantém o mesmo ID nas duas retomadas.
 
 | Verificação | AI/BI | React | HTML offline |
 | --- | --- | --- | --- |
 | Janeiro e fevereiro | A definição sintética com SQL é verificada em SQLite. Filtro e cartão no navegador do workspace ficam para o aceite. | Seletores da prévia retornam R$ 20,00 e R$ 25,05. | Seletores retornam R$ 20,00 e R$ 25,05 com a rede desativada. |
-| Divergência e retomada | O aceite do conjunto vem da matriz do painel. Cartão no workspace sem evidência de retomada. | Matriz bloqueia o aceite com a divergência, reconsulta fevereiro e preserva a execução de janeiro. | A captura contém os valores do snapshot. O diagnóstico e a nova consulta ocorrem no painel. |
+| Divergência e retomada | O aceite do conjunto vem da matriz do painel. Cartão no workspace sem evidência de retomada. | Matriz bloqueia o aceite com a divergência. Depois de reiniciar o painel, reconsulta fevereiro e preserva a execução de janeiro. | A captura contém os valores do snapshot. O diagnóstico e a nova consulta ocorrem no painel. |
 | Permissões | Teste com as identidades autorizada e restrita pendente. | Identidade efetiva do warehouse requer validação no cenário autorizado. | A distribuição do snapshot requer autorização do recorte. |
 
-O painel guarda até dois recortes homologados em memória por importação, durante a sessão da aplicação e dentro dos 30 minutos da análise. `Consultar os dois recortes novamente` descarta esse reaproveitamento. Os JSONs do teste do navegador são sintéticos. As evidências reais são privadas e devem ser salvas fora do Git.
+O painel guarda o último plano e até duas evidências homologadas no diretório privado de `FABRICA_HOME`. A recuperação exige reabrir o mesmo relatório ou a mesma fixture. O checkpoint compara a assinatura da origem, a medida, os recortes e as referências. Para uma fonte real, também compara o objeto, a configuração de leitura, o warehouse e a credencial SQL. `Consultar os dois recortes novamente` substitui as evidências anteriores. O CI registra apenas resultados sintéticos. As evidências reais ficam fora do Git.
 
 ## Baseline estrutural
 

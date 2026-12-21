@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentSqlComparison, type PaymentSqlSample, type PaymentSqlTarget } from '../shared/types.ts';
 
@@ -57,6 +57,7 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
   if (!host || !/^https:\/\/[a-z0-9-]+\.(?:cloud\.databricks\.com|azuredatabricks\.net|gcp\.databricks\.com)$/.test(host) ||
       !warehouseId || !/^[a-zA-Z0-9_-]{1,64}$/.test(warehouseId) || !token) return undefined;
   const target: PaymentSqlTarget = { host, warehouseId };
+  const checkpointScope = createHmac('sha256', token).update(JSON.stringify(target)).digest('hex');
   const example = readFileSync(new URL('../docs/exemplos/pagamentos.sql', import.meta.url), 'utf8');
   const query = `SELECT * FROM (\n${example.trim().replace(/;$/, '')}\n) AS pagamentos WHERE lote = :lote ORDER BY pagamento_id`;
   const queryDigest = createHash('sha256').update(query).digest('hex');
@@ -146,5 +147,5 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     return outcome;
   }
 
-  return { target, queryDigest, check, reportDigest, checkReport, runCatalog, runPowerBI };
+  return { target, queryDigest, check, reportDigest, checkReport, runCatalog, runPowerBI, checkpointScope };
 }

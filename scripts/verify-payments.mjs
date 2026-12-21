@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
@@ -42,25 +42,47 @@ async function values(period, output) {
   return observed;
 }
 
+async function stopServer(server) {
+  if (!server?.pid || server.exitCode !== null || server.signalCode !== null) return;
+  const exited = once(server, 'exit');
+  server.kill();
+  const timeout = setTimeout(() => server.kill('SIGKILL'), 8000);
+  try {
+    await exited;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function openPayments(browser, address) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(12_000);
+  await page.goto(address);
+  await page.getByRole('navigation').getByRole('button', { name: /Times/ }).click();
+  await page.getByRole('button', { name: 'Importar Power BI', exact: true }).click();
+  await page.getByRole('button', { name: 'Testar com pagamentos', exact: true }).click();
+  return page;
+}
+
 export async function verifyPayments({ gate, output, env, root, command, port }) {
   const address = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ['server/main.ts'], {
-    cwd: root, env: { ...env, FABRICA_PORT: String(port) }, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true,
-  });
-  server.on('error', (error) => console.error(error.message));
+  const startServer = () => {
+    const child = spawn(process.execPath, ['server/main.ts'], {
+      cwd: root, env: { ...env, FABRICA_PORT: String(port) }, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true,
+    });
+    child.on('error', (error) => console.error(error.message));
+    return child;
+  };
+  let server = startServer();
+  let panel;
   let browser;
   try {
     const baselinePath = join(output, 'baseline-power-bi.json');
     await gate('baseline', async () => {
       await waitForServer(server, address);
       browser = await chromium.launch();
-      const page = await browser.newPage();
-      page.setDefaultTimeout(12_000);
-      await page.goto(address);
-      await page.getByRole('navigation').getByRole('button', { name: /Times/ }).click();
-      await page.getByRole('button', { name: 'Importar Power BI', exact: true }).click();
-      await page.getByRole('button', { name: 'Testar com pagamentos', exact: true }).click();
-      const bytes = await download(page, 'Baixar baseline Power BI', baselinePath);
+      panel = await openPayments(browser, address);
+      const bytes = await download(panel, 'Baixar baseline Power BI', baselinePath);
       const { versao, secoes, lacunas } = JSON.parse(bytes);
       const counts = Object.fromEntries(secoes.map(({ id, itens }) => [id, itens.length]));
       assert.equal(versao, 1);
@@ -69,7 +91,6 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.ok(secoes.find(({ id }) => id === 'medidas').itens.some(({ descricao }) => descricao.includes('Valor Pago')));
       return { sha256: sha256(JSON.stringify({ versao, secoes, lacunas })), contagens: counts };
     });
-    const panel = browser.contexts()[0].pages()[0];
     const htmlPath = join(output, 'pagamentos.html');
     const aiBiPath = join(output, 'pagamentos.lvdash.json');
     const kit = join(output, 'kit');
@@ -91,12 +112,12 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         await page.goto(pathToFileURL(htmlPath).href);
         const html = await values(page.getByLabel('Período'), page.locator('#valor'));
         assert.deepEqual(react, html);
-        const recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
-        const confirm = recortes.getByRole('checkbox');
+        let recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
+        let confirm = recortes.getByRole('checkbox');
         const run = recortes.getByRole('button', { name: 'Validar os dois recortes' });
-        const resume = recortes.getByRole('button', { name: 'Retomar homologação' });
-        const matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
-        const february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
+        let resume = recortes.getByRole('button', { name: 'Retomar homologação' });
+        let matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
+        let february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
         await february.fill('25,04');
         assert.equal(await run.isDisabled(), true);
         await confirm.check();
@@ -108,10 +129,32 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         assert.equal(initial.homologado, false);
         assert.deepEqual(initial.recortes.map(({ valor, estado, reutilizado }) => [valor, estado, reutilizado]),
           [['20', 'Homologado', false], ['25.05', 'Divergente', false]]);
+        const savedPath = join(env.FABRICA_HOME, 'power-bi', 'homologacao-recortes.json');
+        const checkpoint = JSON.parse(await readFile(savedPath, 'utf8'));
+        assert.deepEqual(checkpoint.aprovados.map(({ resultado }) => resultado.execucao), [initial.recortes[0].execucao]);
+        if (process.platform !== 'win32') assert.equal((await stat(savedPath)).mode & 0o777, 0o600);
+
+        await panel.context().close();
+        await stopServer(server);
+        server = startServer();
+        await waitForServer(server, address);
+        panel = await openPayments(browser, address);
+        recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
+        await recortes.getByText('Plano local recuperado.', { exact: false }).waitFor();
+        confirm = recortes.getByRole('checkbox');
+        resume = recortes.getByRole('button', { name: 'Retomar homologação' });
+        matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
+        february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
+        assert.equal(await february.inputValue(), '25.04');
+        assert.equal(await confirm.isChecked(), false);
+        assert.equal(await resume.isDisabled(), true);
+        await confirm.check();
         await resume.click();
         await matrix.waitFor();
         const repeated = await readEvidence('homologacao-reconsulta.json');
         assert.equal(repeated.homologado, false);
+        assert.notEqual(repeated.baseline, initial.baseline);
+        assert.deepEqual(repeated.recortes.map(({ reutilizado }) => reutilizado), [true, false]);
         assert.equal(repeated.recortes[0].execucao, initial.recortes[0].execucao);
         assert.notEqual(repeated.recortes[1].execucao, initial.recortes[1].execucao);
         assert.equal(repeated.recortes[1].estado, 'Divergente');
@@ -139,6 +182,7 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         }
         const galeria = await verifyCatalogGallery(browser, address, output);
         return { unidade: 'centavos', react, html, galeria, doisRecortes: {
+          reinicioServidor: true,
           divergencia: initial.recortes.map(({ estado }) => estado),
           retomada: final.recortes.map(({ estado, reutilizado }) => ({ estado, reutilizado })),
         }, aiBi: 'SQL validado em SQLite pela suíte Python' };
@@ -157,16 +201,7 @@ export async function verifyPayments({ gate, output, env, root, command, port })
     try {
       await browser?.close();
     } finally {
-      if (server.pid && server.exitCode === null && server.signalCode === null) {
-        const exited = once(server, 'exit');
-        server.kill();
-        const timeout = setTimeout(() => server.kill('SIGKILL'), 8000);
-        try {
-          await exited;
-        } finally {
-          clearTimeout(timeout);
-        }
-      }
+      await stopServer(server);
     }
   }
 }
