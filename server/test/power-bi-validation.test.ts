@@ -97,3 +97,25 @@ test('uma divergência persistente não substitui a referência nem passa a homo
   assert.equal(evidence.html, undefined);
   assert.equal(evidence.paridade?.find((row) => row.destino === 'React' && row.criterio === 'Valor')?.estado, 'Diverge');
 });
+
+test('mantém o intervalo inclusivo na soma e no diagnóstico da divergência', async () => {
+  const statements: { statement: string; parameters: { name: string; value: string }[] }[] = [];
+  const sql = createPaymentSql(env, async (_url, init) => {
+    const query = JSON.parse(String(init?.body));
+    if (query.statement.includes('information_schema')) return result(['tipo'], ['DECIMAL']);
+    if (query.statement.includes('column_lineage')) return result(['dia'], ['2026-02-01']);
+    statements.push(query);
+    if (query.statement.includes('AS nulos')) return result(['valor', 'registros', 'nulos'], ['25.05', '9', '0']);
+    return result(['valor', 'identidade'], ['25.05', 'analista']);
+  })!;
+  const evidence = await validatePowerBI(sql, measure, { ...source, dateKey: { column: 'dia', label: 'Dia' } }, '25.04',
+    false, 'Referência sintética', { from: '2026-02-01', to: '2026-02-28' });
+  assert.equal(statements.length, 2);
+  for (const { statement, parameters } of statements) {
+    assert.match(statement, /WHERE IDENTIFIER\(:dia\) BETWEEN CAST\(:inicio AS INT\) AND CAST\(:fim AS INT\) HAVING/);
+    assert.deepEqual(parameters.slice(-3).map(({ name, value }) => [name, value]),
+      [['dia', 'dia'], ['inicio', '20260201'], ['fim', '20260228']]);
+  }
+  assert.equal(evidence.valor, '25.05');
+  assert.equal(evidence.aibi, undefined);
+});

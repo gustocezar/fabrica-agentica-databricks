@@ -85,6 +85,18 @@ Se o valor divergir, a reconsulta mostra se o resultado mudou e registra contage
 
 No teste de divergência no warehouse real, a referência sintética em reais (`35294`) foi comparada intencionalmente com o agregado em centavos (`3529400`). A reconsulta retornou o mesmo agregado em 17 registros, com dois nulos, e indicou a diferença de fator 100. A repetição com a referência na unidade correta confirmou a paridade da prévia React e da captura HTML. A execução da API Power BI foi coberta por testes simulados. O valor do cartão AI/BI na interface e o teste de acesso com dois perfis continuam pendentes.
 
+## Dois recortes e retomada seletiva
+
+O gate `homologacaoLocal` usa a fixture **Valor Pago**. Janeiro coincide em **R$ 20,00**. Em fevereiro, a referência sintética **R$ 25,04** diverge do valor consultado **R$ 25,05**. A matriz mantém o aceite do conjunto pendente. Na primeira retomada, fevereiro recebe uma nova execução e continua divergente. Após corrigir a referência para **R$ 25,05**, a nova execução homologa fevereiro e mantém o ID de execução original de janeiro.
+
+| Verificação | AI/BI | React | HTML offline |
+| --- | --- | --- | --- |
+| Janeiro e fevereiro | A definição sintética com SQL é verificada em SQLite. Filtro e cartão no navegador do workspace ficam para o aceite. | Seletores da prévia retornam R$ 20,00 e R$ 25,05. | Seletores retornam R$ 20,00 e R$ 25,05 com a rede desativada. |
+| Divergência e retomada | O aceite do conjunto vem da matriz do painel. Cartão no workspace sem evidência de retomada. | Matriz bloqueia o aceite com a divergência, reconsulta fevereiro e preserva a execução de janeiro. | A captura contém os valores do snapshot. O diagnóstico e a nova consulta ocorrem no painel. |
+| Permissões | Teste com as identidades autorizada e restrita pendente. | Identidade efetiva do warehouse requer validação no cenário autorizado. | A distribuição do snapshot requer autorização do recorte. |
+
+O painel guarda até dois recortes homologados em memória por importação, durante a sessão da aplicação e dentro dos 30 minutos da análise. `Consultar os dois recortes novamente` descarta esse reaproveitamento. Os JSONs do teste do navegador são sintéticos. As evidências reais são privadas e devem ser salvas fora do Git.
+
 ## Baseline estrutural
 
 A importação gera uma referência versionada para comparar a estrutura em uma nova leitura e vincular a evidência de homologação. No teste com o PBIX público de RLS do PBIXRay, a API local registrou 3 páginas, 122 visuais, 11 tabelas, 68 colunas, 7 relacionamentos, 66 medidas, 25 regras detectadas, 17 filtros, 4 papéis e 173 vínculos de visuais a campos. A contagem de KPIs nativos ficou indisponível nessa leitura. Foi possível reimportar o mesmo exemplo sintético e confirmar que suas assinaturas permaneceram iguais. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)

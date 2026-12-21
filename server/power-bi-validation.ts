@@ -1,3 +1,4 @@
+import type { CatalogReportPeriod } from '../shared/payment-report.ts';
 import { catalogSources } from './catalog-report.ts';
 import type { createPaymentSql } from './payment-sql.ts';
 import { normalizePowerBIDecimal, type PowerBIValidation, type PowerBIInventory } from '../shared/power-bi-migration.ts';
@@ -46,7 +47,7 @@ function aibiCard(title: string, target: Target, description?: string) {
   }, null, 2);
 }
 
-export async function validatePowerBI(sql: Sql, field: Field, target: Target, expected: string, exportHtml: boolean, referenceOrigin?: string): Promise<PowerBIValidation> {
+export async function validatePowerBI(sql: Sql, field: Field, target: Target, expected: string, exportHtml: boolean, referenceOrigin?: string, period?: CatalogReportPeriod): Promise<PowerBIValidation> {
   const [catalog, schema, table] = target.table.split('.');
   const column = target.amount.column;
   const result: PowerBIValidation = { tabela: target.table, coluna: column, medida: field.medida,
@@ -71,11 +72,16 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
 
   const numeric = type && /^(?:TINYINT|SMALLINT|INT|INTEGER|BIGINT|FLOAT|DOUBLE|DECIMAL|NUMERIC|REAL)(?:\(.*\))?$/i.test(type);
   if (numeric) {
+    if (period && !target.dateKey) throw new Error('Fonte sem coluna de data configurada.');
+    const where = period ? ' WHERE IDENTIFIER(:dia) BETWEEN CAST(:inicio AS INT) AND CAST(:fim AS INT)' : '';
+    const params = [param('coluna', column), param('objeto', target.table), param('minimo', String(target.minimumGroup)),
+      ...(period && target.dateKey ? [param('dia', target.dateKey.column), param('inicio', period.from.replaceAll('-', '')),
+        param('fim', period.to.replaceAll('-', ''))] : [])];
     const start = performance.now();
     const scalar = await sql.runPowerBI(
       'SELECT CAST(SUM(IDENTIFIER(:coluna)) AS STRING) AS valor, CAST(current_user() AS STRING) AS identidade FROM IDENTIFIER(:objeto) ' +
-      'HAVING COUNT(*) >= CAST(:minimo AS BIGINT)',
-      [param('coluna', column), param('objeto', target.table), param('minimo', String(target.minimumGroup))],
+      where + ' HAVING COUNT(*) >= CAST(:minimo AS BIGINT)',
+      params,
       ['valor', 'identidade'], 1);
     result.acesso = scalar.status === 'complete'
       ? 'Consulta de leitura concluída com a credencial configurada' : 'Leitura não confirmada. Verifique o acesso e o warehouse.';
@@ -91,8 +97,8 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
       const diagnostic = await sql.runPowerBI(
         'SELECT CAST(SUM(IDENTIFIER(:coluna)) AS STRING) AS valor, CAST(COUNT(*) AS STRING) AS registros, ' +
         'CAST(COUNT(*) - COUNT(IDENTIFIER(:coluna)) AS STRING) AS nulos FROM IDENTIFIER(:objeto) ' +
-        'HAVING COUNT(*) >= CAST(:minimo AS BIGINT)',
-        [param('coluna', column), param('objeto', target.table), param('minimo', String(target.minimumGroup))],
+        where + ' HAVING COUNT(*) >= CAST(:minimo AS BIGINT)',
+        params,
         ['valor', 'registros', 'nulos'], 1);
       const [second, count, nulls] = diagnostic.rows?.[0] ?? [];
       const repeated = typeof second === 'string' ? normalizePowerBIDecimal(second) : null;
@@ -119,7 +125,7 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
       result.valor = value;
       if (expected) result.comparacao = normalizePowerBIDecimal(value) === normalizePowerBIDecimal(expected)
         ? 'Coincide com o valor informado do Power BI' : 'Diverge do valor informado do Power BI';
-      result.aibi = aibiCard(field.medida, target, field.descricao);
+      if (!period) result.aibi = aibiCard(field.medida, target, field.descricao);
       if (exportHtml) result.html = renderCard(field.medida, target.label, value, field.descricao);
     }
   } else {

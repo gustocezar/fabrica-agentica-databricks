@@ -157,3 +157,11 @@ No painel local, importe o Power BI para criar a baseline e abra **Gerar rascunh
 Use a [matriz de destinos](importacao-power-bi.md#matriz-de-reconstrução) para escolher o primeiro candidato. Para um relatório de pagamentos, selecione dois períodos e registre os totais, a contagem de linhas, filtros ativos, uma interação de navegação e os perfis de acesso relevantes. Mantenha os resultados no ambiente corporativo. Esses valores serão a referência para comparar uma futura reconstrução em AI/BI, React ou HTML.
 
 O [kit de reconstrução](matriz-fidelidade-power-bi.md) permite ensaiar os três destinos com o exemplo sintético. A reconstrução de um relatório corporativo depende do mapeamento e da validação próprios desse relatório.
+
+
+## Homologar dois recortes pelo painel
+
+1. Importe o relatório ou abra **Testar com pagamentos** para exercitar a fixture sem warehouse. Na seção **Homologar dois recortes**, escolha uma medida de soma simples e, para uma fonte real, a tabela autorizada com chave de data.
+2. Informe dois intervalos distintos e as referências do Power BI para os mesmos filtros, unidades, perfis e atualizações. Confirme o contexto e selecione **Validar os dois recortes**.
+3. Se uma linha divergir ou ficar pendente, revise a evidência e corrija a referência ou o contexto. Confirme novamente se editar um campo. **Retomar homologação** conserva somente as linhas homologadas com o mesmo contexto e reconsulta as demais. Se a fonte, a identidade ou a atualização mudar, use **Consultar os dois recortes novamente**.
+4. Exporte a evidência para uma pasta privada fora do Git e valide o comportamento dos destinos na [matriz de fidelidade](matriz-fidelidade-power-bi.md#dois-recortes-e-retomada-seletiva). A retomada do painel usa o estado em memória da importação e expira com a análise ou com o reinício do servidor.

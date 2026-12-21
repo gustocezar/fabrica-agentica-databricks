@@ -91,8 +91,57 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         await page.goto(pathToFileURL(htmlPath).href);
         const html = await values(page.getByLabel('Período'), page.locator('#valor'));
         assert.deepEqual(react, html);
+        const recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
+        const confirm = recortes.getByRole('checkbox');
+        const run = recortes.getByRole('button', { name: 'Validar os dois recortes' });
+        const resume = recortes.getByRole('button', { name: 'Retomar homologação' });
+        const matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
+        const february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
+        await february.fill('25,04');
+        assert.equal(await run.isDisabled(), true);
+        await confirm.check();
+        await run.click();
+        await matrix.waitFor();
+        assert.match(await matrix.getByRole('row').nth(2).innerText(), /25.04.*25.05.*Divergente/s);
+        const readEvidence = async (name) => JSON.parse(await download(panel, 'Baixar evidência dos dois recortes', join(output, name)));
+        const initial = await readEvidence('homologacao-divergencia.json');
+        assert.equal(initial.homologado, false);
+        assert.deepEqual(initial.recortes.map(({ valor, estado, reutilizado }) => [valor, estado, reutilizado]),
+          [['20', 'Homologado', false], ['25.05', 'Divergente', false]]);
+        await resume.click();
+        await matrix.waitFor();
+        const repeated = await readEvidence('homologacao-reconsulta.json');
+        assert.equal(repeated.homologado, false);
+        assert.equal(repeated.recortes[0].execucao, initial.recortes[0].execucao);
+        assert.notEqual(repeated.recortes[1].execucao, initial.recortes[1].execucao);
+        assert.equal(repeated.recortes[1].estado, 'Divergente');
+        await february.fill('25,05');
+        assert.equal(await matrix.count(), 0);
+        assert.equal(await resume.isDisabled(), true);
+        await confirm.check();
+        await resume.click();
+        await matrix.waitFor();
+        assert.match(await matrix.getByRole('row').nth(1).innerText(), /Homologado.*Evidência reaproveitada/s);
+        const final = await readEvidence('homologacao-dois-recortes.json');
+        assert.equal(final.homologado, true);
+        assert.deepEqual(final.recortes.map(({ valor, estado, reutilizado }) => [valor, estado, reutilizado]),
+          [['20', 'Homologado', true], ['25.05', 'Homologado', false]]);
+        assert.equal(final.recortes[0].execucao, initial.recortes[0].execucao);
+        assert.notEqual(final.recortes[1].execucao, repeated.recortes[1].execucao);
+
+        await recortes.getByRole('button', { name: 'Consultar os dois recortes novamente' }).click();
+        await matrix.waitFor();
+        const refreshed = await readEvidence('homologacao-nova-consulta.json');
+        assert.equal(refreshed.homologado, true);
+        for (const [index, item] of refreshed.recortes.entries()) {
+          assert.equal(item.reutilizado, false);
+          assert.notEqual(item.execucao, final.recortes[index].execucao);
+        }
         const galeria = await verifyCatalogGallery(browser, address, output);
-        return { unidade: 'centavos', react, html, galeria, aiBi: 'SQL validado em SQLite pela suíte Python' };
+        return { unidade: 'centavos', react, html, galeria, doisRecortes: {
+          divergencia: initial.recortes.map(({ estado }) => estado),
+          retomada: final.recortes.map(({ estado, reutilizado }) => ({ estado, reutilizado })),
+        }, aiBi: 'SQL validado em SQLite pela suíte Python' };
       } finally {
         await offline.close();
       }

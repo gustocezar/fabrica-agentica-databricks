@@ -2,7 +2,7 @@ import { powerBIFolderLimit, powerBIProjectLimit, powerBIProjectMetadata, safePo
 import { assessPowerBI } from '../shared/power-bi-assessment.ts';
 import { queryPowerBIReference } from './power-bi-reference.ts';
 import { randomUUID } from 'node:crypto';
-import { catalogSources } from './catalog-report.ts';
+import { catalogSources, readPeriod } from './catalog-report.ts';
 import { selectMeasure, validatePowerBI, validPowerBIReference } from './power-bi-validation.ts';
 import type { createPaymentSql } from './payment-sql.ts';
 import { execFile } from 'node:child_process';
@@ -12,13 +12,31 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { powerBIAnalysis, powerBIMaxFile, type PowerBIInventory } from '../shared/power-bi-migration.ts';
+import { powerBIAnalysis, powerBIMaxFile, normalizePowerBIDecimal, type PowerBIInventory } from '../shared/power-bi-migration.ts';
 
 const exec = promisify(execFile);
 const scripts = fileURLToPath(new URL('../scripts/', import.meta.url));
 const demoSource = fileURLToPath(new URL('../docs/exemplos/power-bi-pagamentos/piloto.pbip', import.meta.url));
 const base = '/api/power-bi';
 type Route = (method: string, path: string, handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>) => void;
+type PeriodResult = {
+  from: string;
+  to: string;
+  referencia: string;
+  valor?: string;
+  estado: 'Homologado' | 'Divergente' | 'Pendente';
+  linhagem: string;
+  execucao?: string;
+  metadados?: string;
+  identidade?: string;
+  diagnostico?: { acao: string };
+};
+type Assessment = {
+  source: PowerBIInventory;
+  expires: number;
+  months?: Record<string, number>;
+  checkpoint?: Map<string, PeriodResult>;
+};
 type Helpers = {
   json: (res: ServerResponse, status: number, value: unknown) => void;
   readBody: <T>(req: IncomingMessage, limit?: number) => Promise<T>;
@@ -27,7 +45,7 @@ type Helpers = {
 
 export function registerPowerBIImport(route: Route, { json, readBody, HttpError }: Helpers,
   sql?: ReturnType<typeof createPaymentSql>) {
-  const assessments = new Map<string, { source: PowerBIInventory; expires: number }>();
+  const assessments = new Map<string, Assessment>();
   const sources = catalogSources();
 
   function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string) {
@@ -76,8 +94,8 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   }
 
   route('GET', base + '/uc', (_req, res) => {
-    json(res, 200, { fontes: sql ? sources.map(({ table, label, amount, minimumGroup }) =>
-      ({ tabela: table, rotulo: label, coluna: amount.column, minimo: minimumGroup })) : [] });
+    json(res, 200, { fontes: sql ? sources.map(({ table, label, amount, minimumGroup, dateKey }) =>
+      ({ tabela: table, rotulo: label, coluna: amount.column, minimo: minimumGroup, data: dateKey?.label })) : [] });
   });
 
   route('POST', base + '/validar', async (req, res) => {
@@ -107,6 +125,80 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     }
   });
 
+  route('POST', base + '/homologar-recortes', async (req, res) => {
+    const input = await readBody<{ id?: unknown; medida?: unknown; tabela?: unknown; confirmado?: unknown; retomar?: unknown;
+      recortes?: { from?: unknown; to?: unknown; referencia?: unknown }[] }>(req, 8192);
+    const assessment = typeof input.id === 'string' ? assessments.get(input.id) : undefined;
+    if (!assessment || assessment.expires <= Date.now()) throw new HttpError(409, 'Reanalise o relatório para homologar os recortes.');
+    const measure = selectMeasure(assessment.source, input.medida);
+    const periods = Array.isArray(input.recortes) && input.recortes.length === 2 ? input.recortes.map((item) => {
+      const range = readPeriod(item);
+      const expected = typeof item?.referencia === 'string' ? normalizePowerBIDecimal(item.referencia) : null;
+      return range && expected !== null ? { ...range, referencia: expected } : undefined;
+    }) : [];
+    const [basePeriod, comparisonPeriod] = periods;
+    if (input.confirmado !== true || !measure || !basePeriod || !comparisonPeriod ||
+      (basePeriod.from === comparisonPeriod.from && basePeriod.to === comparisonPeriod.to)) {
+      throw new HttpError(400, 'Informe dois recortes distintos, as referências do Power BI e confirme o mesmo contexto.');
+    }
+    const target = sources.find((source) => source.table === input.tabela);
+    const connection = sql;
+    if (!assessment.months && (!target?.dateKey || !connection)) {
+      throw new HttpError(400, 'Selecione uma fonte autorizada com coluna de data configurada.');
+    }
+    if (active) throw new HttpError(409, 'Já existe uma análise Power BI em andamento.');
+    active = true;
+    try {
+      const plans = [basePeriod, comparisonPeriod].map(period => {
+        const month = period.from.slice(0, 7);
+        if (assessment.months) {
+          const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+          if (period.from !== month + '-01' || period.to !== end || !Object.hasOwn(assessment.months, month)) {
+            throw new HttpError(400, 'No exemplo, selecione janeiro ou fevereiro de 2026 completos.');
+          }
+        }
+        const key = JSON.stringify([input.medida, measure.assinatura, target?.table, target?.amount.column,
+          target?.dateKey?.column, period.from, period.to, period.referencia]);
+        return { period, month, key };
+      });
+      const previous = input.retomar === true ? assessment.checkpoint : undefined;
+      const checkpoint = new Map<string, PeriodResult>();
+      for (const { key } of plans) {
+        const saved = previous?.get(key);
+        if (saved?.estado === 'Homologado') checkpoint.set(key, saved);
+      }
+      assessment.checkpoint = checkpoint;
+      const results = [];
+      for (const { period, month, key } of plans) {
+        let result = checkpoint.get(key);
+        const reutilizado = !!result;
+        if (!result && assessment.months) {
+          const valor = String(assessment.months[month] / 100);
+          result = { ...period, valor, estado: valor === period.referencia ? 'Homologado' : 'Divergente',
+            linhagem: 'Fixture local de pagamentos', execucao: 'fixture-pagamentos-' + randomUUID(),
+            ...(valor !== period.referencia && { diagnostico: {
+              acao: 'A consulta sintética retornou o valor registrado na fixture. Revise a referência e retome este recorte.',
+            } }) };
+        } else if (!result && target && connection) {
+          const observed = await validatePowerBI(connection, measure, target, period.referencia, false, 'Captura informada do Power BI', period);
+          const valor = observed.valor;
+          const lineage = observed.linhagem.startsWith('Evento visível');
+          result = { ...period, valor, linhagem: observed.linhagem, execucao: observed.execucao,
+            metadados: observed.metadados, identidade: observed.identidade, diagnostico: observed.diagnostico,
+            estado: valor === undefined ? 'Pendente' : normalizePowerBIDecimal(valor) !== period.referencia ? 'Divergente'
+              : lineage && observed.execucao && !observed.diagnostico ? 'Homologado' : 'Pendente' };
+        }
+        if (!result) throw new Error('Fonte de homologação indisponível.');
+        if (result.estado === 'Homologado') checkpoint.set(key, result);
+        results.push({ ...result, reutilizado });
+      }
+      json(res, 200, { versao: 1, baseline: input.id, medida: measure.medida, assinatura: measure.assinatura,
+        fonte: assessment.months ? 'Fixture sintética' : target?.table, coluna: target?.amount.column, homologado: results.every(row => row.estado === 'Homologado'), recortes: results });
+    } finally {
+      active = false;
+    }
+  });
+
   route('POST', base + '/exemplo', async (_req, res) => {
     const result = await run(async (folder) => {
       const output = join(folder, 'kit');
@@ -114,7 +206,10 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       await python('reconstruir-power-bi.py', output);
       const [dados, aibi, html] = await Promise.all(['react/dados.json', 'pagamentos.lvdash.json', 'pagamentos.html']
         .map((name) => readFile(join(output, name), 'utf8')));
-      return { ...remember(report, true, false, 'Exemplo de pagamentos'), exemplo: { dados: JSON.parse(dados), aibi, html } };
+      const snapshot = JSON.parse(dados);
+      const analysis = remember(report, true, false, 'Exemplo de pagamentos');
+      assessments.get(analysis.id)!.months = snapshot.porPeriodo;
+      return { ...analysis, exemplo: { dados: snapshot, aibi, html } };
     });
     json(res, 200, result);
   });

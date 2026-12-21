@@ -3,6 +3,7 @@ import { powerBIMaxFile, type PowerBIAnalysis, type PowerBIValidation } from '..
 import { PowerBIGenieDraft } from './PowerBIGenieDraft.tsx';
 import { PowerBIFolder } from './PowerBIFolder.tsx';
 import { PowerBIAssessment } from './PowerBIAssessment.tsx';
+import { PowerBITwoPeriods } from './PowerBITwoPeriods.tsx';
 import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
 import { api } from '../api.ts';
 
@@ -120,8 +121,9 @@ export function PowerBIImport() {
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}
-      {!folderBusy && result?.id && <PowerBIValidationPanel key={result.id} analysis={result} baixar={baixar} onValidated={setValidation} />}
-      {!folderBusy && result?.baseline && <PowerBIGenieDraft key={result.baseline.id} baseline={result.baseline} baixar={baixar}
+      {!folderBusy && result?.id && <PowerBITwoPeriods key={"dois-recortes-" + result.id} analysis={result} baixar={baixar} />}
+      {!folderBusy && result?.id && <PowerBIValidationPanel key={"validacao-" + result.id} analysis={result} baixar={baixar} onValidated={setValidation} />}
+      {!folderBusy && result?.baseline && <PowerBIGenieDraft key={"genie-" + result.baseline.id} baseline={result.baseline} baixar={baixar}
         fabrica={validation?.aibi ? { aibi: validation.aibi, indicador: validation.medida, valor: validation.valor,
           origem: validation.tabela, referencia: validation.referencia } : exemplo ? { aibi: exemplo.aibi,
           indicador: exemplo.dados.medida, valor: String(exemplo.dados.totalCentavos / 100),

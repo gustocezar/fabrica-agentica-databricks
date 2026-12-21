@@ -14,6 +14,10 @@ Legenda: ✅ feito · 🟡 parcial · 🔜 próxima onda · 🗓️ depois · �
 
 Os [critérios de aceite](docs/spec-v1.md) e o [playbook de validação](docs/playbook-v1.md) acompanham a release.
 
+## Backlog de arquitetura agêntica
+
+As prioridades e propostas por projeto estão no [backlog de arquitetura agêntica](docs/backlog-arquitetura-agentica.md). O piloto inicial homologa uma medida Power BI em dois recortes e retoma a validação do recorte afetado.
+
 ## Já entregue (v0.1)
 
 | Feature | Status | Como ficou aqui |
