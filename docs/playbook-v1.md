@@ -2,13 +2,13 @@
 
 ## Homologar o fluxo principal pelo navegador
 
-1. Em uma janela privativa, abra [Entrar com Databricks](https://workspace-exemplo.invalid/) e confira o redirecionamento para o login oficial. Entre com sua conta autorizada no `workspace-de-homologacao`.
+1. Em uma janela privativa, abra [Entrar com Databricks](https://workspace-exemplo.invalid/) e confira o redirecionamento para o login oficial. Entre com sua conta autorizada no workspace de homologação.
 2. Confirme que voltou à galeria. Selecione **Tabelas autorizadas · Unity Catalog** e use o pedido abaixo. O acesso direto pelo navegador dispensa o Teams CLI.
 3. Use **Interpretar pedido**. Confira a fonte `exemplo.piloto.pagamentos`, a dimensão e os dois períodos. Clique em **Autorizar e conferir**.
 4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Análise por grupo** e **Apresentação**, e teste a troca de métricas e gráficos.
 5. Baixe o HTML, abra com a rede desligada e confira a captura, os filtros e a navegação dos slides.
 
-> Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-10-01 a 2026-10-31, comparando com 2026-11-01 a 2026-11-30.
+> Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-01-01 a 2026-01-31, comparando com 2026-02-01 a 2026-02-28.
 
 Se a fonte aparecer indisponível, confira a autorização do Databricks App, o warehouse e as permissões da identidade no Unity Catalog. Se o app estiver parado, inicie pela tela de Apps do workspace e espere o estado **Running**. Para o modo local, use o [guia de configuração](piloto-databricks.md#relatórios-a-partir-de-tabelas-do-unity-catalog).
 
@@ -18,7 +18,7 @@ Se a fonte aparecer indisponível, confira a autorização do Databricks App, o 
 2. Registre e instale o bot de teste para uso pessoal no tenant. Siga o [manual da branch do PR #55](https://github.com/gustocezar/fabrica-agentica-databricks/blob/codex/bot-teams-relatorios/integrations/teams/README.md). Configure o destino HTTPS da galeria e use o secret do ambiente pelo mecanismo de segredos. Mantenha credenciais fora do Git, do chat e das evidências.
 3. Abra um chat privado com o bot e envie o mesmo pedido acima. Confirme o cartão **Abrir dashboard autenticado**.
 4. Abra o botão do cartão. Complete o mesmo login pelo navegador caso o Databricks solicite. Confirme que o pedido foi preenchido, autorize a consulta, compare o resultado com a spec e exporte o HTML.
-5. Registre data, ambiente, revisão, saída da consulta, referência do chat e resultado da exportação. Guarde no repositório somente a referência das evidências necessárias.
+5. Registre data, ambiente, revisão, saída da consulta, referência do chat e resultado da exportação. Guarde o registro e as evidências em uma pasta privada fora do Git.
 
 Se o CLI mostrar `Not logged in` ou `TDP: not connected`, confirme a conta do tenant no terminal e a política de instalação antes de repetir. Se o cartão abrir um link expirado, peça outro no chat. Se a consulta falhar, confira a autorização e a fonte antes de classificar o teste.
 
