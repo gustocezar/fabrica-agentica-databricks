@@ -17,6 +17,7 @@ if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   fabrica ask "<pergunta para o humano>"
   fabrica msg <id-do-papel> "<mensagem para o colega>"
   fabrica done <ID_DA_TAREFA> [--report <arquivo.md>]
+  fabrica done <ID_DA_TAREFA> --attempt <tentativa> --commit <sha>
   fabrica tasks
   fabrica review <tarefa> <concorda|refina|contesta|indisponivel>
   fabrica whoami

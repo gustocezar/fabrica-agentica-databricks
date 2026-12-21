@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, sta
 import { join, resolve, relative } from 'node:path';
 import { kvAll, kvPut, kvDelete, kvGet, kvReplace } from './db.ts';
 import { HOME, ON_APPS } from './config.ts';
-import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
+import { cleanEnv, sendPrompt, sendKeys, killSession, shq } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
 import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import { prepareWorktrees } from './worktrees.ts';
@@ -18,6 +18,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
 import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
+import { evidenceWorktreeRoot, readTaskVerification, taskContractDigest, validEvidenceCommit, verifyTaskArtifact } from './task-evidence.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -90,8 +91,17 @@ function slug(s: string): string {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'time';
 }
 
+function taskAccepted(task: TeamTask): boolean {
+  if (task.status !== 'done') return false;
+  if (!task.verification) return true;
+  const attempt = task.verificationAttempt;
+  return !!attempt?.submission && attempt.contractDigest === taskContractDigest(task) &&
+    !!task.evidence?.some((item) => item.attemptId === attempt.id && item.contractDigest === attempt.contractDigest &&
+      item.submission.id === attempt.submission?.id && item.submission.commit === attempt.submission.commit && item.result === 'passed');
+}
+
 export function readyTasks(team: Team, role?: string): TeamTask[] {
-  const done = new Set(team.tasks.filter((t) => t.status === 'done').map((t) => t.id));
+  const done = new Set(team.tasks.filter(taskAccepted).map((t) => t.id));
   return team.tasks.filter((t) => t.status === 'todo' && (!role || t.role === role) && t.dependsOn.every((d) => done.has(d)));
 }
 
@@ -127,6 +137,7 @@ export function validatePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
     }
     if (!roles.has(slug(task.role))) invalidPlan(`tarefa ${task.id} tem papel desconhecido (${task.role})`);
     const id = task.id.trim().toUpperCase();
+    if (id === 'CHALLENGE' || id === 'SYNTHESIS') invalidPlan('identificador reservado para uma fase do time');
     if (tasks.has(id)) invalidPlan(`tarefa duplicada (${id})`);
     tasks.set(id, { ...task, id, dependsOn: [...new Set(task.dependsOn.map((d) => d.trim().toUpperCase()))] });
   }
@@ -172,6 +183,7 @@ export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
     description: t.description,
     role: roleIds.has(slug(t.role ?? '')) ? slug(t.role!) : roles[i % Math.max(roles.length, 1)]?.id ?? '',
     dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
+    verification: readTaskVerification(t.verification),
   }));
   return {
     name: slug(raw.name || goal.slice(0, 30)),
@@ -229,7 +241,7 @@ function teammateRules(team: Team, role: TeamRole, workdir: string): string {
     '- `fabrica tasks`: mostra o backlog do time.',
     '',
     'Regras:',
-    '- Trabalhe só nas tarefas atribuídas a você; a Fábrica envia a próxima automaticamente quando você rodar `fabrica done`.',
+    '- Trabalhe só nas tarefas atribuídas a você; a Fábrica libera dependências após concluir a tarefa. Quando o plano exige evidência, envie o commit e aguarde a verificação no painel.',
     '- Mensagens que começam com "[Fábrica]" vêm do orquestrador (tarefas, mensagens de colegas, respostas do humano).',
     '- Baseie conclusões em evidência (saída de comandos, arquivo:linha). Não invente resultados.',
     `- Diretório de trabalho: ${workdir}. Não altere arquivos fora dele, exceto os relatórios do run.`,
@@ -238,13 +250,22 @@ function teammateRules(team: Team, role: TeamRole, workdir: string): string {
     .join('\n');
 }
 
-function taskPrompt(team: Team, task: TeamTask, role: TeamRole): string {
+function taskPrompt(team: Team, task: TeamTask, role: TeamRole, attemptId?: string): string {
+  const evidence = task.verification && attemptId
+    ? ['A entrega exige um arquivo no commit atual da sua worktree.',
+      'Arquivo: ' + task.verification.path + ' · SHA-256 esperado: ' + task.verification.sha256,
+      'Envie com fabrica done ' + shq(task.id) + ' --attempt ' + attemptId + ' --commit "$(git rev-parse HEAD)". Aguarde a verificação no painel.']
+    : [];
   return [
     `[Fábrica] Nova tarefa para você (${role.title}): ${task.id} · ${task.title}`,
     task.description ? `\n${task.description}` : '',
-    `\nQuando terminar: escreva o relatório em ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)} e rode \`fabrica done ${task.id} --report ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)}\`.`,
+    ...(evidence.length ? evidence : [`\nQuando terminar: escreva o relatório em ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)} e rode \`fabrica done ${task.id} --report ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)}\`.`]),
     'Comece rodando `fabrica status working 5 "iniciando"`.',
   ].join('\n');
+}
+
+function newVerificationAttempt(task: TeamTask) {
+  return task.verification ? { id: randomUUID(), contractDigest: taskContractDigest(task) } : undefined;
 }
 
 /** Soma do custo de todos os agentes pertencentes a um time. */
@@ -386,6 +407,9 @@ export class Teams extends EventEmitter {
 
   async create(plan: TeamPlan, cwd: string, options: Team['options']): Promise<Team> {
     const p = validatePlan(plan, typeof plan?.goal === 'string' ? plan.goal : '');
+    if (p.tasks.some((task) => task.verification) && !evidenceWorktreeRoot(cwd)) {
+      invalidPlan('para verificar um arquivo de entrega, selecione a raiz do repositório Git');
+    }
     const d = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
@@ -427,8 +451,9 @@ export class Teams extends EventEmitter {
     this.teams.set(id, team);
     for (const { role, workdir, sys } of prepared) {
       const first = readyTasks(team, role.id)[0];
+      const attempt = first && newVerificationAttempt(first);
       const prompt = first
-        ? taskPrompt(team, first, role)
+        ? taskPrompt(team, first, role, attempt?.id)
         : '[Fábrica] Suas tarefas dependem do trabalho dos colegas. Enquanto isso, estude (somente leitura) o contexto relevante para o seu papel e rode `fabrica status waiting 0 "aguardando dependências"`. A Fábrica te avisa quando houver tarefa.';
       const agent = await this.store.createAgent({
         name: `${team.name}-${role.id}`,
@@ -449,6 +474,7 @@ export class Teams extends EventEmitter {
       if (first) {
         first.status = 'doing';
         first.assignedAt = Date.now();
+        first.verificationAttempt = attempt;
       }
     }
     this.save(team);
@@ -552,6 +578,10 @@ export class Teams extends EventEmitter {
           return 'ok: desafio registrado. Aguarde a síntese.';
         }
         if (id === 'SYNTHESIS') {
+          if (ctx.team.tasks.some((task) => task.verification) &&
+              (ctx.team.phase !== 'synthesis' || !ctx.team.tasks.every(taskAccepted))) {
+            return 'erro: aguarde o aceite de todas as tarefas e a fase de síntese';
+          }
           ctx.team.phase = 'done';
           ctx.team.synthesisPath = report ?? join(ctx.team.runDir, 'synthesis.md');
           this.save(ctx.team);
@@ -560,32 +590,55 @@ export class Teams extends EventEmitter {
         }
         const task = ctx.team.tasks.find((t) => t.id.toUpperCase() === id);
         if (!task) return `erro: tarefa "${args[0]}" não existe. Rode \`fabrica tasks\`.`;
-        const now = Date.now();
-        const liveAgent = this.store.getAgent(agentKey);
-        const metrics = computeTaskMetrics(task, liveAgent, now);
-        task.status = 'done';
-        task.doneAt = now;
-        if (metrics.costUSD !== undefined) task.costUSD = metrics.costUSD;
-        if (metrics.toolCalls !== undefined) task.toolCalls = metrics.toolCalls;
-        if (metrics.durationMs !== undefined) task.durationMs = metrics.durationMs;
+        if (task.role !== ctx.role.id) return 'erro: esta tarefa pertence a outro papel';
+        if (taskAccepted(task)) return 'ok: tarefa já concluída';
+        if (ctx.team.phase !== 'working' || task.status !== 'doing') return 'erro: a tarefa ainda não foi atribuída ou o time está pausado';
+        const attempt = task.verificationAttempt;
+        if (task.verification) {
+          const attemptFlag = args.indexOf('--attempt');
+          const commitFlag = args.indexOf('--commit');
+          const commit = commitFlag >= 0 ? args[commitFlag + 1] : undefined;
+          if (!attempt || attemptFlag < 0 || args[attemptFlag + 1] !== attempt.id || !validEvidenceCommit(commit)) {
+            return 'erro: informe a tentativa atribuída e o SHA completo do commit';
+          }
+          const previous = attempt.submission;
+          if (previous && !task.evidence?.some((receipt) => receipt.submission.id === previous.id)) {
+            return previous.commit === commit ? 'ok: este commit já aguarda verificação' : 'erro: verifique o envio anterior no painel antes de enviar outro commit';
+          }
+          attempt.submission = { id: randomUUID(), commit };
+          if (report) task.report = resolve(agent.cwd, report);
+          this.save(ctx.team);
+          ev('team', task.id + ' aguarda verificação do commit');
+          return 'ok: commit enviado para verificação no painel';
+        }
         if (report) task.report = resolve(agent.cwd, report);
-        const traceId = this.onTaskFinished?.({ team: ctx.team, task, role: ctx.role, agentKey, agent: liveAgent, outcome: 'done' });
-        if (traceId) task.traceId = traceId;
-        this.store.setProgress(agentKey, 100, `${task.id} concluída`);
-        this.save(ctx.team);
-        const extra = [
-          task.costUSD !== undefined ? `US$ ${task.costUSD.toFixed(2)}` : '',
-          task.toolCalls !== undefined ? `${task.toolCalls} tools` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ');
-        ev('team', `${ctx.role.emoji} ${task.id} concluída: ${task.title}${extra ? ` (${extra})` : ''}`, task.report);
+        this.completeTask(ctx.team, task, ctx.role, agentKey);
+        const metrics = [
+          task.costUSD !== undefined ? 'US$ ' + task.costUSD.toFixed(2) : '',
+          task.toolCalls !== undefined ? task.toolCalls + ' tools' : '',
+        ].filter(Boolean).join(' · ');
+        ev('team', ctx.role.emoji + ' ' + task.id + ' concluída: ' + task.title + (metrics ? ' (' + metrics + ')' : ''), task.report);
         const next = readyTasks(ctx.team, ctx.role.id)[0];
         return next ? `ok: ${task.id} concluída. A próxima tarefa (${next.id}) chegará em instantes.` : `ok: ${task.id} concluída. Sem mais tarefas para você agora; aguarde.`;
       }
       default:
         return 'comandos: status | ask | msg | done | tasks | review | whoami (Mestre: agents | read | send | wait | spawn | teams)';
     }
+  }
+
+  private completeTask(team: Team, task: TeamTask, role: TeamRole, agentKey: string): void {
+    const now = Date.now();
+    const agent = this.store.getAgent(agentKey);
+    Object.assign(task, computeTaskMetrics(task, agent, now));
+    task.status = 'done';
+    task.doneAt = now;
+    this.save(team);
+    const traceId = this.onTaskFinished?.({ team, task, role, agentKey, agent, outcome: 'done' });
+    if (traceId) {
+      task.traceId = traceId;
+      this.save(team);
+    }
+    this.store.setProgress(agentKey, 100, task.id + ' concluída');
   }
 
   answer(teamId: string, qid: string, answer: string): Promise<void> {
@@ -754,9 +807,13 @@ export class Teams extends EventEmitter {
             // Se a sessão morreu com a tarefa em andamento, devolve a tarefa ao backlog
             // em vez de deixar o time inteiro travado para sempre.
             const holder = this.agentOf(team, role.id);
-            if (holder && (!holder.tmux?.alive || holder.state === 'ended')) {
+            const submission = doing.verificationAttempt?.submission;
+            const waitingForVerification = submission && !doing.evidence?.some((receipt) => receipt.submission.id === submission.id);
+            if (!waitingForVerification && holder && (!holder.tmux?.alive || holder.state === 'ended')) {
               doing.status = 'todo';
               delete doing.assignedAt;
+              delete doing.verificationAttempt;
+              delete doing.report;
               delete doing.costStartUSD;
               delete doing.toolCallsStart;
               changed = true;
@@ -767,8 +824,9 @@ export class Teams extends EventEmitter {
           const next = readyTasks(team, role.id)[0];
           const agent = this.agentOf(team, role.id);
           if (next && this.canReceive(agent)) {
+            const attempt = newVerificationAttempt(next);
             try {
-              await sendPrompt(agent!.tmux!.session, taskPrompt(team, next, role));
+              await sendPrompt(agent!.tmux!.session, taskPrompt(team, next, role, attempt?.id));
             } catch (err) {
               console.error(`[fabrica] falha ao atribuir ${next.id} para ${role.id}:`, err);
               continue;
@@ -776,13 +834,14 @@ export class Teams extends EventEmitter {
             // Marca como "doing" só depois do envio confirmado, registrando linha de base de custo e ferramentas.
             next.status = 'doing';
             next.assignedAt = Date.now();
+            next.verificationAttempt = attempt;
             next.costStartUSD = agent!.costUSD ?? 0;
             next.toolCallsStart = agent!.toolCalls ?? 0;
             changed = true;
             this.store.recordEvent({ uid: `team:${team.id}:assign:${next.id}`, agentKey: agent!.key, agentName: agent!.name, ts: Date.now(), kind: 'team', title: `${role.emoji} recebeu ${next.id}: ${next.title}` });
           }
         }
-        if (team.tasks.length && team.tasks.every((t) => t.status === 'done')) {
+        if (team.tasks.length && team.tasks.every(taskAccepted)) {
           changed = true;
           if (team.options.challenge && team.roles.length > 1) {
             team.phase = 'challenge';
@@ -945,6 +1004,36 @@ export class Teams extends EventEmitter {
     route('POST', '/api/teams/:id/forget', async (_req, res, [id]) => {
       await this.forgetTeam(decodeURIComponent(id));
       h.json(res, 200, { ok: true });
+    });
+
+    route('POST', '/api/teams/:id/tasks/:taskId/verify', async (req, res, [id, taskId]) => {
+      const input = await h.readBody<{ attemptId?: string; submissionId?: string } | null>(req);
+      const team = this.teams.get(decodeURIComponent(id));
+      const task = team?.tasks.find((item) => item.id === decodeURIComponent(taskId));
+      if (!team || !task?.verification) throw new h.HttpError(404, 'tarefa com verificação não encontrada');
+      const attempt = task.verificationAttempt;
+      const submission = attempt?.submission;
+      if (!attempt || !submission || attempt.id !== input?.attemptId || submission.id !== input.submissionId) {
+        throw new h.HttpError(409, 'o envio mudou. Atualize o painel antes de verificar.');
+      }
+      const existing = task.evidence?.find((item) => item.submission.id === submission.id);
+      if (existing) return h.json(res, 200, existing);
+      if (team.phase !== 'working' || task.status !== 'doing') throw new h.HttpError(409, 'o time ou a tarefa não está em execução');
+      const role = team.roles.find((item) => item.id === task.role);
+      const agentKey = team.agentKeys[task.role];
+      const agent = this.store.managed.get(agentKey);
+      if (!role || !agent) throw new h.HttpError(409, 'a área da tentativa não está disponível');
+      const result = attempt.contractDigest === taskContractDigest(task)
+        ? verifyTaskArtifact(agent.cwd, submission.commit, task.verification) : 'stale';
+      const evidence = { attemptId: attempt.id, contractDigest: attempt.contractDigest, submission, checkedAt: Date.now(), result };
+      task.evidence = [...(task.evidence ?? []), evidence];
+      if (result === 'passed') this.completeTask(team, task, role, agentKey);
+      else this.save(team);
+      this.store.recordEvent({
+        uid: 'team:verify:' + submission.id, agentKey, agentName: agent.name, ts: evidence.checkedAt, kind: 'team',
+        title: task.id + (result === 'passed' ? ' concluída com evidência verificada' : ' continua pendente após verificação'),
+      });
+      h.json(res, 200, evidence);
     });
 
     route('POST', '/api/teams/:id/nick', async (req, res, [id]) => {
