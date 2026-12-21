@@ -91,3 +91,34 @@ O catálogo é usado para descoberta. A skill versionada da Fábrica deve limita
 2. Adicionar prévia de ZIP de entrega com agrupamento e fixtures. Usar o Power BI Analyzer como fonte opcional de achados e registrar a cobertura real de cada leitura.
 3. Encadear validação e rascunhos idempotentes. Rodar homologação do Power BI Desktop ou Serviço, do Unity Catalog e do destino escolhido sob dois perfis. Repetir em Copilot no VS Code e no Codex.
 4. Correlacionar a execução com traces, consultas e custo. Gerar apresentação HTML com fluxograma, baseline, matriz e comparativo por versão. Aceite do piloto exige que a apresentação reflita os mesmos estados do manifesto.
+
+## Retomar uma homologação local
+
+O comando `npm run homologar -- PLANO.json PASTA_LOCAL [EVIDENCIAS.json]` cruza observações já coletadas no ambiente autorizado. Ele não abre conexões nem calcula DAX. Guarde plano, evidências e saída em uma pasta privada fora de qualquer repositório Git.
+
+O plano usa `versao: 1`, `baseline`, `relatorio` e `casos`. Cada caso informa `id`, `medida`, `assinatura` da definição, `recorte`, `filtros`, `unidade`, `perfil`, `atualizacao`, `workspace`, `warehouse`, `objeto` (catálogo, esquema e tabela ou view) e `coluna`. Na primeira execução, o manifesto registra uma chave por caso. A chave muda quando algum desses campos ou a baseline muda.
+
+A entrada de evidências é uma lista com `chave`, `linhagem` (identificador da evidência de origem), `consulta: { id, valor }` e `referencia: { evidencia, valor }`. Envie os valores como texto decimal na unidade do caso. É possível registrar cada grupo de evidência em execuções sucessivas. A retomada só reaproveita registros que tenham a mesma chave. Se a baseline mudar, abra uma nova pasta. Se uma interrupção abrupta deixar a pasta vazia `.homologacao-lock`, confirme que a execução encerrou antes de removê-la.
+
+A matriz distingue pendência, divergência e homologação. `dados-homologados.json` registra os estados dos casos e inclui o valor apenas nos casos homologados. Use esse arquivo como entrada da próxima etapa de geração de dashboards depois de confirmar a regra de distribuição do recorte.
+
+## Galeria HTML e React
+
+Em **Times → Relatório HTML de dados → Tabelas autorizadas**, confira uma consulta de catálogo e escolha Visão executiva, Operacional, Reconciliação ou Linhagem. A opção Apresentação continua disponível. Use o seletor de grupo ou clique numa série do ECharts. A mesma seleção atualiza os indicadores, o gráfico, a tabela e os grupos na tela de evidências. O seletor **Período exibido** alterna os dois recortes da captura. Novas datas no painel React exigem atualizar os dados com o warehouse. O HTML exportado funciona offline com os recortes da captura.
+
+Para exportar **uma medida homologada em dois recortes** no ambiente autorizado, use o manifesto produzido pelo comando `homologar`:
+
+```bash
+npm run build
+npm run exportar-galeria -- /pasta-privada/evidencias/manifesto.json /pasta-privada/exportacoes "Nome da medida" "Recorte base" "Recorte comparado"
+```
+
+Crie a pasta pai da saída antes de rodar. O exportador exige dois recortes homologados e a mesma definição, fonte, unidade, identidade e atualização. Verifique se a exportação do recorte é permitida. A saída fora do Git contém `painel-offline.html` e o build estático em `react/`. No ambiente local, abra o HTML no navegador. Para servir o React, entre na pasta `react`, rode `python3 -m http.server 0 --bind 127.0.0.1` e abra a porta informada. A opção Linhagem exibe as referências registradas na consulta e no manifesto.
+
+O gate de homologação do `npm run verify` exercita os quatro modelos, a apresentação e os filtros de grupo e período no React e no HTML offline com pagamentos sintéticos. A rota de catálogo usa respostas simuladas do warehouse nesse teste.
+
+### Roteiros de apresentação
+
+No resumo de **Apresentação**, escolha Executiva, Mista, Técnica, Storytelling do indicador ou Diagnóstico e exceções. O roteiro usa os dados e filtros da galeria e sugere o grupo com maior variação absoluta comparável. É possível trocar o grupo, informar uma meta para o recorte exibido e escolher se a direção esperada é maior ou menor. O modo de diagnóstico usa um limiar editável, com 20% como ponto de partida. Sem série histórica, a sinalização representa uma variação para investigação.
+
+O roteiro técnico mostra as evidências disponíveis. O storytelling oferece foco em resultado ou risco. Atribuição à meta geral e avaliação da gravidade exigem evidência adicional. Os controles também funcionam na exportação HTML offline. A meta preenchida na interface vale para a sessão de apresentação.

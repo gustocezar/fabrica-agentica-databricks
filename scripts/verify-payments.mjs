@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { verifyCatalogGallery } from './verify-catalog-gallery.mjs';
 
 const expected = { todos: 4505, '2026-01': 2000, '2026-02': 2505 };
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
@@ -90,7 +91,8 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         await page.goto(pathToFileURL(htmlPath).href);
         const html = await values(page.getByLabel('Período'), page.locator('#valor'));
         assert.deepEqual(react, html);
-        return { unidade: 'centavos', react, html, aiBi: 'SQL validado em SQLite pela suíte Python' };
+        const galeria = await verifyCatalogGallery(browser, address, output);
+        return { unidade: 'centavos', react, html, galeria, aiBi: 'SQL validado em SQLite pela suíte Python' };
       } finally {
         await offline.close();
       }

@@ -24,12 +24,15 @@
     "mac:status": "zsh scripts/mac.sh status",
     "mac:restart": "zsh scripts/mac.sh restart",
     "mac:logs": "zsh scripts/mac.sh logs",
-    "mac:uninstall": "zsh scripts/mac.sh uninstall"
+    "mac:uninstall": "zsh scripts/mac.sh uninstall",
+    "homologar": "node scripts/homologar-power-bi.ts",
+    "exportar-galeria": "node scripts/exportar-galeria-power-bi.ts"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.18",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
+    "echarts": "6.1.0",
     "pg": "8.23.1",
     "ws": "^8.18.0"
   },
