@@ -4,7 +4,7 @@
 
 Uma pessoa pede ao time que confira um lote de pagamentos. Na mesma tela, ela revisa o plano, autoriza a versão que pode rodar e recebe uma decisão por pagamento. Ao voltar amanhã, consegue ver qual entrada foi avaliada, por que o lote parou e quem pode dar o próximo passo.
 
-**Primeira entrega proposta.** Usar a tela de Times, o servidor e o SQLite da Fábrica. Começar com dados sintéticos e verificações locais determinísticas. O [exemplo SQL](exemplos/pagamentos.sql) já pode ser executado isoladamente. A experiência integrada descrita abaixo ainda precisa ser construída.
+**Primeira entrega.** Em modo local, abra **Times → Planos de conferência de pagamentos** para preparar um pedido com dados sintéticos, salvar o plano, autorizar uma versão e reservar sua execução. Essa etapa usa o servidor e o SQLite da Fábrica. A execução automática e o aceite de evidências são etapas futuras. O [exemplo SQL](exemplos/pagamentos.sql) pode ser executado isoladamente.
 
 ## O que a pessoa verá
 
@@ -75,7 +75,7 @@ Rotas propostas no serviço de Times. As rotas atuais continuam atendendo os pla
 | `POST /api/teams/requests` | Criar o pedido validado com a primeira revisão. Grafo inválido retorna 400, sem abrir sessão ou criar pasta. |
 | `POST /api/teams/requests/:id/revisions` | Comparar a versão de origem e guardar a edição. Retornar 409 se a versão já mudou. |
 | `POST /api/teams/requests/:id/authorize` | Registrar a decisão sobre a revisão e os limites apresentados. Uma indicação de aprovação enviada no plano não concede permissão. |
-| `POST /api/teams/requests/:id/start` | Conferir autorização, pausa global e saldo. Reservar o identificador e iniciar o verificador local. Uma revisão obsoleta retorna 409. |
+| `POST /api/teams/requests/:id/start` | Conferir autorização e pausa global, reservar o identificador e retornar a reserva. Uma revisão obsoleta retorna 409. Após a integração do verificador local, a execução também deve conferir o saldo. |
 | `GET /api/teams/requests/:id` | Exibir estado, histórico resumido, validade das evidências e próxima ação. A leitura não muda o estado. |
 
 Usar `Teams.registerRoutes` e compartilhar as regras de validação e aceite entre as entradas do servidor. A rota antiga de criação deve rejeitar o novo modo se faltar a reserva autorizada. Preservar a leitura de times antigos com campos opcionais e testes de compatibilidade. No piloto local, a confirmação documenta uma decisão do operador. Como a CLI e a interface compartilham credenciais da instância, a autenticação independente da pessoa é requisito para a futura operação com agentes reais.

@@ -150,6 +150,13 @@ const DAY = 24 * HOUR;
 /** O banco de eventos guarda 7 dias (ver Store.start), então a janela não passa disso. */
 const WINDOW_MAX_MS = 7 * DAY;
 const COST_KEEP_MS = 8 * DAY;
+
+function startOfMonth(now: number): number {
+  const date = new Date(now);
+  date.setDate(1);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
 const DEFAULT_CAP_USD = 10;
 const RESOLVED_MAX = 100;
 /** Modelo do resumo (⚙️ Configurações → FABRICA_RESIDENTE_MODEL), lido a cada uso. */
@@ -546,12 +553,16 @@ export class Residente {
       changed = true;
     }
     if (changed) this.checkCap(now);
-    if (now - this.lastPrune > HOUR) this.prune(now);
+    if (now - this.lastPrune > HOUR) {
+      const activeSessions = new Set(agents.filter((a) => a.state !== 'ended').map((a) => a.sessionId ?? a.key));
+      this.prune(now, activeSessions);
+    }
   }
 
-  private prune(now: number): void {
+  private prune(now: number, activeSessions: ReadonlySet<string>): void {
     this.lastPrune = now;
-    const cutoff = now - COST_KEEP_MS;
+    // Manter o mês em curso e a janela recente, inclusive ao virar o mês.
+    const cutoff = Math.min(now - COST_KEEP_MS, startOfMonth(now));
     for (const [sk, s] of this.ledger) {
       // Mantém o último ponto antes do corte, para continuar sabendo quanto custava no início da janela.
       let k = -1;
@@ -562,7 +573,7 @@ export class Residente {
         for (const [ts] of s.obs.slice(0, k)) kvDelete(NS_COST, costId(sk, ts));
         s.obs.splice(0, k);
       }
-      if (s.obs.length && s.obs[s.obs.length - 1][0] < cutoff) {
+      if (s.obs.length && s.obs[s.obs.length - 1][0] < cutoff && !activeSessions.has(sk)) {
         for (const [ts] of s.obs) kvDelete(NS_COST, costId(sk, ts));
         this.ledger.delete(sk);
       }
@@ -587,10 +598,7 @@ export class Residente {
 
   /** Gasto acumulado no mês calendário atual. */
   spendThisMonth(now = Date.now()): number {
-    const d = new Date(now);
-    d.setDate(1);
-    d.setHours(0, 0, 0, 0);
-    return this.spendSince(d.getTime());
+    return this.spendSince(startOfMonth(now) - 1);
   }
 
   /** Pausa externa vinda do orçamento da squad (Databricks Apps). */
