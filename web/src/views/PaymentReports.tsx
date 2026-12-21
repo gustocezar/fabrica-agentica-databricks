@@ -1,16 +1,27 @@
+import { reportLinkParams } from '../report-links.ts';
 import { useEffect, useState } from 'react';
 import { PAYMENT_SAMPLES } from '../../../shared/types.ts';
 import type { PaymentSqlTarget } from '../../../shared/types.ts';
 import type { CatalogReportPeriod, PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
 import { CatalogDashboard } from './CatalogDashboard.tsx';
 import { catalogAppearance } from '../../../shared/catalog-gallery.ts';
-import { api } from '../api.ts';
+import { api, onApps } from '../api.ts';
 
 const base = '/api/payment-reports';
 const lastReportKey = 'fabrica:last-payment-report';
+type Destination = 'browser' | 'teams';
+type Recommendation = { target: 'apps' | 'local' | 'external'; reason: string };
+const destinations = {
+  apps: 'Databricks Apps',
+  local: 'React com backend local',
+  external: 'React com backend externo autenticado',
+};
 
 export function PaymentReports() {
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(() => reportLinkParams().get('pedido')?.slice(0, 1600) ?? '');
+  const [destination, setDestination] = useState<Destination>(() => reportLinkParams().has('pedido') ? 'teams' : 'browser');
+  const [recommendations, setRecommendations] = useState<Record<Destination, Recommendation>>();
+  const [copyStatus, setCopyStatus] = useState('');
   const [source, setSource] = useState<ReportSource>('synthetic');
   const [catalog, setCatalog] = useState<{ table: string; label: string; dimensions: { label: string }[] }[]>([]);
   const [warehouse, setWarehouse] = useState<PaymentSqlTarget | null>(null);
@@ -24,10 +35,29 @@ export function PaymentReports() {
   const key = revision && { version: revision.version, digest: revision.digest };
 
   useEffect(() => {
-    api<{ warehouse: PaymentSqlTarget | null; catalog?: typeof catalog }>(base + '/config').then((result) => {
+    api<{ warehouse: PaymentSqlTarget | null; catalog?: typeof catalog; delivery: Record<Destination, Recommendation> }>(base + '/config').then((result) => {
       setWarehouse(result.warehouse);
       setCatalog(result.catalog ?? []);
+      setRecommendations(result.delivery);
+      if (reportLinkParams().has('pedido') && result.catalog?.length) setSource('catalog');
     }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const params = reportLinkParams();
+    const id = params.get('relatorio');
+    const version = params.get('revisao');
+    if (!id || !/^[0-9a-f-]{36}$/i.test(id) || !version) return;
+    setBusy(true);
+    api<PaymentReportRequest>(base + '/' + encodeURIComponent(id)).then((result) => {
+      const latest = result.revisions.at(-1);
+      if (String(latest?.version) !== version || latest?.execution?.state !== 'verified') {
+        throw new Error('A revisão deste link não é mais a versão verificada atual.');
+      }
+      setRecord(result);
+      setPrompt(latest.prompt);
+      setSource(latest.spec.source);
+    }).catch((err: Error) => setError(err.message)).finally(() => setBusy(false));
   }, []);
 
   function remember(result: PaymentReportRequest) {
@@ -84,12 +114,31 @@ export function PaymentReports() {
     }
   }
 
+  async function copyReport() {
+    const link = new URL(location.pathname, location.origin);
+    link.hash = 'teams?' + new URLSearchParams({ relatorio: record!.id, revisao: String(revision!.version) });
+    try {
+      await navigator.clipboard.writeText(link.href);
+      setCopyStatus('Link copiado. O destino verifica o acesso ao abrir.');
+    } catch {
+      setCopyStatus('Não foi possível copiar o link.');
+    }
+  }
+
+  const recommendation = recommendations?.[destination];
   const execution = revision?.execution;
   const verified = !dirty && execution?.state === 'verified';
   return (
     <section className="team new-team" aria-label="Relatório HTML">
       <h2>Relatório HTML</h2>
       <div className="form">
+        <label>Onde pretende receber o relatório
+          <select value={destination} onChange={(e) => setDestination(e.target.value === 'teams' ? 'teams' : 'browser')}>
+            <option value="browser">Navegador</option><option value="teams">Microsoft Teams</option>
+          </select>
+        </label>
+        {recommendation && <p role="status"><strong>Entrega recomendada · {destinations[recommendation.target]}</strong><br />{recommendation.reason}</p>}
+        {destination === 'teams' && <p className="muted small">O chat pode receber um cartão ou link. O dashboard completo abre em uma página autenticada.</p>}
         <label>Descreva o que quer analisar
           <textarea rows={4} value={prompt} maxLength={1600} disabled={busy} onChange={(e) => setPrompt(e.target.value)}
             placeholder="Compare todos os lotes de pagamentos e destaque valores divergentes com o mesmo total." />
@@ -135,8 +184,10 @@ export function PaymentReports() {
             {verified && <>
               <button type="button" className="btn" disabled={busy} onClick={() => void act('preview')}>Prévia</button>
               <button type="button" className="btn" disabled={busy} onClick={() => void act('export')}>Baixar HTML com agregados</button>
+              {onApps() && location.protocol === 'https:' && <button type="button" className="btn" onClick={() => void copyReport()}>Copiar link da revisão</button>}
             </>}
           </div>
+          {copyStatus && <p role="status">{copyStatus}</p>}
           {execution && <p role="status">
             {execution.state === 'verified' ? 'Execução verificada' : execution.detail ?? 'A consulta aguarda confirmação.'}
           </p>}

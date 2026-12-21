@@ -1,3 +1,4 @@
+import { reportLinkParams } from '../report-links.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { RolePreset, TaskTrace, Team, TeamPlan, TeamTask } from '../../../shared/types.ts';
 import { api, onApps, useLive } from '../api.ts';
@@ -623,7 +624,7 @@ function NewTeam({ onDone }: { onDone: () => void }) {
 export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: string) => void; creating: boolean; setCreating: (v: boolean) => void }) {
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
-  const [paymentReportsOpen, setPaymentReportsOpen] = useState(false);
+  const [paymentReportsOpen, setPaymentReportsOpen] = useState(() => reportLinkParams().has('pedido') || reportLinkParams().has('relatorio'));
   const [reportsAvailable, setReportsAvailable] = useState(!onApps());
   useEffect(() => {
     if (onApps()) api<{ catalog?: unknown[] }>('/api/payment-reports/config')
