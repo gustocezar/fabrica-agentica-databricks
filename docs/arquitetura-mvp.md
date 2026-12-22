@@ -4,14 +4,14 @@
 
 Uma pessoa pede ao time que confira um lote de pagamentos. Na mesma tela, ela revisa o plano, autoriza a versão que pode rodar e recebe uma decisão por pagamento. Ao voltar amanhã, consegue ver qual entrada foi avaliada, por que o lote parou e quem pode dar o próximo passo.
 
-**Primeira entrega.** Em modo local, abra **Times → Planos de conferência de pagamentos** para preparar um pedido com dados sintéticos, salvar o plano, autorizar uma versão e reservar sua execução. Essa etapa usa o servidor e o SQLite da Fábrica. A execução automática e o aceite de evidências são etapas futuras. O [exemplo SQL](exemplos/pagamentos.sql) pode ser executado isoladamente.
+**Piloto local.** Abra **Times → Planos de conferência de pagamentos**. Selecione um lote fictício, prepare o plano, autorize a versão e clique em **Conferir lote**. O painel apresenta o resultado de esquema e, quando ele for compatível, os valores e as divergências por pagamento. O SQLite guarda a evidência vinculada à revisão e à tentativa. Salvar uma nova versão leva o resultado anterior ao histórico. O [exemplo SQL](exemplos/pagamentos.sql) pode ser executado isoladamente.
 
 ## O que a pessoa verá
 
 1. Em **Times**, escolher “Conferir lote de pagamentos”. O formulário apresenta o objetivo, um contrato e uma amostra fictícia. O primeiro plano vem de um modelo fixo.
 2. Revisar as etapas “Conferir esquema” e “Reconciliar pagamentos”. A segunda depende da primeira. Salvar a revisão mantém a execução em espera.
 3. Conferir a prévia com os dados, as regras, as permissões e os limites. Autorizar a revisão exata. Um segundo clique retorna a mesma execução.
-4. Ver no cartão do time a etapa atual, os motivos por chave, as tentativas, a validade da prova e a próxima ação. O operador pode inspecionar um bloqueio e selecionar a amostra corrigida para nova revisão.
+4. Ver o resultado do esquema, os totais e os motivos por chave. Para repetir a conferência, salvar e autorizar outra revisão. As evidências das versões anteriores ficam disponíveis no histórico.
 5. Recuperar o resultado depois de reiniciar o servidor. A síntese local identifica a revisão aceita, os critérios, as divergências e as pendências. Uma publicação externa exigirá decisão própria em uma fase posterior.
 
 O piloto usa um operador local, amostras empacotadas e uma única execução por revisão. Ficam para depois o planejamento por modelo, anexos arbitrários, agentes com escrita, publicação, agendamentos reais e operação entre usuários de diferentes níveis de confiança.
@@ -75,7 +75,7 @@ Rotas propostas no serviço de Times. As rotas atuais continuam atendendo os pla
 | `POST /api/teams/requests` | Criar o pedido validado com a primeira revisão. Grafo inválido retorna 400, sem abrir sessão ou criar pasta. |
 | `POST /api/teams/requests/:id/revisions` | Comparar a versão de origem e guardar a edição. Retornar 409 se a versão já mudou. |
 | `POST /api/teams/requests/:id/authorize` | Registrar a decisão sobre a revisão e os limites apresentados. Uma indicação de aprovação enviada no plano não concede permissão. |
-| `POST /api/teams/requests/:id/start` | Conferir autorização e pausa global, reservar o identificador e retornar a reserva. Uma revisão obsoleta retorna 409. Após a integração do verificador local, a execução também deve conferir o saldo. |
+| `POST /api/teams/requests/:id/start` | Conferir autorização, pausa global e versão dos dados. Executar as verificações locais aplicáveis e gravar reserva e evidência na mesma operação. Repetir a solicitação devolve o mesmo resultado. Uma revisão obsoleta retorna 409. |
 | `GET /api/teams/requests/:id` | Exibir estado, histórico resumido, validade das evidências e próxima ação. A leitura não muda o estado. |
 
 Usar `Teams.registerRoutes` e compartilhar as regras de validação e aceite entre as entradas do servidor. A rota antiga de criação deve rejeitar o novo modo se faltar a reserva autorizada. Preservar a leitura de times antigos com campos opcionais e testes de compatibilidade. No piloto local, a confirmação documenta uma decisão do operador. Como a CLI e a interface compartilham credenciais da instância, a autenticação independente da pessoa é requisito para a futura operação com agentes reais.
@@ -114,7 +114,7 @@ for name, errors in expected.items():
 PY
 ```
 
-Este ensaio cobre a reconciliação após a leitura de entradas com esquema conhecido. A validação de esquema, a autorização, o bloqueio de dependências e a persistência são requisitos da futura integração. Para avaliar agentes, manter os resultados esperados separados do material entregue ao executor.
+O ensaio SQL cobre cinco amostras com esquema conhecido. Na tela de Times há também amostras de coluna ausente, tipo incompatível, coluna opcional e entrada indisponível. A reconciliação só roda se o esquema passar. Um lote vazio pode ter esquema válido e todos os pagamentos ausentes. Uma entrada indisponível fica sem reconciliação. O piloto usa uma tentativa sem custo por revisão. O gabarito permanece no servidor.
 
 ## Plano de implementação
 
@@ -136,6 +136,6 @@ As fases abaixo indicam dependências de entrega. O [backlog](https://github.com
 | B · #1, em paralelo | Preservar os gastos do mês e o ponto anterior ao início da janela, incluindo sessões encerradas. | Com relógio simulado, US$ 6 no dia 2 e US$ 5 no dia 20 resultam em US$ 11 no mês e US$ 5 no dia, inclusive após recarregar o SQLite. A virada do mês preserva a semana recente. |
 | C · #21, #22 e #23, após A | Salvar o plano fixo de pagamentos, registrar a revisão autorizada e reservar o início. | Editar invalida a autorização. Dois pedidos simultâneos para a mesma versão criam uma reserva. Nenhum teste invoca um modelo. |
 
-**Conclusão do MVP após a primeira sprint.** Integrar a conferência de esquema (#12), a consulta de reconciliação (#29), o aceite (#10), os limites e a retomada (#24 e #25) ao cartão de Times (#26). Demonstrar os cinco lotes, a ausência de coluna obrigatória, a perda de acesso à entrada, uma prova de tentativa antiga e uma reinicialização. Uma entrada inacessível deve aparecer como indisponível, distinta de um lote vazio lido com sucesso.
+**Alcance da conferência.** O fluxo implementa a validação local do esquema (#12), a reconciliação por chave (#29) e a prova vinculada à revisão no painel (#10 e #26). A conferência usa dados sintéticos e persiste a tentativa em uma única operação. A retomada de uma reserva anterior reutiliza seu identificador. Avaliação por agentes, aceite humano de entregas reais, limites para executores externos e integração com Databricks seguem no roadmap.
 
 **Ativação e reversão.** Oferecer a nova opção de Times apenas em modo local de demonstração. Desativá-la deve impedir novos disparos e manter o histórico legível sem afetar o uso atual. Antes de conectar serviços ou permitir escrita, aplicar a [avaliação do ambiente Databricks](piloto-databricks.md).

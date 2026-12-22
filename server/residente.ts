@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HOME } from './config.ts';
-import { getDb, kvAll, kvDelete, kvPut, queryEvents } from './db.ts';
+import { getDb, kvAll, kvDelete, kvGet, kvPut, queryEvents } from './db.ts';
 import { cleanEnv } from './tmux.ts';
 import { stateLabel, type Store } from './store.ts';
 import type { Teams } from './teams.ts';
@@ -418,11 +418,6 @@ export async function runSummaryModel(claude: string, digest: string): Promise<{
 }
 
 // ---------------- acesso ao kv e ao banco ----------------
-
-function kvGet<T>(ns: string, id: string): T | undefined {
-  const row = getDb().prepare('SELECT json FROM kv WHERE ns = ? AND id = ?').get(ns, id) as { json: string } | undefined;
-  return row ? (JSON.parse(row.json) as T) : undefined;
-}
 
 function countEvents(kind: EventKind, since: number): number {
   const row = getDb().prepare('SELECT COUNT(*) AS n FROM events WHERE kind = ? AND ts >= ? AND sidechain = 0').get(kind, since) as { n: number } | undefined;

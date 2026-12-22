@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { kvAll, kvPut, kvDelete } from './db.ts';
+import { kvAll, kvPut, kvDelete, kvGet, kvReplace } from './db.ts';
 import { HOME, ON_APPS } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
 import { checkPermissionMode } from './roles.ts';
@@ -14,6 +14,7 @@ import { roleSystemPrompt, ROLE_PRESETS } from './roles.ts';
 import type { Store } from './store.ts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
+import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -183,10 +184,11 @@ function paymentRevision(body: { goal?: unknown; sample?: unknown } | null, vers
   const goal = typeof body?.goal === 'string' ? body.goal.trim() : '';
   if (!goal || goal.length > 2_000) invalidPlan('informe um objetivo de até 2.000 caracteres');
   if (typeof body?.sample !== 'string' || !Object.hasOwn(PAYMENT_SAMPLES, body.sample)) invalidPlan('selecione um lote sintético');
+  const sample = body.sample as PaymentPlanRevision['sample'];
   const role = { id: 'qualidade', title: 'Qualidade de dados', emoji: '🔎', mission: 'Conferir o lote sintético.' };
   return {
     version,
-    sample: body.sample as PaymentPlanRevision['sample'],
+    sample,
     plan: validatePlan({
       name: 'conferencia-pagamentos',
       goal,
@@ -198,7 +200,7 @@ function paymentRevision(body: { goal?: unknown; sample?: unknown } | null, vers
       acceptance: ['Identificar chaves ausentes, duplicadas ou inesperadas e valores divergentes.'],
       outOfScope: ['Consultar fontes externas ou alterar pagamentos.'],
     }, goal),
-    scope: { contract: 'pagamentos-v1', mode: 'local-read-only', maxBudgetUSD: 0, maxAttempts: 1 },
+    scope: { contract: PAYMENT_CONTRACT, inputDigest: paymentInputDigest(sample), mode: 'local-read-only', maxBudgetUSD: 0, maxAttempts: 1 },
   };
 }
 
@@ -266,7 +268,6 @@ export function computeTaskMetrics(task: TeamTask, agent: Agent | undefined, now
 }
 
 export class Teams extends EventEmitter {
-  private paymentRequests = new Map<string, PaymentPlanRequest>();
   private teams = new Map<string, Team>();
   private store: Store;
   private timer: NodeJS.Timeout | null = null;
@@ -280,15 +281,6 @@ export class Teams extends EventEmitter {
     super();
     this.store = store;
     for (const t of kvAll<Team>('teams')) this.teams.set(t.id, t);
-    if (!ON_APPS) {
-      for (const request of kvAll<PaymentPlanRequest>(PAYMENT_REQUESTS_NS)) this.paymentRequests.set(request.id, request);
-    }
-  }
-
-  private savePaymentRequest(request: PaymentPlanRequest): PaymentPlanRequest {
-    kvPut(PAYMENT_REQUESTS_NS, request.id, request);
-    this.paymentRequests.set(request.id, request);
-    return request;
   }
 
   list(): Team[] {
@@ -948,9 +940,10 @@ export class Teams extends EventEmitter {
   private registerPaymentRoutes(route: RouteFn, h: Helpers): void {
     const base = '/api/teams/requests';
     type RevisionInput = { version?: unknown; goal?: unknown; sample?: unknown } | null;
+    const conflict = () => new h.HttpError(409, 'o pedido mudou. Atualize e confira a versão antes de continuar.');
 
     const getRequest = (id: string) => {
-      const request = this.paymentRequests.get(id);
+      const request = kvGet<PaymentPlanRequest>(PAYMENT_REQUESTS_NS, id);
       if (!request) throw new h.HttpError(404, 'pedido não encontrado');
       return request;
     };
@@ -958,43 +951,65 @@ export class Teams extends EventEmitter {
       const request = getRequest(id);
       const revision = request.revisions.at(-1)!;
       if (!Number.isSafeInteger(version)) throw new h.HttpError(400, 'informe a versão do plano');
-      if (version !== revision.version) throw new h.HttpError(409, 'o plano mudou. Atualize o pedido antes de continuar.');
+      if (version !== revision.version) throw conflict();
       return { request, revision };
     };
-    const replaceRevision = (request: PaymentPlanRequest, revision: PaymentPlanRevision) =>
-      this.savePaymentRequest({ ...request, updatedAt: Date.now(), revisions: [...request.revisions.slice(0, -1), revision] });
+    const withRevision = (request: PaymentPlanRequest, revisions: PaymentPlanRevision[]) =>
+      ({ ...request, updatedAt: Date.now(), revisions });
+
+    const saveUpdate = (request: PaymentPlanRequest, update: PaymentPlanRequest) => {
+      if (!kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) throw conflict();
+      return update;
+    };
 
     route('GET', base, (_req, res) => {
-      h.json(res, 200, [...this.paymentRequests.values()].sort((a, b) => b.updatedAt - a.updatedAt));
+      h.json(res, 200, kvAll<PaymentPlanRequest>(PAYMENT_REQUESTS_NS).reverse());
     });
     route('GET', base + '/:id', (_req, res, [id]) => h.json(res, 200, getRequest(id)));
     route('POST', base, async (req, res) => {
       const revision = paymentRevision(await h.readBody<RevisionInput>(req), 1);
-      const record = this.savePaymentRequest({ id: randomUUID(), updatedAt: Date.now(), revisions: [revision] });
+      const record = { id: randomUUID(), updatedAt: Date.now(), revisions: [revision] };
+      kvPut(PAYMENT_REQUESTS_NS, record.id, record);
       h.json(res, 201, record);
     });
     route('POST', base + '/:id/revisions', async (req, res, [id]) => {
       const input = await h.readBody<RevisionInput>(req);
       const { request, revision } = current(id, input?.version);
       const next = paymentRevision(input, revision.version + 1);
-      h.json(res, 201, this.savePaymentRequest({ ...request, updatedAt: Date.now(), revisions: [...request.revisions, next] }));
+      h.json(res, 201, saveUpdate(request, withRevision(request, [...request.revisions, next])));
     });
     route('POST', base + '/:id/authorize', async (req, res, [id]) => {
       const input = await h.readBody<RevisionInput>(req);
       const { request, revision } = current(id, input?.version);
-      const record = revision.authorizedAt !== undefined ? request : replaceRevision(request, { ...revision, authorizedAt: Date.now() });
+      const record = revision.authorizedAt !== undefined ? request : saveUpdate(request, withRevision(request, [
+        ...request.revisions.slice(0, -1),
+        { ...revision, authorizedAt: Date.now() },
+      ]));
       h.json(res, 200, record);
     });
     route('POST', base + '/:id/start', async (req, res, [id]) => {
       const input = await h.readBody<RevisionInput>(req);
-      // Conferência e reserva são síncronas no mesmo processo, após ler a requisição.
       const { request, revision } = current(id, input?.version);
-      if (revision.reservation) return h.json(res, 200, request);
-      if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de reservar');
+      if (revision.evidence) return h.json(res, 200, request);
+      if (revision.authorizedAt === undefined) throw new h.HttpError(409, 'autorize esta versão do plano antes de conferir');
       const pause = this.isGloballyPaused?.();
       if (pause) throw new h.HttpError(409, pause);
-      const record = replaceRevision(request, { ...revision, reservation: { id: randomUUID(), at: Date.now() } });
-      h.json(res, 201, record);
+      const inputDigest = paymentInputDigest(revision.sample);
+      if (revision.scope.contract !== PAYMENT_CONTRACT || (revision.scope.inputDigest && revision.scope.inputDigest !== inputDigest)) {
+        throw new h.HttpError(409, 'a entrada ou o contrato mudou. Salve e autorize uma nova versão.');
+      }
+      // O verificador é determinístico e não tem efeitos externos. A reserva e a evidência
+      // ficam na mesma gravação. Uma reserva antiga sem evidência reaproveita o identificador.
+      const reservation = revision.reservation ?? { id: randomUUID(), at: Date.now() };
+      const evidence = checkPaymentSample(revision.sample, revision.version, reservation.id);
+      const completed = { ...revision, scope: { ...revision.scope, inputDigest }, reservation, evidence };
+      const update = withRevision(request, [...request.revisions.slice(0, -1), completed]);
+      if (!kvReplace(PAYMENT_REQUESTS_NS, request.id, request, update)) {
+        const latest = current(id, input?.version);
+        if (latest.revision.evidence) return h.json(res, 200, latest.request);
+        throw conflict();
+      }
+      h.json(res, revision.reservation ? 200 : 201, update);
     });
   }
 }
