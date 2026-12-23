@@ -29,6 +29,29 @@ O GitHub Actions chama o mesmo `npm run verify` usado no terminal. O job instala
 
 Autonomia proposta: retry com limite para falha temporária, checkpoint por etapa e reexecução só das etapas afetadas por uma mudança de entrada. Para divergência numérica, consultar contagem, nulos, unidade, filtro, join e atualização. Se houver correção verificável, reaplicar e comparar com a referência original. Sem evidência ou após esgotar o limite, registrar a causa e pendência. Usar comparação determinística para moeda, permissões, cobertura e gates. Usar IA para sugerir mapeamentos e causas, com a decisão ligada a provas.
 
+## Ambiente isolado com Docker
+
+Na branch do piloto, use `git archive` para construir a imagem a partir dos arquivos rastreados da revisão. A imagem instala Node.js 24, Python com SQLite, Git, tmux e Chromium e roda os mesmos gates do `npm run verify` como usuário sem privilégios.
+
+```sh
+git archive HEAD | docker build \
+  --build-arg FABRICA_VERIFY_REVISION="$(git rev-parse HEAD)" \
+  -t fabrica-verify:local -
+docker run --rm --init --network none --shm-size=512m fabrica-verify:local
+```
+
+O build precisa de rede para instalar dependências. A execução acima usa apenas as fixtures sintéticas e roda com a rede externa desligada. Para conservar só o manifesto fora do Git, execute:
+
+```sh
+umask 077
+evidencia=$(mktemp -d)
+docker run --rm --init --network none --shm-size=512m fabrica-verify:local \
+  sh -c 'npm run verify >&2; rc=$?; cat .fabrica/evidencias/verify-*/manifesto.json || exit 1; exit "$rc"' \
+  > "$evidencia/manifesto.json"
+```
+
+O manifesto registra a revisão de entrada. O teste real do Power BI Service continua separado e exige identidade e workspace de homologação autorizados. Mantenha artefatos e credenciais do trabalho fora do contexto de build e do Git.
+
 ## CI no Azure DevOps
 
 No Azure DevOps Services, conecte o pipeline ao repositório e selecione [azure-pipelines.yml](../azure-pipelines.yml). Para PRs do Azure Repos, associe o pipeline à política **Build validation** da branch de destino. O CI do GitHub continua usando seu workflow próprio. [Política de validação no Azure Repos](https://learn.microsoft.com/azure/devops/pipelines/repos/azure-repos-git#pr-triggers)

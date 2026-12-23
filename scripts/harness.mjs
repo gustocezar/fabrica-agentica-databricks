@@ -12,7 +12,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const [mode, option] = process.argv.slice(2);
 const npm = process.env.npm_execpath;
 const browserEnv = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: '0' };
-const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout?.trim() || null;
+const checkoutRevision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
+const buildRevision = process.env.FABRICA_VERIFY_REVISION ?? '';
+const revision = checkoutRevision || (/^[a-f0-9]{40}$/.test(buildRevision) ? buildRevision : null);
 
 function command(file, args, env = process.env) {
   return new Promise((resolve, reject) => {

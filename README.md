@@ -8,6 +8,8 @@ A galeria de relatórios pode operar sem Claude e exige login no Databricks. O p
 
 Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
 
+Para reproduzir a suíte sintética em um container sem rede externa durante o teste, consulte o [roteiro Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker).
+
 ## Executar a candidata de testes
 
 Abra `Iniciar-Fabrica.command` no macOS, `Iniciar-Fabrica.cmd` no Windows ou rode `npm run iniciar`. Use Node.js 24 LTS com npm e Python 3.10+ com SQLite. O inicializador instala as dependências, compila a interface e abre o endereço local. Se a porta padrão estiver ocupada, o painel usa outra disponível no loopback.
