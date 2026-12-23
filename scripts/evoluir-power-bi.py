@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Gera, aplica e reverte a mudança de indicador no PBIP sintético de pagamentos."""
+"""Edita uma cópia PBIP local ou executa o ensaio sintético de pagamentos."""
 import argparse
 from difflib import unified_diff
 from importlib import import_module
 import json
+import os
+import re
 from pathlib import Path
-from shutil import copytree
+from shutil import copytree, rmtree
+from subprocess import run as command
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from power_bi_tmdl import DECL, unquote
 
 reconstruction = import_module("reconstruir-power-bi")
 fixture = reconstruction.FIXTURE
@@ -56,9 +62,12 @@ def diff(before, after):
     for path in sorted(before.keys() | after.keys()):
         left, right = before.get(path, b""), after.get(path, b"")
         if left != right:
-            lines.extend(unified_diff(left.decode().splitlines(keepends=True), right.decode().splitlines(keepends=True),
-                                      str(path) if path in before else "/dev/null",
-                                      str(path) if path in after else "/dev/null"))
+            patch = unified_diff(left.decode().splitlines(keepends=True), right.decode().splitlines(keepends=True),
+                                 path.as_posix() if path in before else "/dev/null",
+                                 path.as_posix() if path in after else "/dev/null",
+                                 fromfiledate=" ", tofiledate=" ", lineterm="\n")
+            for line in patch:
+                lines.append(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n")
     return "".join(lines)
 
 
@@ -96,7 +105,182 @@ def run(output):
         (output / query).write_bytes((assets / query).read_bytes())
 
 
+def object_json(path):
+    value = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(value, dict):
+        raise ValueError("Esperado um objeto JSON no projeto ou na especificação.")
+    return value
+
+
+def project_folders(project):
+    definition = object_json(project)
+    reports = [item["report"]["path"] for item in definition.get("artifacts", []) if "report" in item]
+    if len(reports) != 1:
+        raise ValueError("Selecione um PBIP com um único relatório local.")
+    report = project.parent / reports[0]
+    if report.parent != project.parent or report.suffix.lower() != ".report" or report.is_symlink():
+        raise ValueError("A pasta .Report precisa ser irmã do .pbip.")
+    model_ref = object_json(report / "definition.pbir")["datasetReference"]["byPath"]["path"]
+    model = project.parent / Path(model_ref).name
+    if (Path(model_ref).as_posix() != "../" + model.name or model.suffix.lower() != ".semanticmodel"
+            or model.is_symlink()):
+        raise ValueError("O relatório precisa referenciar uma pasta .SemanticModel irmã.")
+    if not (report / "definition" / "report.json").is_file() or (model / "model.bim").exists():
+        raise ValueError("Use um projeto em PBIR aprimorado com modelo TMDL.")
+    return report, model
+
+
+def clean_project_files(directory, names):
+    excluded_dirs = {".git", ".pbi", ".fabrica", ".venv", "node_modules"}
+    excluded_files = {"localsettings.json", ".env", ".databrickscfg"}
+    excluded = set()
+    for name in names:
+        path = Path(directory) / name
+        lower = name.lower()
+        if (lower in excluded_dirs or lower in excluded_files or lower.startswith(".env.")
+                or path.suffix.lower() in {".abf", ".pbix", ".pbit"}):
+            excluded.add(name)
+            continue
+        if path.is_symlink() or not (path.is_dir() or path.is_file()) or any(ord(c) < 32 for c in name):
+            raise ValueError("O projeto contém um link, arquivo especial ou nome incompatível.")
+    return excluded
+
+
+def create_card(spec, page, visual_dir):
+    card = object_json(assets / "cartao.json")
+    position = spec["posicao"]
+    keys = {"x", "y", "width", "height"}
+    if (not isinstance(position, dict) or position.keys() != keys
+            or any(type(position[key]) is not int or position[key] < 0 for key in keys)
+            or not position["width"] or not position["height"]):
+        raise ValueError("Informe x, y, width e height inteiros e dimensões positivas.")
+    for axis, size in (("x", "width"), ("y", "height")):
+        if isinstance(page.get(size), (int, float)) and position[axis] + position[size] > page[size]:
+            raise ValueError("A posição do cartão excede o tamanho da página.")
+    positions = [object_json(p).get("position", {}) for p in visual_dir.glob("*/visual.json")]
+    order = {field: max((p[field] for p in positions if type(p.get(field)) is int), default=-1) + 1
+             for field in ("z", "tabOrder")}
+    card.update(name=spec["cartao"], position={**position, **order})
+    binding = card["visual"]["query"]["queryState"]["Values"]["projections"][0]
+    measure = binding["field"]["Measure"]
+    measure.update(Expression={"SourceRef": {"Entity": spec["tabela"]}}, Property=spec["medida"])
+    binding.update(queryRef=spec["tabela"] + "." + spec["medida"], nativeQueryRef=spec["medida"])
+    return card
+
+
+def add_measure(table_file, spec):
+    content = table_file.read_bytes()
+    # Keep the project's line endings and all original bytes around the insertion.
+    line_end = b"\r\n" if b"\r\n" in content else b"\n"
+    lines = content.splitlines(keepends=True)
+    for index, raw in enumerate(lines):
+        declaration = DECL.fullmatch(raw.decode("utf-8-sig" if index == 0 else "utf-8").rstrip())
+        if declaration and declaration[1] is None and declaration[2] == "table" and unquote(declaration[3]) == spec["tabela"]:
+            if not raw.endswith(b"\n"):
+                raise ValueError("A declaração da tabela precisa terminar com uma quebra de linha.")
+            name = spec["medida"].replace("'", "''")
+            block = [f"\tmeasure '{name}' = {spec['dax']}", f"\t\tformatString: {spec['formato']}", ""]
+            value = line_end.join(line.encode("utf-8") for line in block)
+            table_file.write_bytes(b"".join(lines[:index + 1]) + value + b"".join(lines[index + 1:]))
+            return
+    raise ValueError("A tabela precisa ter uma declaração principal em definition/tables.")
+
+
+def patch_project(entry, spec_path, output):
+    project = entry.resolve(strict=True)
+    if project.suffix.lower() != ".pbip":
+        raise ValueError("Informe o arquivo .pbip da pasta exportada.")
+    spec = object_json(spec_path)
+    for key in ("tabela", "medida", "dax", "formato"):
+        value = spec.get(key)
+        if (not isinstance(value, str) or not value.strip() or value.strip() != value
+                or len(value) > (4000 if key == "dax" else 128)
+                or any(ord(c) < 32 or c in "\u0085\u2028\u2029" for c in value) or value == "```"):
+            raise ValueError("Informe tabela, medida, DAX em uma linha e formato válidos.")
+    for key in ("pagina", "cartao"):
+        if not isinstance(spec.get(key), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", spec[key]):
+            raise ValueError("Informe IDs PBIR válidos para a página e o cartão.")
+
+    output = output.parent.resolve(strict=True) / output.name
+    if output.is_relative_to(project.parent):
+        raise ValueError("Escolha uma saída fora da pasta do PBIP.")
+    git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    git_env["LC_ALL"] = "C"
+    git = command(["git", "rev-parse", "--is-inside-work-tree", "--is-bare-repository"],
+                  cwd=output.parent, env=git_env, capture_output=True, text=True)
+    if (git.returncode != 128 or "not a git repository" not in git.stderr):
+        raise ValueError("Escolha uma pasta de saída fora de qualquer repositório Git.")
+
+    report, model = project_folders(project)
+    output.mkdir(mode=0o700)
+    try:
+        copy = output / "pbip-alterado"
+        copy.mkdir(mode=0o700)
+        (copy / project.name).write_bytes(project.read_bytes())
+        for source in (report, model):
+            copytree(source, copy / source.name, ignore=clean_project_files)
+        generated_project = copy / project.name
+        inventory = reconstruction.inspect_pbi.inspect(str(generated_project))
+        model_inventory = inventory["modelo"]
+        if not model_inventory:
+            raise ValueError("O PBIP não contém um modelo TMDL reconhecido.")
+        if any(m["medida"].casefold() == spec["medida"].casefold() for m in model_inventory["referencias_dax"]):
+            raise ValueError("Já existe uma medida com esse nome. Escolha um nome novo.")
+        target_files = []
+        for path in (copy / model.name / "definition" / "tables").glob("*.tmdl"):
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                declaration = DECL.fullmatch(line.rstrip())
+                if declaration and declaration[1] is None and declaration[2] == "table" and unquote(declaration[3]) == spec["tabela"]:
+                    target_files.append(path)
+                    break
+        if len(target_files) != 1:
+            raise ValueError("Não foi possível identificar o arquivo TMDL único da tabela.")
+        table_file = target_files[0]
+        page = copy / report.name / "definition" / "pages" / spec["pagina"]
+        visuals = page / "visuals"
+        card = visuals / spec["cartao"] / "visual.json"
+        if any(path.name.casefold() == spec["cartao"].casefold() for path in visuals.glob("*")):
+            raise ValueError("O ID do cartão já existe nesta página.")
+        card_data = create_card(spec, object_json(page / "page.json"), visuals)
+        before = {table_file.relative_to(copy): table_file.read_bytes()}
+        add_measure(table_file, spec)
+        card.parent.mkdir(parents=True)
+        json_file(card, card_data)
+        after = {path.relative_to(copy): path.read_bytes() for path in (table_file, card)}
+        inspected = reconstruction.inspect_pbi.inspect(str(generated_project))
+        if not any(field["pagina"] == spec["pagina"] and field["visual"] == spec["cartao"]
+                   and field["tabela"] == spec["tabela"] and field["campo"] == spec["medida"]
+                   and field["tipo"] == "Measure" for field in inspected["linhagem_visual"]):
+            raise ValueError("O cartão gerado não referencia a medida esperada.")
+        if not any(m["tabela"] == spec["tabela"] and m["medida"] == spec["medida"]
+                   and m.get("assinatura") == reconstruction.inspect_pbi.definition_digest(spec["dax"])
+                   for m in (inspected["modelo"] or {}).get("referencias_dax", [])):
+            raise ValueError("A medida gerada não corresponde à expressão solicitada.")
+        for name, old, new in (("mudanca.diff", before, after), ("reversao.diff", after, before)):
+            (output / name).write_bytes(diff(old, new).encode("utf-8"))
+        with ZipFile(output / "pbip-alterado.zip", "w", ZIP_DEFLATED) as archive:
+            for path in sorted(copy.rglob("*")):
+                if path.is_file():
+                    archive.write(path, path.relative_to(copy).as_posix())
+            for name in ("mudanca.diff", "reversao.diff"):
+                archive.write(output / name, name)
+    except Exception:
+        rmtree(output)
+        raise
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("saida", type=Path, help="Pasta nova para o PBIP sintético, os diffs e os kits.")
-    run(parser.parse_args().saida)
+    parser.add_argument("saida", type=Path, help="Pasta nova de saída")
+    parser.add_argument("--pbip", type=Path, help="Arquivo PBIP na pasta exportada")
+    parser.add_argument("--mudanca", type=Path, help="Especificação JSON da medida e do cartão")
+    args = parser.parse_args()
+    if bool(args.pbip) != bool(args.mudanca):
+        parser.error("Informe --pbip e --mudanca juntos.")
+    try:
+        if args.pbip:
+            patch_project(args.pbip, args.mudanca, args.saida)
+        else:
+            run(args.saida)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.exit(2, f"Falha na evolução: {error}\n")

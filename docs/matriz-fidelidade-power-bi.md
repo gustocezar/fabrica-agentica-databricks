@@ -129,3 +129,18 @@ O `npm run verify` confere que o diff muda apenas a medida TMDL e o cartão PBIR
 Carregue a fixture sintética em um workspace de homologação do Power BI. Use `pbip` para a baseline e para a reversão, e `pbip-alterado` para a mudança. Atualize os dados após aplicar cada versão. Configure na sessão privada `FABRICA_POWERBI_WORKSPACE_ID`, `FABRICA_POWERBI_DATASET_ID` e `FABRICA_POWERBI_QUERY_TOKEN` para o modelo sintético. A API precisa estar habilitada no tenant e a identidade precisa de acesso de leitura e permissão Build no modelo. [Power BI Execute Queries](https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries)
 
 Rode `npm run verify:powerbi-dax -- baseline`, `npm run verify:powerbi-dax -- alterado` e `npm run verify:powerbi-dax -- revertido` após carregar a versão correspondente. O comando consulta o modelo publicado, compara os dois recortes e imprime a fase e o estado do teste. O diff e a inspeção PBIR/TMDL verificam a estrutura da reversão. O CI valida o cliente com respostas simuladas, sem conectar ao Power BI Service.
+
+
+### Alterar um PBIP completo em uma cópia local
+
+Use um projeto com o arquivo `.pbip` e as pastas irmãs `.Report` em PBIR aprimorado e `.SemanticModel` em TMDL. Crie a especificação JSON em uma pasta privada, a partir do [exemplo sintético](exemplos/power-bi-pagamentos/evolucao/mudanca-exemplo.json). Informe o nome da tabela, o nome inédito da medida, a fórmula DAX em uma linha, o formato, o ID da página, um ID inédito para o cartão e sua posição. O ID da página é o nome da pasta que contém `page.json`.
+
+```sh
+python3 scripts/evoluir-power-bi.py /pasta-privada/entrega-nova \
+  --pbip /pasta-privada/exportacao/relatorio.pbip \
+  --mudanca /pasta-privada/mudanca.json
+```
+
+A pasta pai da saída precisa existir e ficar fora do projeto e de qualquer repositório Git. A saída contém `pbip-alterado/`, `pbip-alterado.zip`, `mudanca.diff` e `reversao.diff`. O ZIP inclui o PBIP e os dois patches. O fluxo usa arquivos locais, preserva a entrada e exclui o cache `.pbi`. O conteúdo exportado e os patches podem conter definições corporativas e devem permanecer no ambiente autorizado.
+
+Revise o diff e abra o `.pbip` da cópia alterada. A inspeção local confirma a medida declarada e seu vínculo com o cartão. A confirmação dos valores e das permissões ocorre no Power BI de homologação. Para reverter em uma cópia da versão alterada, execute `git apply -p0 --check ../reversao.diff` a partir de `pbip-alterado/`. Se o patch ainda corresponder ao projeto, execute `git apply -p0 ../reversao.diff`. O teste sintético reaplica os dois patches e confere a restauração byte a byte.
