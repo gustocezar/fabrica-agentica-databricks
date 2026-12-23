@@ -137,7 +137,7 @@ Rode `npm run verify:powerbi-dax -- baseline`, `npm run verify:powerbi-dax -- al
 | Cartão e regressão | Carregar a versão alterada e atualizar o mesmo modelo sintético. Aplicar o filtro de `Calendario[Data]` para cada mês e conferir o cartão novo e o original no relatório. No DAX, confirmar em branco em janeiro e R$ 20,00 em fevereiro para o novo indicador. Os valores originais devem coincidir com a baseline. | Vínculo PBIR/TMDL e regressão local aprovados. Renderização e DAX no serviço pendentes. |
 | Reversão | Reaplicar a definição original no mesmo destino, atualizar o modelo, verificar a ausência do cartão e da medida e repetir a consulta base nos dois recortes. | Reversão dos arquivos aprovada byte a byte. DAX e reversão no serviço pendentes. |
 
-A última tentativa encontrou o pacote sintético disponível e o CI aprovado. A sessão de validação ficou sem um workspace Power BI autenticado e autorizado para o ensaio. Os resultados estruturais e simulados acima continuam separados da homologação do serviço. Registre em pasta privada a revisão aplicada, o filtro observado e os resultados de cada fase.
+O pacote sintético está disponível e o CI passou. Na tentativa de conexão por código de dispositivo, a aprovação foi informada, mas o Azure CLI continuava sem uma conta autenticada ao consultar a API. A conexão com o workspace e a execução dos três gates no Power BI Service continuam pendentes. Os resultados estruturais e simulados acima continuam separados da homologação do serviço. Registre em pasta privada a revisão aplicada, o filtro observado e os resultados de cada fase.
 
 ### Alterar um PBIP completo em uma cópia local
 
