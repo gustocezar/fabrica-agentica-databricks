@@ -122,3 +122,10 @@ Execute `python3 scripts/evoluir-power-bi.py /pasta-local/nova` para gerar cópi
 | Fevereiro de 2026 | R$ 25,05 | R$ 20,00 |
 
 O `npm run verify` confere que o diff muda apenas a medida TMDL e o cartão PBIR, que a reversão restaura os arquivos originais byte a byte e que os dois recortes mantêm a paridade entre React e HTML offline. Os valores esperados são calculados sobre a fixture sintética. Em Power BI de homologação, execute `validar-base.dax` antes, depois e após reverter. Execute também `validar.dax` na versão alterada para conferir o indicador novo no motor DAX.
+
+
+### Conferir os dois recortes no motor DAX
+
+Carregue a fixture sintética em um workspace de homologação do Power BI. Use `pbip` para a baseline e para a reversão, e `pbip-alterado` para a mudança. Atualize os dados após aplicar cada versão. Configure na sessão privada `FABRICA_POWERBI_WORKSPACE_ID`, `FABRICA_POWERBI_DATASET_ID` e `FABRICA_POWERBI_QUERY_TOKEN` para o modelo sintético. A API precisa estar habilitada no tenant e a identidade precisa de acesso de leitura e permissão Build no modelo. [Power BI Execute Queries](https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries)
+
+Rode `npm run verify:powerbi-dax -- baseline`, `npm run verify:powerbi-dax -- alterado` e `npm run verify:powerbi-dax -- revertido` após carregar a versão correspondente. O comando consulta o modelo publicado, compara os dois recortes e imprime a fase e o estado do teste. O diff e a inspeção PBIR/TMDL verificam a estrutura da reversão. O CI valida o cliente com respostas simuladas, sem conectar ao Power BI Service.

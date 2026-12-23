@@ -11,6 +11,7 @@
     "bootstrap": "node scripts/harness.mjs bootstrap",
     "doctor": "node scripts/harness.mjs doctor",
     "verify": "node scripts/harness.mjs verify",
+    "verify:powerbi-dax": "node scripts/verificar-dax-sintetico.ts",
     "iniciar": "node scripts/harness.mjs iniciar",
     "start": "node server/main.ts",
     "dev": "node --watch server/main.ts",
