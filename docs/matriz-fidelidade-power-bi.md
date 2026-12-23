@@ -32,6 +32,12 @@ Escolha um caminho novo para a saída. No Windows, use `py -3` para Python e `"$
 
 No Chromium, React e HTML exibiram 45,05 no total, 20,00 em janeiro e 25,05 em fevereiro. A execução offline foi verificada com a rede desativada. O SQL sintético do AI/BI é testado separadamente em SQLite.
 
+## Contrato semântico do piloto
+
+O [contrato versionado de pagamentos](exemplos/power-bi-pagamentos/contrato-semantico.json) registra definição, dependência entre medidas, moeda, calendário, granularidade, destinos e valores esperados por recorte. A reconstrução confere as fórmulas e os cartões do PBIP e os resultados SQL antes de gerar as saídas. O navegador e o verificador DAX usam os mesmos recortes, com diferença explícita entre valor em branco e zero.
+
+Cada kit inclui `evidencia-semantica.json` com a versão, o SHA-256 do contrato e os indicadores ativos. O gate de reconstrução confere o registro na baseline, na mudança e na reversão. O contrato cobre a fixture e continua exigindo evidência de execução no Power BI Service para homologar DAX. O cartão AI/BI do kit cobre o total do indicador original.
+
 ## Matriz de fidelidade
 
 **Reproduzido** indica que a saída mantém o requisito do exemplo. **Adaptado** indica uma mudança de formato ou interação. **Pendente** indica que é necessária validação adicional ou que o recurso ficou fora do recorte.

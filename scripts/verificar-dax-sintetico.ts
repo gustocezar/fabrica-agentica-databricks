@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executePowerBIDax } from '../server/power-bi-reference.ts';
 import { normalizePowerBIDecimal } from '../shared/power-bi-migration.ts';
+import contract from '../docs/exemplos/power-bi-pagamentos/contrato-semantico.json' with { type: 'json' };
 
 const fixture = new URL('../docs/exemplos/power-bi-pagamentos/evolucao/', import.meta.url);
 const phases = ['baseline', 'alterado', 'revertido'] as const;
@@ -17,16 +18,17 @@ export async function verifyDaxFixture(phase: Phase, workspace: string, dataset:
   const changed = phase === 'alterado';
   const query = await readFile(new URL(changed ? 'validar.dax' : 'validar-base.dax', fixture), 'utf8');
   const rows = await executePowerBIDax({ workspace, dataset }, query, token, transport);
-  const expected = [
-    { period: '2026-01', current: '20', previous: null },
-    { period: '2026-02', current: '25.05', previous: '20' },
-  ];
-  if (rows.length !== expected.length || expected.some(({ period, current, previous }, index) => {
+  const currentId = 'valor-pago';
+  const previousId = 'valor-pago-mes-anterior';
+  const currentKey = '[' + contract.indicadores[currentId].nome + ']';
+  const key = '[' + contract.indicadores[previousId].nome + ']';
+  const expected = Object.entries(contract.recortes);
+  if (rows.length !== expected.length || expected.some(([period, values], index) => {
     const row = rows[index] as Record<string, unknown> | null;
-    if (row?.['[Recorte]'] !== period || decimal(row['[Valor Pago]']) !== current) return true;
-    const key = '[Valor Pago no Mês Anterior]';
+    const previous = values[previousId];
+    if (row?.['[Recorte]'] !== period || decimal(row[currentKey]) !== decimal(values[currentId] / 100)) return true;
     if (!changed) return Object.hasOwn(row, key);
-    return previous === null ? row[key] !== null : decimal(row[key]) !== previous;
+    return previous === null ? row[key] !== null : decimal(row[key]) !== decimal(previous / 100);
   })) throw new Error('A resposta DAX divergiu dos resultados esperados para os dois recortes sintéticos.');
   return { fase: phase, recortes: expected.length, resultado: 'aprovado' };
 }

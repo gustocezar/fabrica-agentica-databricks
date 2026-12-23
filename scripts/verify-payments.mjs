@@ -9,7 +9,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { verifyCatalogGallery } from './verify-catalog-gallery.mjs';
 
-const expected = { todos: 4505, '2026-01': 2000, '2026-02': 2505 };
+const contractBytes = await readFile(new URL('../docs/exemplos/power-bi-pagamentos/contrato-semantico.json', import.meta.url));
+const contract = JSON.parse(contractBytes);
+const currentId = 'valor-pago';
+const previousId = 'valor-pago-mes-anterior';
+const monthly = Object.fromEntries(Object.entries(contract.recortes).map(([key, row]) => [key, row[currentId]]));
+const expected = { todos: Object.values(monthly).reduce((total, cents) => total + cents, 0), ...monthly };
 const sha256 = (content) => createHash('sha256').update(content).digest('hex');
 const format = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -55,17 +60,18 @@ async function verifyEvolution(browser, offline, address, directory) {
       await page.goto(address + '/evolucao/');
       await offlinePage.goto(pathToFileURL(join(directory, variant, 'pagamentos.html')).href);
       const valuesByPeriod = {};
-      for (const [period, original] of Object.entries({ '2026-01': 2000, '2026-02': 2505 })) {
-        const previous = period === '2026-01' ? '—' : format.format(20);
+      for (const [period, original] of Object.entries(monthly)) {
+        const previousCents = contract.recortes[period][previousId];
+        const previous = previousCents === null ? '—' : format.format(previousCents / 100);
         for (const [target, selector] of [[page, 'p.valor'], [offlinePage, '#valor']]) {
           await target.getByLabel('Período').selectOption(period);
           assert.equal(await target.locator(selector).first().innerText(), format.format(original / 100));
-          const card = target.getByRole('heading', { name: 'Valor Pago no Mês Anterior', exact: true });
+          const card = target.getByRole('heading', { name: contract.indicadores[previousId].nome, exact: true });
           assert.equal(await card.count(), variant === 'alterado' ? 1 : 0);
           if (variant === 'alterado') assert.equal(await target.locator('#valor-anterior').innerText(), previous);
         }
         valuesByPeriod[period] = { valorPagoCentavos: original,
-          ...(variant === 'alterado' && { mesAnteriorCentavos: period === '2026-01' ? null : 2000 }) };
+          ...(variant === 'alterado' && { mesAnteriorCentavos: previousCents }) };
       }
       observed[variant] = valuesByPeriod;
     } finally {
@@ -150,10 +156,17 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.deepEqual(html, await readFile(join(kit, 'pagamentos.html')));
       assert.deepEqual(aiBi, await readFile(join(kit, 'pagamentos.lvdash.json')));
       await command(env.FABRICA_POWERBI_PYTHON, ['scripts/evoluir-power-bi.py', evolution], env);
+      const semanticEvidence = { id: contract.id, versao: contract.versao, sha256: sha256(contractBytes) };
+      const readSemanticEvidence = async (directory) => JSON.parse(await readFile(join(directory, 'evidencia-semantica.json')));
+      assert.deepEqual(await readSemanticEvidence(kit), { ...semanticEvidence, indicadores: [currentId] });
       for (const variant of ['baseline', 'alterado', 'revertido']) {
-        await command(process.execPath, ['scripts/compilar-power-bi-react.mjs', join(evolution, variant)], env);
+        const directory = join(evolution, variant);
+        assert.deepEqual(await readSemanticEvidence(directory), {
+          ...semanticEvidence, indicadores: variant === 'alterado' ? [currentId, previousId] : [currentId],
+        });
+        await command(process.execPath, ['scripts/compilar-power-bi-react.mjs', directory], env);
       }
-      return { htmlSha256: sha256(html), aiBiSha256: sha256(aiBi) };
+      return { htmlSha256: sha256(html), aiBiSha256: sha256(aiBi), contratoSemantico: semanticEvidence };
     });
     await gate('homologacaoLocal', async () => {
       const preview = panel.getByRole('region', { name: 'Prévia React de pagamentos' });
@@ -248,7 +261,7 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.equal(aiBi.pages[0].displayName, 'Pagamentos');
       assert.equal(aiBi.pages[0].layout[0].widget.spec.frame.title, 'Valor Pago');
       await readFile(join(kit, 'react-dist', 'index.html'));
-      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/react-dist/index.html'] };
+      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/evidencia-semantica.json', 'kit/react-dist/index.html'] };
     });
   } finally {
     try {
