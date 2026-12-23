@@ -13,6 +13,10 @@
     <label>Período <select id="periodo"><option value="todos">Todos os períodos</option></select></label>
     <h2 id="medida"></h2>
     <p class="valor" id="valor" aria-live="polite"></p>
+    <section id="mes-anterior" hidden>
+      <h2></h2>
+      <p class="valor" id="valor-anterior" aria-live="polite"></p>
+    </section>
     <p class="detalhe">Dados sintéticos · recorte preparado para homologação</p>
   </main>
   <script>const dados = __DADOS__;
@@ -21,9 +25,18 @@ const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL
 document.querySelector('#pagina').textContent = dados.pagina;
 document.querySelector('#medida').textContent = dados.medida;
 Object.keys(dados.porPeriodo).forEach((mes) => periodo.add(new Option(mes, mes)));
+const anterior = document.querySelector('#mes-anterior');
+if (dados.mesAnterior) {
+  anterior.hidden = false;
+  anterior.querySelector('h2').textContent = dados.mesAnterior.medida;
+}
 function mostrar() {
   const centavos = periodo.value === 'todos' ? dados.totalCentavos : dados.porPeriodo[periodo.value];
   document.querySelector('#valor').textContent = moeda.format(centavos / 100);
+  if (dados.mesAnterior) {
+    const anteriorCentavos = dados.mesAnterior.porPeriodo[periodo.value];
+    document.querySelector('#valor-anterior').textContent = anteriorCentavos == null ? '—' : moeda.format(anteriorCentavos / 100);
+  }
 }
 periodo.addEventListener('change', mostrar);
 mostrar();</script>

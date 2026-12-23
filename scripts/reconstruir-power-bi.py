@@ -2,6 +2,7 @@
 """Reconstrói o cartão do exemplo Power BI de pagamentos em três destinos."""
 import argparse
 from base64 import b64encode
+from datetime import date, timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -16,22 +17,31 @@ TEMPLATES = Path(__file__).with_name("power-bi")
 FIXTURE = ROOT / "docs" / "exemplos" / "power-bi-pagamentos" / "piloto.pbip"
 
 
-def source_card():
-    inventory = inspect_pbi.inspect(str(FIXTURE))
+PREVIOUS = "Valor Pago no Mês Anterior"
+PREVIOUS_DAX = "CALCULATE([Valor Pago], PREVIOUSMONTH(Calendario[Data]))"
+
+
+def source_card(fixture):
+    inventory = inspect_pbi.inspect(str(fixture))
     pages = inventory["paginas"]
-    if len(pages) != 1 or len(pages[0]["visuais"]) != 1:
-        raise ValueError("A reconstrução deste piloto espera uma página e um visual.")
+    if len(pages) != 1 or len(pages[0]["visuais"]) not in (1, 2):
+        raise ValueError("O piloto espera uma página com um ou dois cartões sintéticos.")
     page = pages[0]
-    card = page["visuais"][0]
-    target = {"tabela": "Pagamentos", "campo": "Valor Pago", "tipo": "Measure"}
-    if card["tipo"] != "card" or card["campos"] != [target]:
-        raise ValueError("O cartão do exemplo deve estar vinculado à medida Pagamentos[Valor Pago].")
-    model = inspect_pbi.json_object(inspect_pbi.local_parts(FIXTURE)[0]["model.bim"])["model"]
-    measure = next(m for t in model["tables"] if t["name"] == "Pagamentos"
-                   for m in t["measures"] if m["name"] == "Valor Pago")
-    if measure.get("expression") != "SUM(Pagamentos[valor])":
-        raise ValueError("A medida de origem mudou. Revise a tradução SQL antes de gerar o kit.")
-    return page, card, target["campo"]
+    cards = {card["id"]: card for card in page["visuais"]}
+    model = inspect_pbi.json_object(inspect_pbi.local_parts(fixture)[0]["model.bim"])["model"]
+    measures = next({measure["name"]: measure["expression"] for measure in table["measures"]}
+                    for table in model["tables"] if table["name"] == "Pagamentos")
+    expected = {"total": ("Valor Pago", "SUM(Pagamentos[valor])")}
+    if len(cards) == 2:
+        expected["pagamentosMesAnterior"] = (PREVIOUS, PREVIOUS_DAX)
+    if cards.keys() != expected.keys() or measures != dict(expected.values()):
+        raise ValueError("O conjunto de cartões ou as fórmulas mudou. Revise o mapeamento sintético.")
+    for card_id, (measure, _) in expected.items():
+        if cards[card_id]["tipo"] != "card" or cards[card_id]["campos"] != [
+            {"tabela": "Pagamentos", "campo": measure, "tipo": "Measure"}
+        ]:
+            raise ValueError("Vínculo de cartão sintético incompatível.")
+    return page, cards["total"], "Valor Pago", len(cards) == 2
 
 
 def lakeview(page, card, title, sql):
@@ -67,13 +77,19 @@ def offline(data):
             .replace("__SCRIPT_HASH__", csp_hash(script)))
 
 
-def generate(output):
-    page, card, measure = source_card()
+def generate(output, fixture=FIXTURE):
+    page, card, measure, include_previous = source_card(fixture)
     sql = (TEMPLATES / "pagamentos.sql").read_text()
     with sqlite3.connect(":memory:") as conn:
         periods = dict(conn.execute(sql))
     snapshot = {"pagina": page["nome"], "medida": measure, "porPeriodo": periods,
                 "totalCentavos": sum(periods.values())}
+    if include_previous:
+        snapshot["mesAnterior"] = {
+            "medida": PREVIOUS,
+            "porPeriodo": {month: periods.get((date.fromisoformat(month + "-01") - timedelta(days=1)).strftime("%Y-%m"))
+                           for month in periods},
+        }
     files = {
         "pagamentos.lvdash.json": json.dumps(lakeview(page, card, measure, sql), ensure_ascii=False, indent=2),
         "pagamentos.html": offline(snapshot),

@@ -28,3 +28,18 @@ A triagem usou o catálogo público de 52 repositórios do Databricks Labs e 153
 ## Critério de aceite para relatório corporativo
 
 Selecione páginas e visuais de referência no original. Compare medidas, granularidade, nulos, formatação, filtros e navegação com os mesmos recortes. Registre se o requisito foi reproduzido, adaptado ou ficou pendente. Para RLS e OLS, use perfis autorizados com acesso diferente e confira os casos de acesso negado. A leitura de nomes de papéis e de referências DAX por si só não valida essas regras.
+
+## Evoluir Power BI por código
+
+O piloto de engenharia usa um PBIP sintético separado. Ele prepara a medida DAX em TMDL e o cartão em PBIR, registra os diffs de aplicação e reversão e gera as duas capturas interativas. A escrita em um modelo publicado depende de ambiente autorizado e aprovação da mudança.
+
+| Componente | Cobertura na Fábrica | Próximo uso |
+| --- | --- | --- |
+| [powerbi-reverse-engineer](https://github.com/rafaelolsr/copilot-collection/tree/87a023e/skills/powerbi-reverse-engineer) | O inventário local já cobre partições, assinaturas, medidas e candidatos de origem. | Aproveitar o roteiro de avaliação de origens e as evidências de leitura, adaptando os vínculos ao Unity Catalog. |
+| [Power BI Authoring MCP](https://learn.microsoft.com/en-us/power-bi/developer/mcp/power-bi-authoring-mcp) | Integração pendente. | Validar DAX no modelo de homologação e inspecionar metadados com o conector oficial. Usar a opção documentada de leitura no servidor local compatível. |
+| [powerbi-tmdl-specialist](https://github.com/rafaelolsr/copilot-collection/tree/87a023e/agents/powerbi-tmdl-specialist) | A prova sintética altera TMDL com uma mudança explícita. Agente dedicado pendente. | Aplicar o roteiro de revisão DAX/TMDL no Copilot e no Codex. Declarar unidade, calendário, filtros, comportamento de vazio e critérios de aceite. |
+| [Skills for Fabric](https://github.com/microsoft/skills-for-fabric) | Integração pendente. | Priorizar as skills oficiais de autoria de modelo e relatório como referência para o adaptador de publicação e para validar PBIR. |
+| [pbi-tools](https://github.com/pbi-tools/pbi-tools) e [Power BI Analyzer](https://github.com/databricks-solutions/powerbi-analyzer) | Alternativas para extração e diagnóstico. | Avaliar extração de PBIX e achados de performance quando o inventário atual não cobrir o caso. |
+| [Archflow](https://github.com/rafaelolsr/copilot-collection/tree/87a023e/skills/archflow) | A galeria da Fábrica já produz React e HTML. | Usar o padrão do Archflow para apresentar o assessment e a linhagem. A fidelidade do dashboard migrado é verificada na matriz de valores, filtros e acesso. |
+
+Aplique mudanças ao PBIP revisado em Git. Em uma publicação real, compare a definição do workspace com a baseline revisada antes de aplicar, teste o modelo e os perfis em homologação e preserve a revisão anterior para reversão. A [integração Git do Fabric](https://learn.microsoft.com/en-us/fabric/cicd/git-integration/intro-to-git-integration) é uma opção para itens e ambientes compatíveis. Use o CI público apenas com exemplos sintéticos.

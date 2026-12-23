@@ -111,3 +111,14 @@ Compare pelo menos três amostras por versão sob o mesmo recorte, perfil, méto
 ## Rotas Fábrica e Genie Code
 
 Use a mesma baseline em ambas as rotas. Compare quantidade de páginas, visuais e datasets, valor por recorte, filtros e identidade de acesso. Marque a linha como pendente quando o rascunho ou a consulta ainda precisar ser observado. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
+
+## Evolução sintética do indicador de mês anterior
+
+Execute `python3 scripts/evoluir-power-bi.py /pasta-local/nova` para gerar cópias PBIP antes e depois, o diff, a reversão, a consulta DAX de homologação e os kits React e HTML. O kit usa os pagamentos de janeiro e fevereiro. A atualização da medida usa o calendário do modelo e preserva o cartão original.
+
+| Recorte | Valor Pago antes, depois e após reverter | Valor Pago no Mês Anterior |
+| --- | ---: | ---: |
+| Janeiro de 2026 | R$ 20,00 | Em branco, pois dezembro não tem pagamentos |
+| Fevereiro de 2026 | R$ 25,05 | R$ 20,00 |
+
+O `npm run verify` confere que o diff muda apenas a medida TMDL e o cartão PBIR, que a reversão restaura os arquivos originais byte a byte e que os dois recortes mantêm a paridade entre React e HTML offline. Os valores esperados são calculados sobre a fixture sintética. Em Power BI de homologação, execute `validar-base.dax` antes, depois e após reverter. Execute também `validar.dax` na versão alterada para conferir o indicador novo no motor DAX.

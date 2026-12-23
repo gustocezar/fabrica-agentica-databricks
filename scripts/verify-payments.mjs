@@ -42,6 +42,41 @@ async function values(period, output) {
   return observed;
 }
 
+async function verifyEvolution(browser, offline, address, directory) {
+  const observed = {};
+  for (const variant of ['baseline', 'alterado', 'revertido']) {
+    const page = await browser.newPage();
+    const offlinePage = await offline.newPage();
+    try {
+      await page.route(address + '/evolucao/**', route => {
+        const file = new URL(route.request().url()).pathname.slice('/evolucao/'.length) || 'index.html';
+        return route.fulfill({ path: join(directory, variant, 'react-dist', file) });
+      });
+      await page.goto(address + '/evolucao/');
+      await offlinePage.goto(pathToFileURL(join(directory, variant, 'pagamentos.html')).href);
+      const valuesByPeriod = {};
+      for (const [period, original] of Object.entries({ '2026-01': 2000, '2026-02': 2505 })) {
+        const previous = period === '2026-01' ? '—' : format.format(20);
+        for (const [target, selector] of [[page, 'p.valor'], [offlinePage, '#valor']]) {
+          await target.getByLabel('Período').selectOption(period);
+          assert.equal(await target.locator(selector).first().innerText(), format.format(original / 100));
+          const card = target.getByRole('heading', { name: 'Valor Pago no Mês Anterior', exact: true });
+          assert.equal(await card.count(), variant === 'alterado' ? 1 : 0);
+          if (variant === 'alterado') assert.equal(await target.locator('#valor-anterior').innerText(), previous);
+        }
+        valuesByPeriod[period] = { valorPagoCentavos: original,
+          ...(variant === 'alterado' && { mesAnteriorCentavos: period === '2026-01' ? null : 2000 }) };
+      }
+      observed[variant] = valuesByPeriod;
+    } finally {
+      await page.close();
+      await offlinePage.close();
+    }
+  }
+  assert.deepEqual(observed.baseline, observed.revertido);
+  return { coberturaPowerBI: 'Estrutural; execução DAX pendente', recortes: observed };
+}
+
 async function stopServer(server) {
   if (!server?.pid || server.exitCode !== null || server.signalCode !== null) return;
   const exited = once(server, 'exit');
@@ -106,6 +141,7 @@ export async function verifyPayments({ gate, output, env, root, command, port })
     const htmlPath = join(output, 'pagamentos.html');
     const aiBiPath = join(output, 'pagamentos.lvdash.json');
     const kit = join(output, 'kit');
+    const evolution = join(output, 'evolucao');
     await gate('reconstrucao', async () => {
       const html = await download(panel, 'Baixar HTML offline', htmlPath);
       const aiBi = await download(panel, 'Baixar Databricks AI/BI', aiBiPath);
@@ -113,6 +149,10 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       await command(process.execPath, ['scripts/compilar-power-bi-react.mjs', kit], env);
       assert.deepEqual(html, await readFile(join(kit, 'pagamentos.html')));
       assert.deepEqual(aiBi, await readFile(join(kit, 'pagamentos.lvdash.json')));
+      await command(env.FABRICA_POWERBI_PYTHON, ['scripts/evoluir-power-bi.py', evolution], env);
+      for (const variant of ['baseline', 'alterado', 'revertido']) {
+        await command(process.execPath, ['scripts/compilar-power-bi-react.mjs', join(evolution, variant)], env);
+      }
       return { htmlSha256: sha256(html), aiBiSha256: sha256(aiBi) };
     });
     await gate('homologacaoLocal', async () => {
@@ -193,7 +233,8 @@ export async function verifyPayments({ gate, output, env, root, command, port })
           assert.notEqual(item.execucao, final.recortes[index].execucao);
         }
         const galeria = await verifyCatalogGallery(browser, address, output);
-        return { unidade: 'centavos', react, html, galeria, doisRecortes: {
+        const evolucaoPowerBI = await verifyEvolution(browser, offline, address, evolution);
+        return { unidade: 'centavos', react, html, galeria, evolucaoPowerBI, doisRecortes: {
           reinicioServidor: true,
           divergencia: initial.recortes.map(({ estado }) => estado),
           retomada: final.recortes.map(({ estado, reutilizado }) => ({ estado, reutilizado })),
