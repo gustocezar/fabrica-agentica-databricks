@@ -95,6 +95,15 @@ O painel guarda o último plano e até duas evidências homologadas no diretóri
 
 A importação gera uma referência versionada para comparar a estrutura em uma nova leitura e vincular a evidência de homologação. No teste com o PBIX público de RLS do PBIXRay, a API local registrou 3 páginas, 122 visuais, 11 tabelas, 68 colunas, 7 relacionamentos, 66 medidas, 25 regras detectadas, 17 filtros, 4 papéis e 173 vínculos de visuais a campos. A contagem de KPIs nativos ficou indisponível nessa leitura. Foi possível reimportar o mesmo exemplo sintético e confirmar que suas assinaturas permaneceram iguais. [Roteiro da baseline](homologacao-power-bi.md#criar-a-baseline-e-acompanhar-a-migração)
 
+### Linhagem por partição
+
+A fixture do PBIP liga o cartão **Valor Pago** à medida de pagamentos e a duas partições. O gate `baseline` do `npm run verify` confere o inventário exportado e a tabela do assessment no navegador. A suíte Node valida cada fonte autorizada com respostas simuladas do Unity Catalog, incluindo a coluna em `information_schema.columns`, um evento em `system.access.column_lineage` e os parâmetros do agregado. A validação comprova o percurso no teste sintético. A confirmação em um warehouse real depende da identidade e das permissões do ambiente.
+
+| Partição sintética | Armazenamento | Objeto candidato |
+| --- | --- | --- |
+| Atual | DirectQuery | `exemplo.piloto.pagamentos_atuais` |
+| Historico | Import | `exemplo.piloto.pagamentos_historicos` |
+
 ## Baseline de desempenho
 
 Compare pelo menos três amostras por versão sob o mesmo recorte, perfil, método e estado de cache. Registre separadamente a duração da consulta e o tempo até o valor aparecer no navegador. Guarde as amostras do ambiente autorizado junto da evidência local. [Roteiro de benchmark](homologacao-power-bi.md#planejar-melhorias-confirmar-a-origem-e-medir-ganho)

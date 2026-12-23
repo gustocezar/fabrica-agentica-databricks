@@ -2,6 +2,16 @@ import type { AssessmentRule, PowerBIBaseline } from './power-bi-assessment.ts';
 
 export const powerBIMaxFile = 128 * 1024 * 1024;
 
+type PowerBIPartition = {
+  nome: string;
+  modo: string | null;
+  tipo_fonte: string | null;
+  assinatura: string | null;
+  conectores: string[];
+  sql_nativo: boolean;
+  objeto_uc_candidato: string | null;
+};
+
 export type PowerBIInventory = {
   layout_disponivel?: boolean;
   modelo_binario_no_arquivo?: boolean;
@@ -14,7 +24,7 @@ export type PowerBIInventory = {
   origem_remota?: { workspace: string; dataset: string } | null;
   linhagem_visual: { pagina: string; visual: string; tabela: string; campo: string; tipo: string }[];
   modelo: null | {
-    tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[]; objetos_uc_candidatos?: string[] }[];
+    tabelas: { nome: string; colunas: string[]; medidas: string[]; conectores: string[]; objetos_uc_candidatos?: string[]; particoes?: PowerBIPartition[] }[];
     referencias_dax: { tabela: string; medida: string; descricao?: string; assinatura?: string; referencias: string[]; soma?: { tabela: string; coluna: string } }[];
     relacionamentos: Record<string, unknown>[];
     papeis: string[];
@@ -38,6 +48,7 @@ export type PowerBIValidation = {
   execucao?: string;
   latenciaConsultaMs?: number;
   candidatoUC?: string;
+  particoesCandidatasUC?: string[];
   referencia?: string;
   referenciaOrigem?: string;
   descricao?: string;

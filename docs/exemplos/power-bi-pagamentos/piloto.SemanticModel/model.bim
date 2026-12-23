@@ -16,8 +16,33 @@
         ],
         "partitions": [
           {
+            "name": "Atual",
+            "mode": "directQuery",
             "source": {
-              "expression": "Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\")"
+              "type": "m",
+              "expression": [
+                "let",
+                "    Fonte = Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\"),",
+                "    Catalogo = Fonte{[Name=\"exemplo\",Kind=\"Database\"]}[Data],",
+                "    Esquema = Catalogo{[Name=\"piloto\",Kind=\"Schema\"]}[Data],",
+                "    Dados = Esquema{[Name=\"pagamentos_atuais\",Kind=\"View\"]}[Data]",
+                "in Dados"
+              ]
+            }
+          },
+          {
+            "name": "Historico",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Fonte = Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\"),",
+                "    Catalogo = Fonte{[Name=\"exemplo\",Kind=\"Database\"]}[Data],",
+                "    Esquema = Catalogo{[Name=\"piloto\",Kind=\"Schema\"]}[Data],",
+                "    Dados = Esquema{[Name=\"pagamentos_historicos\",Kind=\"View\"]}[Data]",
+                "in Dados"
+              ]
             }
           }
         ]

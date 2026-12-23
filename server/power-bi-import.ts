@@ -155,6 +155,9 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       const result = await validatePowerBI(sql, measure, target, original.valor ?? '', exportarHtml, original.origem);
       const origin = reference.source.modelo?.tabelas.find((table) => table.nome === measure.soma?.tabela);
       result.candidatoUC = origin?.objetos_uc_candidatos?.find((object) => object.toLowerCase() === target.table);
+      const matchingPartitions = origin?.particoes?.filter(partition =>
+        partition.objeto_uc_candidato?.toLowerCase() === target.table);
+      if (matchingPartitions?.length) result.particoesCandidatasUC = matchingPartitions.map(partition => partition.nome);
       json(res, 200, result);
     } finally {
       active = false;

@@ -52,6 +52,16 @@ export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: s
         JSON.stringify([v.tipo, v.posicao, v.campos]))))),
     section('tabelas', 'Tabelas', model?.tabelas.map((t) => item([t.nome], t.nome)), modelCoverage),
     section('colunas', 'Colunas', model?.tabelas.flatMap((t) => t.colunas.map((c) => item([t.nome, c], t.nome + '[' + c + ']'))), modelCoverage),
+    section('particoes', 'Consultas por partição', model?.tabelas.some(t => t.particoes !== undefined)
+      ? model.tabelas.flatMap(table => (table.particoes ?? []).map(partition => {
+        const destination = partition.objeto_uc_candidato
+          ? 'Candidato UC ' + partition.objeto_uc_candidato : 'Origem física pendente';
+        return item([table.nome, partition.nome],
+          [table.nome, partition.nome, partition.modo ?? 'Modo indisponível', partition.tipo_fonte ?? 'Tipo indisponível',
+            ...partition.conectores, ...(partition.sql_nativo ? ['SQL nativo'] : []), destination].join(' · '),
+          JSON.stringify([partition.assinatura, partition.modo, partition.tipo_fonte, partition.conectores,
+            partition.sql_nativo, partition.objeto_uc_candidato]));
+      })) : undefined, modelCoverage),
     section('origens-databricks', 'Origens Databricks detectadas', model?.tabelas.filter((t) => t.conectores.length)
       .map((t) => item([t.nome], t.nome + ' · ' + t.conectores.join(', ') +
         (t.objetos_uc_candidatos?.length ? ' → ' + t.objetos_uc_candidatos.join(', ') : ' · candidato físico pendente'))), 'parcial'),

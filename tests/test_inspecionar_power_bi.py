@@ -108,7 +108,11 @@ class PowerBIInspection(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             archive = Path(directory) / "modelo.zip"
             with ZipFile(archive, "w") as zip_file:
-                zip_file.writestr("definition/tables/Pagamentos.tmdl", fixture.read_bytes())
+                zip_file.writestr("definition/tables/Pagamentos.tmdl", fixture.read_text() +
+                                  '\n\tpartition Atual = m\n\t\tmode: directQuery\n'
+                                  '\t\tsource = Value.NativeQuery(Fonte, "SELECT valor FROM exemplo.piloto.pagamentos")\n'
+                                  '\tpartition Historico = entity\n\t\tmode: directLake\n'
+                                  '\t\tsource\n\t\t\tentityName: Pagamentos\n')
                 zip_file.writestr("definition/roles/Leitura.tmdl", "role Leitura\n")
                 zip_file.writestr("definition/relationships.tmdl",
                                   "relationship r\n\tfromColumn: Pagamentos.valor\n\ttoColumn: 'Outros Dados'.valor")
@@ -116,6 +120,13 @@ class PowerBIInspection(unittest.TestCase):
             result = pbi.inspect(str(archive))
             self.assertEqual(result["paginas"], [])
             self.assertEqual(result["modelo"]["papeis"], ["Leitura"])
+            partitions = result["modelo"]["tabelas"][0]["particoes"]
+            self.assertEqual([(part["nome"], part["modo"], part["tipo_fonte"]) for part in partitions],
+                             [("Atual", "directQuery", "m"), ("Historico", "directLake", "entity")])
+            self.assertTrue(partitions[0]["sql_nativo"])
+            self.assertIsNone(partitions[0]["objeto_uc_candidato"])
+            self.assertIsNotNone(partitions[0]["assinatura"])
+            self.assertIsNone(partitions[1]["assinatura"])
             self.assertEqual(result["modelo"]["relacionamentos"][0]["toTable"], "Outros Dados")
             self.assertFalse((Path(directory).parent / "segredo.txt").exists())
 

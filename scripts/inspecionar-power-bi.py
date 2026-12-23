@@ -333,18 +333,35 @@ def model_inventory(data):
         connectors = set()
         candidates = []
         objects = set()
-        for partition in table.get("partitions", []):
-            expression = partition.get("source", {}).get("expression", "")
-            connectors.update(connector_names(expression))
-            steps = navigation_candidates(expression)
+        partitions = []
+        for index, partition in enumerate(table.get("partitions", []), 1):
+            source = partition.get("source") or {}
+            expression = source.get("expression") or source.get("query")
+            if isinstance(expression, list) and all(isinstance(line, str) for line in expression):
+                expression = "\n".join(expression)
+            if not isinstance(expression, str):
+                expression = None
+            name = partition.get("name") or f"Partição {index}"
+            found_connectors = sorted(set(connector_names(expression))) if expression else []
+            connectors.update(found_connectors)
+            steps = navigation_candidates(expression) if found_connectors else []
             candidates.extend(steps)
             object_name = physical_candidate(steps)
             if object_name:
                 objects.add(object_name)
-        for partition in table.get("partitions", []):
-            source = partition.get("source", {})
-            if source.get("expression"):
-                rules.append(inventory_rule("Partição", table.get("name"), partition.get("name") or "Partição", source["expression"]))
+            kind = source.get("type")
+            mode = partition.get("mode")
+            partitions.append({
+                "nome": name,
+                "modo": mode if isinstance(mode, str) and re.fullmatch(r"[a-zA-Z]+", mode) else None,
+                "tipo_fonte": kind if isinstance(kind, str) and re.fullmatch(r"[a-zA-Z]+", kind) else None,
+                "assinatura": definition_digest(expression),
+                "conectores": found_connectors,
+                "sql_nativo": kind == "query" or bool(expression and re.search(r"\bValue\.NativeQuery\b", expression, re.I)),
+                "objeto_uc_candidato": object_name,
+            })
+            if expression:
+                rules.append(inventory_rule("Partição", table.get("name"), name, expression))
         for column in table.get("columns", []):
             if column.get("expression"):
                 rules.append(inventory_rule("Coluna calculada", table.get("name"), column.get("name"), column["expression"]))
@@ -353,7 +370,7 @@ def model_inventory(data):
                 kpis.append(inventory_rule("KPI nativo", table.get("name"), measure.get("name"), measure["kpi"]))
         tables.append({"nome": table.get("name"), "colunas": [c.get("name") for c in table.get("columns", [])],
                        "medidas": [m.get("name") for m in table.get("measures", [])], "conectores": sorted(connectors), "navegacao_m": candidates,
-                       "objetos_uc_candidatos": sorted(objects)})
+                       "objetos_uc_candidatos": sorted(objects), "particoes": partitions})
     for role in model.get("roles", []):
         for rule in role.get("tablePermissions", []):
             if rule.get("filterExpression"):

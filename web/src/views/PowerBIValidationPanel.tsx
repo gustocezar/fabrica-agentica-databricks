@@ -125,6 +125,7 @@ export function PowerBIValidationPanel({ analysis, baixar, onValidated }: Props)
         <li>{result.metadados}</li><li>{result.linhagem}</li><li>{result.acesso}</li>
         {result.identidade && <li>Identidade observada · {result.identidade}</li>}
         {result.candidatoUC && <li>Candidato do Power Query M coincide com a fonte selecionada · {result.candidatoUC}</li>}
+        {result.particoesCandidatasUC?.length ? <li>Partições que declaram essa fonte · {result.particoesCandidatasUC.join(', ')}</li> : null}
         {result.latenciaConsultaMs !== undefined && <li>Latência entre envio e resultado da consulta · {result.latenciaConsultaMs} ms</li>}
         {result.execucao && <li>Consulta · {result.execucao}</li>}
         {result.referenciaOrigem && <li>{result.referenciaOrigem}</li>}

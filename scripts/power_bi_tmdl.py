@@ -72,16 +72,26 @@ def read_model(parts):
                         comments.append(comment[3:].strip())
                     table["measures"].append({"name": name, "expression": expression(lines, index, depth, inline),
                                               "description": "\n".join(reversed(comments))})
-                elif kind == "partition" and (inline or '').lower() == "m":
+                elif kind == "partition":
+                    partition = {"name": name, "source": {"type": inline or None}}
+                    child_depth = None
                     for source in range(index + 1, len(lines)):
-                        raw_source = lines[source]
+                        raw_source = lines[source].expandtabs(4)
                         line_source = raw_source.strip()
-                        source_depth = len(raw_source.expandtabs(4)) - len(raw_source.lstrip().expandtabs(4))
-                        if line_source and source_depth <= depth:
+                        if not line_source:
+                            continue
+                        source_depth = len(raw_source) - len(raw_source.lstrip())
+                        if source_depth <= depth:
                             break
-                        if line_source.startswith("source ="):
-                            _, _, start = line_source.partition("=")
-                            table["partitions"].append({"name": name, "source": {"expression": expression(lines, source, source_depth, start.strip())}})
-                            break
+                        if child_depth is None:
+                            child_depth = source_depth
+                        if source_depth != child_depth:
+                            continue
+                        if line_source.startswith("mode:"):
+                            partition["mode"] = line_source.partition(":")[2].strip()
+                        source_match = re.fullmatch(r"source\s*=\s*(.*)", line_source)
+                        if source_match:
+                            partition["source"]["expression"] = expression(lines, source, source_depth, source_match[1])
+                    table["partitions"].append(partition)
     return {"model": {"assessmentPartial": True, "tables": list(tables.values()), "roles": list(roles.values()),
                       "relationships": [rel for rel in relationships if "fromTable" in rel and "toTable" in rel]}}

@@ -89,6 +89,18 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.equal(counts.paginas, 1);
       assert.equal(counts.visuais, 1);
       assert.ok(secoes.find(({ id }) => id === 'medidas').itens.some(({ descricao }) => descricao.includes('Valor Pago')));
+      assert.equal(counts.particoes, 2);
+      const partitionRow = panel.getByRole('row', { name: /Consultas por partição/ });
+      await partitionRow.getByText('Ver itens', { exact: true }).click();
+      assert.match(await partitionRow.innerText(), /Pagamentos · Atual/);
+      assert.match(await partitionRow.innerText(), /Pagamentos · Historico/);
+      const partitions = secoes.find(({ id }) => id === 'particoes').itens;
+      assert.deepEqual(partitions.map(({ chave }) => JSON.parse(chave)), [['Pagamentos', 'Atual'], ['Pagamentos', 'Historico']]);
+      assert.match(partitions[0].descricao, /directQuery.*exemplo\.piloto\.pagamentos_atuais/);
+      assert.match(partitions[1].descricao, /import.*exemplo\.piloto\.pagamentos_historicos/);
+      assert.ok(secoes.find(({ id }) => id === 'vinculos').itens.some(({ chave }) =>
+        JSON.parse(chave).slice(2, 4).join('/') === 'Pagamentos/Valor Pago'));
+      assert.doesNotMatch(bytes.toString(), /example\.invalid|Databricks\.Catalogs\(/);
       return { sha256: sha256(JSON.stringify({ versao, secoes, lacunas })), contagens: counts };
     });
     const htmlPath = join(output, 'pagamentos.html');

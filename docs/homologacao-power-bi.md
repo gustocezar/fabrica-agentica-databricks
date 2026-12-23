@@ -89,6 +89,12 @@ A importação gera automaticamente **Assessment e baseline** no painel. Confira
 
 As assinaturas indicam mudanças de definição, inclusive quando a quantidade não muda. Elas não provam equivalência semântica. A matriz de evolução acompanha versões do inventário Power BI, e a matriz de fidelidade acompanha o que foi validado em AI/BI, React e HTML.
 
+### Consultas por partição
+
+No assessment, abra **Consultas por partição** para conferir o modo de armazenamento, o tipo de fonte, o conector e o candidato físico de cada partição. Por exemplo, uma partição DirectQuery e outra Import da mesma tabela aparecem como dois itens. O JSON de baseline guarda a assinatura da expressão para detectar alterações em outra versão. A expressão M ou SQL e a conexão ficam fora do inventário exportado.
+
+Em **Validar no Unity Catalog**, escolha uma medida e um objeto na lista de fontes autorizadas. O painel identifica as partições cujo candidato coincide com esse objeto. A evidência do Unity Catalog é registrada em separado, por objeto e coluna, e pode ficar pendente quando o catálogo ou o histórico estiver indisponível. Navegação parametrizada, SQL nativo e outras origens sem vínculo estático verificável exigem confirmação adicional.
+
 ## Planejar melhorias, confirmar a origem e medir ganho
 
 Abra **Assessment e baseline → Melhorias propostas**. O plano usa os sinais observados para sugerir prioridades, ações e critérios de aceite em performance, governança, ontologia e segurança. Para criar um relatório novo, reutilize o mesmo contrato de indicador, unidade, granularidade, dimensões e política de acesso. Para transformar um relatório, use também a baseline e os valores originais como referência.

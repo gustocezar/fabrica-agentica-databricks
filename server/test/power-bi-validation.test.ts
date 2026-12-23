@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createPaymentSql } from '../payment-sql.ts';
 import { catalogSources } from '../catalog-report.ts';
 import { validatePowerBI, selectMeasure } from '../power-bi-validation.ts';
-import type { PowerBIInventory } from '../../shared/power-bi-migration.ts';
+import type { PowerBIAnalysis, PowerBIInventory, PowerBIValidation } from '../../shared/power-bi-migration.ts';
+import { registerPowerBIImport } from '../power-bi-import.ts';
 
 const measure = { tabela: 'Pagamentos', medida: 'Valor Pago', referencias: ['Pagamentos[valor]'],
   soma: { tabela: 'Pagamentos', coluna: 'valor' } };
@@ -118,4 +120,77 @@ test('mantém o intervalo inclusivo na soma e no diagnóstico da divergência', 
   }
   assert.equal(evidence.valor, '25.05');
   assert.equal(evidence.aibi, undefined);
+});
+
+test('liga visual e medida do PBIP às duas partições e verifica cada objeto autorizado em UC simulado', async () => {
+  const cases = [
+    { partition: 'Atual', table: 'exemplo.piloto.pagamentos_atuais' },
+    { partition: 'Historico', table: 'exemplo.piloto.pagamentos_historicos' },
+  ];
+  const requests: { statement: string; parameters: { name: string; value: string }[] }[] = [];
+  const sql = createPaymentSql(env, async (_url, init) => {
+    const query = JSON.parse(String(init?.body));
+    requests.push(query);
+    if (query.statement.includes('information_schema')) return result(['tipo'], ['DECIMAL']);
+    if (query.statement.includes('column_lineage')) return result(['dia'], ['2026-02-01']);
+    return result(['valor', 'identidade'], ['25.05', 'analista-sintetico']);
+  })!;
+
+  type Route = Parameters<typeof registerPowerBIImport>[0];
+  const routes = new Map<string, Parameters<Route>[2]>();
+  let body: unknown;
+  let response: unknown;
+  class HttpError extends Error {
+    readonly status: number;
+    constructor(status: number, message: string) {
+      super(message);
+      this.status = status;
+    }
+  }
+  const saved = process.env.FABRICA_RELATORIO_UC_FONTES;
+  try {
+    process.env.FABRICA_RELATORIO_UC_FONTES = JSON.stringify(cases.map(({ table }) => ({ ...source, table })));
+    registerPowerBIImport((method, path, handler) => routes.set(method + ' ' + path, handler), {
+      json: (_res, _status, value) => { response = value; },
+      readBody: async <T>() => body as T,
+      HttpError,
+    }, sql);
+  } finally {
+    if (saved === undefined) delete process.env.FABRICA_RELATORIO_UC_FONTES;
+    else process.env.FABRICA_RELATORIO_UC_FONTES = saved;
+  }
+
+  async function call(path: string, input = {}) {
+    body = input;
+    await routes.get('POST /api/power-bi/' + path)!({} as IncomingMessage, {} as ServerResponse, []);
+    return response;
+  }
+
+  const analysis = await call('exemplo') as PowerBIAnalysis;
+  const visual = analysis.inventario.linhagem_visual[0];
+  assert.equal(visual.visual, 'total');
+  const index = analysis.inventario.modelo!.referencias_dax.findIndex(item =>
+    item.tabela === visual.tabela && item.medida === visual.campo);
+  assert.ok(index >= 0);
+  const field = selectMeasure(analysis.inventario, index)!;
+  const partitions = analysis.inventario.modelo!.tabelas.find(table => table.nome === field.soma!.tabela)!.particoes!;
+  assert.deepEqual(partitions.map(p => [p.nome, p.objeto_uc_candidato]), cases.map(p => [p.partition, p.table]));
+
+  const input = { id: analysis.id, medida: index, confirmado: true, exportarHtml: false, referencia: '25.05' };
+  await assert.rejects(call('validar', { ...input, tabela: 'exemplo.piloto.fora_da_lista' }), { status: 400 });
+  assert.equal(requests.length, 0);
+  for (const { partition, table } of cases) {
+    const observation = await call('validar', { ...input, tabela: table }) as PowerBIValidation;
+    assert.equal(observation.candidatoUC, table);
+    assert.deepEqual(observation.particoesCandidatasUC, [partition]);
+    assert.match(observation.metadados, /Coluna visível/);
+    assert.match(observation.linhagem, /Evento visível/);
+    const [metadata, lineage, aggregate] = requests.splice(0);
+    assert.match(metadata.statement, /information_schema[.]columns/);
+    assert.match(lineage.statement, /system[.]access[.]column_lineage/);
+    for (const query of [lineage, aggregate]) {
+      assert.ok(query.parameters.some(p => p.name === 'objeto' && p.value === table));
+      assert.ok(query.parameters.some(p => p.name === 'coluna' && p.value === source.amount.column));
+    }
+  }
 });
