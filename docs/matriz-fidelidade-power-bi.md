@@ -131,6 +131,14 @@ Carregue a fixture sintética em um workspace de homologação do Power BI. Use 
 Rode `npm run verify:powerbi-dax -- baseline`, `npm run verify:powerbi-dax -- alterado` e `npm run verify:powerbi-dax -- revertido` após carregar a versão correspondente. O comando consulta o modelo publicado, compara os dois recortes e imprime a fase e o estado do teste. O diff e a inspeção PBIR/TMDL verificam a estrutura da reversão. O CI valida o cliente com respostas simuladas, sem conectar ao Power BI Service.
 
 
+| Gate no Power BI de homologação | Evidência exigida | Estado |
+| --- | --- | --- |
+| Baseline no motor DAX | Carregar a versão original, atualizar o modelo sintético e confirmar R$ 20,00 em janeiro e R$ 25,05 em fevereiro. | Pendente no Power BI Service. |
+| Cartão e regressão | Carregar a versão alterada e atualizar o mesmo modelo sintético. Aplicar o filtro de `Calendario[Data]` para cada mês e conferir o cartão novo e o original no relatório. No DAX, confirmar em branco em janeiro e R$ 20,00 em fevereiro para o novo indicador. Os valores originais devem coincidir com a baseline. | Vínculo PBIR/TMDL e regressão local aprovados. Renderização e DAX no serviço pendentes. |
+| Reversão | Reaplicar a definição original no mesmo destino, atualizar o modelo, verificar a ausência do cartão e da medida e repetir a consulta base nos dois recortes. | Reversão dos arquivos aprovada byte a byte. DAX e reversão no serviço pendentes. |
+
+A última tentativa encontrou o pacote sintético disponível e o CI aprovado. A sessão de validação ficou sem um workspace Power BI autenticado e autorizado para o ensaio. Os resultados estruturais e simulados acima continuam separados da homologação do serviço. Registre em pasta privada a revisão aplicada, o filtro observado e os resultados de cada fase.
+
 ### Alterar um PBIP completo em uma cópia local
 
 Use um projeto com o arquivo `.pbip` e as pastas irmãs `.Report` em PBIR aprimorado e `.SemanticModel` em TMDL. Crie a especificação JSON em uma pasta privada, a partir do [exemplo sintético](exemplos/power-bi-pagamentos/evolucao/mudanca-exemplo.json). Informe o nome da tabela, o nome inédito da medida, a fórmula DAX em uma linha, o formato, o ID da página, um ID inédito para o cartão e sua posição. O ID da página é o nome da pasta que contém `page.json`.
