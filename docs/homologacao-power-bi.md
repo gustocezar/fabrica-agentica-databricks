@@ -165,6 +165,10 @@ Use a [matriz de destinos](importacao-power-bi.md#matriz-de-reconstrução) para
 O [kit de reconstrução](matriz-fidelidade-power-bi.md) permite ensaiar os três destinos com o exemplo sintético. A reconstrução de um relatório corporativo depende do mapeamento e da validação próprios desse relatório.
 
 
+## Editar uma cópia PBIP
+
+Para adicionar uma medida TMDL e um cartão PBIR, use o fluxo local por código. Ele exige a exportação completa em PBIP e gera uma nova pasta com cópia alterada, ZIP e patches. A revisão do diff, o teste visual no Power BI e a conferência DAX ainda são etapas próprias. [Comando de edição](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local) · [Homologação DAX](matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax)
+
 ## Homologar dois recortes pelo painel
 
 1. Importe o relatório ou abra **Testar com pagamentos** para exercitar a fixture sem warehouse. Na seção **Homologar dois recortes**, escolha uma medida de soma simples e, para uma fonte real, a tabela autorizada com chave de data.

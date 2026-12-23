@@ -26,6 +26,12 @@ Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databric
 
 Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visibilidade da identidade. Se o histórico não estiver acessível ou vier vazio, registre a pendência de linhagem. Se a medida divergir, revise o diagnóstico da reconsulta e confira unidade, filtros, nulos e contexto de cálculo. Corrija a fonte ou o recorte e repita a validação, preservando as duas evidências. [Spec do piloto](spec-v1.md#piloto-de-importação-power-bi) · [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
 
+## Alterar e homologar um PBIP
+
+1. Use um PBIP completo de homologação e descreva a nova medida, a página e a posição do cartão no JSON de mudança. Gere a cópia local e revise os diffs. [Comando e especificação](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
+2. Execute `npm run verify` com a fixture sintética. Confira a edição e a reversão do projeto, os valores em React e HTML offline e o manifesto da execução.
+3. No workspace Power BI autorizado, carregue e atualize a versão original, a alterada e a revertida. Execute `verify:powerbi-dax` na fase correspondente e confira o cartão visualmente nos dois recortes. Guarde os resultados fora do Git. [Critérios e estado do teste no motor DAX](matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax)
+
 ## Validar em um chat privado do Teams
 
 1. Conecte o Teams Developer CLI com a conta Microsoft 365 do tenant de desenvolvimento. Confirme a conta ativa e a permissão para instalar apps personalizados.

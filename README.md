@@ -4,7 +4,7 @@ Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os 
 
 [Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
 
-A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A versão publicada no GitHub é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A última versão estável é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A candidata publicada é a [v0.2.1-rc.1](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.1-rc.1). As mudanças mais recentes de Power BI estão no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
 
 Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
 
@@ -33,11 +33,15 @@ flowchart LR
     S --> Q["Revisão verificada"]
     Q --> W["Dashboard React"]
     Q --> O["HTML offline com filtros e slides"]
-    E -->|Power BI| I["Painel local · link, PBIX, PBIT, TMDL ou ZIP"]
+    E -->|Importar Power BI| I["Painel local · link, PBIP, PBIX, PBIT, TMDL ou ZIP de TMDL"]
     I --> M["Inventário e lacunas · páginas, medidas e papéis"]
     M --> K["Conferir medida e fonte autorizada"]
     K --> X["Unity Catalog · coluna, histórico e soma"]
     X --> F["Matriz · AI/BI, React e HTML"]
+    E -->|Evoluir Power BI| B["PBIP completo + especificação JSON"]
+    B --> J["Cópia local · medida TMDL + cartão PBIR"]
+    J --> L["ZIP do PBIP, diff e patch de reversão"]
+    L --> N["Revisão e homologação no Power BI"]
 ```
 
 Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
@@ -49,6 +53,10 @@ Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/
 O assessment propõe melhorias de performance, governança, ontologia e segurança e compara amostras de execução e abertura por versão. A verificação cruza candidatos do Power Query M com as fontes autorizadas e registra a coluna, o histórico de linhagem encontrado e a leitura da soma com a identidade do warehouse. A matriz reúne o SQL do cartão AI/BI, a prévia React e a captura HTML opcional. O ensaio local compara dois recortes sintéticos de pagamentos e valida a retomada seletiva. A renderização do cartão AI/BI e a equivalência de permissões com perfis distintos permanecem em homologação.
 
 [Roteiro de homologação](docs/homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel) · [Opções de migração e entrega](docs/alternativas-power-bi.md)
+
+## Alterar um PBIP por código
+
+O fluxo local do PR #58 recebe o PBIP completo e uma especificação JSON. Ele adiciona uma medida DAX em TMDL e um cartão PBIR em uma cópia, e entrega o ZIP com os patches de aplicação e reversão. O comando roda sem MCP. A homologação do cartão e do DAX no Power BI Service segue pendente. [Comando e exemplo](docs/matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
 
 ## O que é
 

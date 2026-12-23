@@ -6,10 +6,12 @@ O caso de referência é a migração Power BI → Databricks. Trabalhe com fixt
 
 | Prioridade | Entrega | Critério de aceite |
 | --- | --- | --- |
-| P0 | Homologar dois recortes pelo painel | Repetir um recorte divergente, conservar a execução do recorte homologado e aprovar o conjunto apenas quando os dois coincidirem e tiverem evidência. |
+| Entregue no piloto | Homologar dois recortes pelo painel | Repetir um recorte divergente, conservar a execução do recorte homologado e aprovar o conjunto apenas quando os dois coincidirem e tiverem evidência. |
 | P0 | Contrato de intenção e métrica para painel, Copilot e Codex | Recorte, unidade, fonte, identidade, atualização e aceite explícitos. Mudança de contexto invalida a evidência correspondente. |
 | P0 | Matriz de linhagem e evidência por destino | Registrar vínculo de medida até objeto físico, valor, filtros e permissões para AI/BI, React e HTML. Cobrir um perfil autorizado e um restrito. |
 | Entregue no piloto | Checkpoint durável dos dois recortes | Reabrir o mesmo relatório após reiniciar o servidor, recuperar o plano privado e repetir apenas o recorte divergente. |
+| Entregue no piloto | Inventário de consultas por partição e edição PBIP | Registrar assinaturas e candidatos por partição. Gerar ZIP com medida e cartão, aplicar os patches e reverter a cópia byte a byte. |
+| P0 | Homologação no Power BI Service | Observar o cartão nos dois recortes e confirmar baseline, regressão e reversão por DAX no workspace autorizado. |
 | P1 | Telemetria e benchmark reproduzível | Correlacionar execução, consulta, artefato e resultado do gate. Medir tempo, tentativas e custo no mesmo cenário. |
 | P2 | Interoperabilidade e novos destinos | Comparar Genie Code pela mesma baseline. Avaliar A2A a partir de uma necessidade concreta de delegação entre dois runtimes. |
 

@@ -48,6 +48,10 @@ O Genie Code oferece `/importBI` para formatos documentados como PBIT e TMDL, co
 3. Produzir a matriz por requisito e destino, com status equivalente, adaptado ou pendente. Encaminhar ao gerador da galeria React ou HTML, ou à rota nativa AI/BI, conforme compatibilidade e permissões.
 4. Comparar com o relatório original sob os mesmos filtros e perfis autorizados. Incluir totais, linhas, nulos, ordenação, datas, navegação, filtros cruzados e testes de acesso negado por papel. Registrar a evidência e exigir resolução das lacunas que afetam o resultado ou a segurança antes de publicar.
 
+## Evoluir o Power BI após a leitura
+
+O assessment lista as consultas por partição e registra assinaturas para comparar versões. Para adicionar um indicador, use o PBIP completo, inclusive as pastas de modelo semântico TMDL e relatório PBIR. O fluxo de edição gera uma cópia, o ZIP e os patches de aplicação e reversão. A reconstrução React e HTML do exemplo e a homologação no serviço são verificações separadas. [Consultas por partição](homologacao-power-bi.md#consultas-por-partição) · [Edição e reversão](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
+
 ## Componentes avaliados
 
 A [triagem dos repositórios e a matriz ampliada](alternativas-power-bi.md) incluem Power BI preservado, AI/BI incorporado em React e entregas estáticas.

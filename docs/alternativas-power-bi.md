@@ -31,7 +31,7 @@ Selecione páginas e visuais de referência no original. Compare medidas, granul
 
 ## Evoluir Power BI por código
 
-O piloto de engenharia usa um PBIP sintético separado. Ele prepara a medida DAX em TMDL e o cartão em PBIR, registra os diffs de aplicação e reversão e gera as duas capturas interativas. A escrita em um modelo publicado depende de ambiente autorizado e aprovação da mudança.
+O CLI recebe um PBIP completo e uma especificação JSON, adiciona a medida TMDL e o cartão PBIR em uma cópia e exporta ZIP e patches. O ensaio sintético também gera as capturas React e HTML. A escrita em um modelo publicado depende de ambiente autorizado e aprovação da mudança. [Edição local](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
 
 | Componente | Cobertura na Fábrica | Próximo uso |
 | --- | --- | --- |
@@ -39,6 +39,7 @@ O piloto de engenharia usa um PBIP sintético separado. Ele prepara a medida DAX
 | [Power BI Authoring MCP](https://learn.microsoft.com/en-us/power-bi/developer/mcp/power-bi-authoring-mcp) | Integração pendente. | Validar DAX no modelo de homologação e inspecionar metadados com o conector oficial. Usar a opção documentada de leitura no servidor local compatível. |
 | [powerbi-tmdl-specialist](https://github.com/rafaelolsr/copilot-collection/tree/87a023e/agents/powerbi-tmdl-specialist) | A prova sintética altera TMDL com uma mudança explícita. Agente dedicado pendente. | Aplicar o roteiro de revisão DAX/TMDL no Copilot e no Codex. Declarar unidade, calendário, filtros, comportamento de vazio e critérios de aceite. |
 | [Skills for Fabric](https://github.com/microsoft/skills-for-fabric) | Integração pendente. | Priorizar as skills oficiais de autoria de modelo e relatório como referência para o adaptador de publicação e para validar PBIR. |
+| [TrailsBI](https://github.com/trailsbi/trailsbi) | Avaliado offline com o PBIP sintético. O diff detectou a medida e o cartão novos. | Complementar a revisão de impacto com linhagem estática. O teste de números continua no motor DAX. |
 | [pbi-tools](https://github.com/pbi-tools/pbi-tools) e [Power BI Analyzer](https://github.com/databricks-solutions/powerbi-analyzer) | Alternativas para extração e diagnóstico. | Avaliar extração de PBIX e achados de performance quando o inventário atual não cobrir o caso. |
 | [Archflow](https://github.com/rafaelolsr/copilot-collection/tree/87a023e/skills/archflow) | A galeria da Fábrica já produz React e HTML. | Usar o padrão do Archflow para apresentar o assessment e a linhagem. A fidelidade do dashboard migrado é verificada na matriz de valores, filtros e acesso. |
 

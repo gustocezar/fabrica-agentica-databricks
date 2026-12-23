@@ -1,6 +1,6 @@
 # Fábrica Agêntica · RC1 · revisão 2 para teste final
 
-Pacote local com código genérico e pagamentos sintéticos. A revisão base é `d176c98`, com as mudanças locais do harness de homologação e da galeria ECharts e dos cinco roteiros de apresentação.
+Este roteiro registra o pacote histórico RC1 revisão 2. Para testar a revisão atual do PR #58, siga o [harness do piloto](harness-power-bi.md#bootstrap-local-copilot-e-ci), a [matriz de evolução PBIP](matriz-fidelidade-power-bi.md#evolução-sintética-do-indicador-de-mês-anterior) e o [playbook](playbook-v1.md#alterar-e-homologar-um-pbip).
 
 No ZIP de teste, o manifesto em `validacao/manifesto-sintetico.json` registra nove gates aprovados na cópia limpa. O ambiente local pulou dois grupos de testes que dependem de tmux.
 

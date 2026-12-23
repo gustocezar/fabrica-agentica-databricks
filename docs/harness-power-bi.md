@@ -130,6 +130,10 @@ No resumo de **Apresentação**, escolha Executiva, Mista, Técnica, Storytellin
 O roteiro técnico mostra as evidências disponíveis. O storytelling oferece foco em resultado ou risco. Atribuição à meta geral e avaliação da gravidade exigem evidência adicional. Os controles também funcionam na exportação HTML offline. A meta preenchida na interface vale para a sessão de apresentação.
 
 
+## Validar uma evolução PBIP
+
+O gate de testes Python executa o fluxo de edição de um PBIP completo, confere o ZIP, testa o bloqueio de saída dentro de um repositório e reaplica os patches. O gate `homologacaoLocal` confere a evolução sintética e a reversão em React e HTML offline. O verificador DAX passa por testes simulados no CI. Para consultar o motor real, execute a homologação separadamente com o workspace Power BI autorizado. [Matriz de fidelidade](matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax)
+
 ## Iniciar o painel local
 
 Abra `Iniciar-Fabrica.command` no macOS, `Iniciar-Fabrica.cmd` no Windows ou execute `npm run iniciar`. O inicializador instala dependências, compila a interface e abre o painel. Ele usa outra porta livre caso a padrão esteja ocupada e mantém a escuta em `127.0.0.1`. Use `npm run iniciar -- --sem-navegador` para abrir o endereço manualmente. Mantenha a janela do inicializador aberta durante o uso.
