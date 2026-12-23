@@ -29,6 +29,12 @@ O GitHub Actions chama o mesmo `npm run verify` usado no terminal. O job instala
 
 Autonomia proposta: retry com limite para falha temporária, checkpoint por etapa e reexecução só das etapas afetadas por uma mudança de entrada. Para divergência numérica, consultar contagem, nulos, unidade, filtro, join e atualização. Se houver correção verificável, reaplicar e comparar com a referência original. Sem evidência ou após esgotar o limite, registrar a causa e pendência. Usar comparação determinística para moeda, permissões, cobertura e gates. Usar IA para sugerir mapeamentos e causas, com a decisão ligada a provas.
 
+## CI no Azure DevOps
+
+No Azure DevOps Services, conecte o pipeline ao repositório e selecione [azure-pipelines.yml](../azure-pipelines.yml). Para PRs do Azure Repos, associe o pipeline à política **Build validation** da branch de destino. O CI do GitHub continua usando seu workflow próprio. [Política de validação no Azure Repos](https://learn.microsoft.com/azure/devops/pipelines/repos/azure-repos-git#pr-triggers)
+
+O job usa Ubuntu, Node.js 24, Python 3.12, tmux e Chromium. Ele executa o mesmo `npm run verify` com pagamentos sintéticos. Se a execução produzir um manifesto da revisão atual, o artefato `evidencias-pagamentos` contém apenas `manifesto.json`, inclusive se um gate falhar. HTML, JSONs de saída, definições Power BI, credenciais e evidências do trabalho ficam fora do pipeline.
+
 ## Bootstrap local, Copilot e CI
 
 No checkout do PR #58, use Node.js 24 LTS, npm, Git e Python 3.10+ com SQLite.
