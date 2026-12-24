@@ -5,12 +5,12 @@ import { PowerBIFolder } from './PowerBIFolder.tsx';
 import { PowerBIAssessment } from './PowerBIAssessment.tsx';
 import { PowerBITwoPeriods } from './PowerBITwoPeriods.tsx';
 import { PowerBIValidationPanel } from './PowerBIValidationPanel.tsx';
-import { api } from '../api.ts';
+import { api, downloadUpload } from '../api.ts';
 
 const base = '/api/power-bi';
 const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function baixar(name: string, data: string, type: string) {
+function baixar(name: string, data: BlobPart, type: string) {
   const href = URL.createObjectURL(new Blob([data], { type }));
   const link = document.createElement('a');
   link.href = href;
@@ -25,6 +25,7 @@ export function PowerBIImport() {
   const [file, setFile] = useState<File>();
   const [periodo, setPeriodo] = useState('todos');
   const [busy, setBusy] = useState(false);
+  const [extracting, setExtracting] = useState(false);
   const [error, setError] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
   const [reference, setReference] = useState<PowerBIAnalysis['baseline']>();
@@ -32,6 +33,23 @@ export function PowerBIImport() {
   const [result, setResult] = useState<PowerBIAnalysis>();
   const exemplo = result?.exemplo;
   const inventario = result?.inventario;
+  const fileType = file?.name.toLowerCase().split('.').pop();
+  const disabled = busy || extracting || folderBusy;
+
+  async function extrair() {
+    if (!file || (fileType !== 'pbix' && fileType !== 'pbit')) return;
+    setExtracting(true);
+    setError('');
+    try {
+      if (file.size > powerBIMaxFile) throw new Error('O arquivo excede 128 MiB. Use o CLI local para este arquivo.');
+      const archive = await downloadUpload(base + '/extrair', file.slice(0, file.size, 'application/vnd.fabrica.' + fileType));
+      baixar('definicoes-power-bi.zip', archive, 'application/zip');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setExtracting(false);
+    }
+  }
 
   async function analisar(origem: 'link' | 'arquivo' | 'exemplo') {
     setBusy(true);
@@ -65,21 +83,25 @@ export function PowerBIImport() {
       <h2>Importar Power BI</h2>
       <div className="form">
         <label>Link do relatório Power BI
-          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={busy || folderBusy}
+          <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={disabled}
             placeholder="https://app.powerbi.com/groups/…/reports/…" />
         </label>
-        <button type="button" className="btn" onClick={() => void analisar('link')} disabled={busy || folderBusy || !link.trim()}>Analisar link</button>
+        <button type="button" className="btn" onClick={() => void analisar('link')} disabled={disabled || !link.trim()}>Analisar link</button>
         <label>Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL
-          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={busy || folderBusy} onChange={(event) => setFile(event.target.files?.[0])} />
+          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={disabled} onChange={(event) => setFile(event.target.files?.[0])} />
         </label>
         <div className="row wrap">
-          <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={busy || folderBusy || !file}>Analisar arquivo</button>
-          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={busy || folderBusy}>Testar com pagamentos</button>
+          <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={disabled || !file}>Analisar arquivo</button>
+          <button type="button" className="btn" onClick={() => void extrair()}
+            disabled={disabled || (fileType !== 'pbix' && fileType !== 'pbit')}>Extrair definições do Power BI</button>
+          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={disabled}>Testar com pagamentos</button>
         </div>
+        <p>Para PBIX ou PBIT, o ZIP informa o que foi extraído e como obter as definições restantes para edição.</p>
       </div>
-      <PowerBIFolder disabled={busy || folderBusy} onBusy={setFolderBusy} baixar={baixar} onOpen={(analysis, previous) => {
+      <PowerBIFolder disabled={disabled} onBusy={setFolderBusy} baixar={baixar} onOpen={(analysis, previous) => {
         setOriginal(''); setError(''); setReference(previous); setValidation(undefined); setResult(analysis);
       }} />
+      {extracting && <p role="status">Extraindo as definições disponíveis do relatório e do modelo.</p>}
       {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {result && inventario && <>

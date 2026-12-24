@@ -144,6 +144,32 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.doesNotMatch(bytes.toString(), /example\.invalid|Databricks\.Catalogs\(/);
       return { sha256: sha256(JSON.stringify({ versao, secoes, lacunas })), contagens: counts };
     });
+    await gate('extracaoPowerBI', async () => {
+      const source = join(output, 'pagamentos-sintetico.pbix');
+      const archive = join(output, 'definicoes-power-bi.zip');
+      const fixture = join(root, 'docs/exemplos/power-bi-pagamentos/piloto.SemanticModel/model.bim');
+      await command(env.FABRICA_POWERBI_PYTHON, ['-c', [
+        'from zipfile import ZipFile',
+        'from sys import argv',
+        'with ZipFile(argv[1], "w") as z:',
+        '    z.write(argv[2], "DataModelSchema")',
+        `    z.writestr("Report/Layout", '{"sections":[]}')`,
+        '    z.writestr("DataModel", "cache-sintetico-que-deve-ser-omitido")',
+      ].join('\n'), source, fixture], env);
+      await panel.getByLabel('Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL').setInputFiles(source);
+      await download(panel, 'Extrair definições do Power BI', archive);
+      await command(env.FABRICA_POWERBI_PYTHON, ['-c', [
+        'from zipfile import ZipFile',
+        'from sys import argv',
+        'import json',
+        'with ZipFile(argv[1]) as z:',
+        '    manifest = json.loads(z.read("manifesto.json"))',
+        '    assert manifest["modelo"] == "TMSL/JSON"',
+        '    assert manifest["relatorio"] == "layout legado"',
+        '    assert set(z.namelist()) == {"manifesto.json", "modelo/DataModelSchema", "relatorio/Report/Layout"}',
+      ].join('\n'), archive], env);
+      return { formatoModelo: 'TMSL/JSON', formatoRelatorio: 'layout legado', cacheExportado: false };
+    });
     const htmlPath = join(output, 'pagamentos.html');
     const aiBiPath = join(output, 'pagamentos.lvdash.json');
     const kit = join(output, 'kit');

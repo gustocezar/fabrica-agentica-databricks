@@ -1,0 +1,73 @@
+from importlib import import_module
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+extraction = import_module("extrair-power-bi")
+
+
+class PowerBIExtraction(unittest.TestCase):
+    def test_binary_with_no_extractor_and_legacy_layout_returns_partial_zip(self):
+        with TemporaryDirectory() as temp, patch.dict("os.environ", {"FABRICA_POWERBI_PBITOOLS": ""}):
+            path = Path(temp)
+            source = path / "pagamentos.pbix"
+            output = path / "definicoes.zip"
+            with ZipFile(source, "w") as archive:
+                archive.writestr("Report/Layout", '{"sections":[]}')
+                archive.writestr("DataModel", "DADOS_DO_MODELO")
+                archive.writestr("DataMashup", "CACHE_INTERNO")
+            extraction.extract(source, output)
+            with ZipFile(output) as archive:
+                manifest = json.loads(archive.read("manifesto.json"))
+                self.assertEqual(manifest["modelo"], "indisponível")
+                self.assertEqual(manifest["relatorio"], "layout legado")
+                self.assertIn("modelo binário", manifest["pendencias"][0])
+                self.assertEqual(set(archive.namelist()), {"manifesto.json", "relatorio/Report/Layout"})
+
+    def test_extractor_packages_tmdl_and_ignores_exported_rows(self):
+        with TemporaryDirectory() as temp:
+            path = Path(temp)
+            source = path / "pagamentos.pbix"
+            output = path / "definicoes.zip"
+            with ZipFile(source, "w") as archive:
+                archive.writestr("DataModel", "BINARIO_SINTETICO")
+                archive.writestr("Report/definition/pages/pag/page.json", '{"name":"pag"}')
+
+            def run(args, **options):
+                model = Path(args[args.index("-extractFolder") + 1]) / "Model"
+                model.mkdir(parents=True)
+                (model / "model.tmdl").write_text("model Model")
+                (model / "database.tmdl").write_text("database")
+                (model / "rows.csv").write_text("valor\n20")
+                self.assertEqual(args[:3], ["pbi-tools", "extract", str(source)])
+                self.assertEqual(args[-2:], ["-modelSerialization", "Tmdl"])
+                self.assertNotIn("FABRICA_FABRIC_TOKEN", options["env"])
+                return subprocess.CompletedProcess(args, 0)
+
+            with patch.dict("os.environ", {"FABRICA_POWERBI_PBITOOLS": "pbi-tools", "FABRICA_FABRIC_TOKEN": "dummy"}), \
+                    patch.object(extraction.subprocess, "run", side_effect=run) as called:
+                extraction.extract(source, output)
+                called.assert_called_once()
+            with ZipFile(output) as archive:
+                manifest = json.loads(archive.read("manifesto.json"))
+                self.assertEqual(manifest["modelo"], "TMDL")
+                self.assertEqual(manifest["relatorio"], "PBIR")
+                self.assertEqual(archive.read("modelo/tmdl/model.tmdl"), b"model Model")
+                self.assertNotIn("modelo/tmdl/rows.csv", archive.namelist())
+
+    def test_unsafe_archive_path_is_rejected_before_creating_output(self):
+        with TemporaryDirectory() as temp:
+            source = Path(temp) / "entrada.pbix"
+            output = Path(temp) / "definicoes.zip"
+            with ZipFile(source, "w") as archive:
+                archive.writestr("Report/definition/pages/../../../fora.json", "{}")
+            with self.assertRaisesRegex(ValueError, "caminho"):
+                extraction.extract(source, output)
+            self.assertFalse(output.exists())

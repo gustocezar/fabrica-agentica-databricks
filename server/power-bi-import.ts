@@ -305,11 +305,12 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     json(res, 200, result);
   });
 
-  route('POST', base + '/arquivo', async (req, res) => {
+  async function uploaded<T>(req: IncomingMessage, types: readonly string[],
+    use: (path: string, type: string, fingerprint: string, folder: string) => Promise<T>) {
     const type = /^application\/vnd\.fabrica\.(pbix|pbit|tmdl|zip)$/.exec(req.headers['content-type'] ?? '')?.[1];
-    if (!type) throw new HttpError(400, 'Escolha PBIX, PBIT, TMDL ou ZIP de TMDL.');
+    if (!type || !types.includes(type)) throw new HttpError(400, 'Escolha um arquivo ' + types.join(', ').toUpperCase() + '.');
     if (Number(req.headers['content-length']) > powerBIMaxFile) throw new HttpError(413, 'O limite de upload é 128 MiB.');
-    const result = await run(async (folder) => {
+    return run(async (folder) => {
       const path = join(folder, 'origem.' + type);
       const file = await open(path, 'wx', 0o600);
       const fingerprint = createHash('sha256');
@@ -325,9 +326,27 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
       } finally {
         await file.close();
       }
-      return remember(await inventory(path), false, false, type.toUpperCase(), fingerprint.digest('hex'));
+      return use(path, type, fingerprint.digest('hex'), folder);
     });
+  }
+
+  route('POST', base + '/arquivo', async (req, res) => {
+    const result = await uploaded(req, ['pbix', 'pbit', 'tmdl', 'zip'], async (path, type, fingerprint) =>
+      remember(await inventory(path), false, false, type.toUpperCase(), fingerprint));
     json(res, 200, result);
+  });
+
+  route('POST', base + '/extrair', async (req, res) => {
+    const archive = await uploaded(req, ['pbix', 'pbit'], async (path, _type, _fingerprint, folder) => {
+      const output = join(folder, 'definicoes.zip');
+      await python('extrair-power-bi.py', path, output);
+      return readFile(output);
+    });
+    res.writeHead(200, {
+      'Content-Type': 'application/zip', 'Content-Length': archive.length, 'Cache-Control': 'no-store',
+      'Content-Disposition': 'attachment; filename="definicoes-power-bi.zip"',
+    });
+    res.end(archive);
   });
 
   route('POST', base + '/projeto', async (req, res) => {

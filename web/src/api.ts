@@ -51,6 +51,19 @@ export async function api<T = unknown>(path: string, opts: { method?: string; bo
   return data as T;
 }
 
+export async function downloadUpload(path: string, body: Blob): Promise<Blob> {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'X-Fabrica-Token': token, 'Content-Type': body.type },
+    body,
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({})) as { error?: string };
+    throw new Error(data.error ?? `erro ${response.status}`);
+  }
+  return response.blob();
+}
+
 export function wsUrl(path: string): string {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   return `${proto}://${location.host}${path}${path.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}`;

@@ -20,6 +20,16 @@ Abra `http://127.0.0.1:4777` e entre em **Times → Importar Power BI → Testar
 
 Para ler links pelo painel, inicie a Fábrica com `FABRICA_FABRIC_TENANT_ID` e `FABRICA_FABRIC_CLIENT_ID` do aplicativo Entra autorizado e instale `msal` no Python usado pelo servidor. Caso a empresa já forneça um token apropriado, disponibilize `FABRICA_FABRIC_TOKEN` ao processo do servidor. Identidade e escopos são descritos na seção de link deste roteiro.
 
+### Extrair definições a partir de um PBIX ou PBIT
+
+Selecione o PBIX ou PBIT em **Times → Importar Power BI** e escolha **Extrair definições do Power BI**. O ZIP local contém um manifesto, as partes de relatório PBIR ou o layout legado e o modelo em TMSL/JSON ou TMDL, conforme a origem. O ZIP omite o cache binário e as linhas importadas. Definições ainda podem conter fórmulas, consultas e dados declarados em código. Mantenha o ZIP na pasta autorizada do trabalho.
+
+Para serializar um modelo binário de PBIX em TMDL, configure `FABRICA_POWERBI_PBITOOLS` com o caminho do executável Desktop do [pbi-tools](https://pbi.tools/cli/feature-matrix.html) no ambiente Windows autorizado que roda a Fábrica. A extração é local. Em caso de incompatibilidade ou ausência do extrator, o pacote mantém o relatório disponível e registra a pendência. Quando o relatório aponta para um modelo remoto, analise também o link publicado com uma conta autorizada.
+
+Para edição com diff e reversão, salve uma cópia como PBIP no Power BI Desktop com PBIR aprimorado e TMDL, ou obtenha essas definições de um workspace autorizado. O ZIP de extração é um pacote para assessment e revisão. Para reconstrução em HTML, React ou AI/BI, use o inventário e a baseline para mapear e homologar os indicadores. Para criar um relatório de exemplo do zero, use **Testar com pagamentos**. [Projetos PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+
+Para executar a extração por linha de comando, use `python3 scripts/extrair-power-bi.py /pasta-privada/relatorio.pbix /pasta-privada/definicoes.zip`.
+
 Para modelos binários de PBIX, instale `pbixray==0.15.6` no mesmo ambiente Python e inicie a Fábrica ou o CLI com `FABRICA_POWERBI_PBIXRAY=1`. Use somente arquivos autorizados. O adaptador retorna metadados do modelo e indícios de referências DAX. A inspeção não executa fórmulas e não exporta as linhas do PBIX. [PBIXRay](https://github.com/Hugoberry/pbixray)
 
 Esta opção roda no painel local. O kit gera o cartão sintético nos três formatos. Para um relatório corporativo, o painel gera o inventário e a matriz para orientar a reconstrução. A conversão exige confirmar as fontes, as medidas e as permissões desse relatório.
