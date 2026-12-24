@@ -136,6 +136,17 @@ A revisão `f9ef071` passou nos nove gates de `npm run verify` em Docker Linux A
 
 A execução no Power BI Service segue pendente. A sessão de teste continua sem uma credencial válida e sem um workspace de homologação identificado. [Roteiro para repetir o teste no Docker](harness-power-bi.md#ambiente-isolado-com-docker)
 
+### Preparar a publicação do piloto
+
+O preparador local gera as definições REST da baseline, da alteração e da reversão, com as consultas DAX e um manifesto de integridade. Os corpos da baseline são para criação. Os corpos de alteração e reversão são para atualização das definições dos mesmos itens sintéticos. [Modelo semântico no Fabric](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/semantic-model-definition) · [Relatório PBIR no Fabric](https://learn.microsoft.com/rest/api/fabric/articles/item-management/definitions/report-definition)
+
+```sh
+python3 scripts/preparar-homologacao-power-bi.py /pasta-privada/piloto-modelo
+python3 scripts/preparar-homologacao-power-bi.py /pasta-privada/piloto-com-relatorio --modelo-id "$FABRICA_POWERBI_DATASET_ID"
+```
+
+O primeiro comando gera o corpo de criação do modelo. Depois de criar o modelo sintético no workspace de homologação, use seu ID no segundo comando para vincular os relatórios PBIR. As páginas e os visuais existentes são copiados sem alterações de layout. O preparador opera sem rede e a publicação, atualização dos dados e conferência no serviço são etapas de homologação.
+
 ### Conferir os dois recortes no motor DAX
 
 Carregue a fixture sintética em um workspace de homologação do Power BI. Use `pbip` para a baseline e para a reversão, e `pbip-alterado` para a mudança. Atualize os dados após aplicar cada versão. Configure na sessão privada `FABRICA_POWERBI_WORKSPACE_ID`, `FABRICA_POWERBI_DATASET_ID` e `FABRICA_POWERBI_QUERY_TOKEN` para o modelo sintético. A API precisa estar habilitada no tenant e a identidade precisa de acesso de leitura e permissão Build no modelo. [Power BI Execute Queries](https://learn.microsoft.com/en-us/rest/api/power-bi/datasets/execute-queries)
