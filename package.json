@@ -28,7 +28,8 @@
     "mac:logs": "zsh scripts/mac.sh logs",
     "mac:uninstall": "zsh scripts/mac.sh uninstall",
     "homologar": "node scripts/homologar-power-bi.ts",
-    "exportar-galeria": "node scripts/exportar-galeria-power-bi.ts"
+    "exportar-galeria": "node scripts/exportar-galeria-power-bi.ts",
+    "verify:genie": "node scripts/verificar-paridade-genie.ts"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.18",

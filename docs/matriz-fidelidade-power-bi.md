@@ -118,6 +118,35 @@ Compare pelo menos três amostras por versão sob o mesmo recorte, perfil, méto
 
 Use a mesma baseline em ambas as rotas. Compare quantidade de páginas, visuais e datasets, valor por recorte, filtros e identidade de acesso. Marque a linha como pendente quando o rascunho ou a consulta ainda precisar ser observado. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
 
+## Paridade entre Power BI, Databricks SQL, Genie Code e Genie Agent
+
+O comando `npm run verify:genie` usa o contrato sintético como referência e grava uma matriz privada de quatro rotas, dois recortes e duas medidas. A comparação normaliza o DAX em reais para centavos inteiros. Valor em branco é representado por `null` e diverge de zero.
+
+| Recorte | Valor Pago | Valor Pago no Mês Anterior |
+| --- | ---: | ---: |
+| Janeiro de 2026 | R$ 20,00 | Em branco |
+| Fevereiro de 2026 | R$ 25,05 | R$ 20,00 |
+
+| Rota | Verificação no CI | Aceite nos serviços |
+| --- | --- | --- |
+| Power BI | Resposta sintética no formato do DAX e normalização de moeda. | Execute no modelo PBIP sintético alterado e publicado. |
+| Databricks SQL | A consulta dos dois recortes é executada localmente em SQLite sobre a fixture. | Execute no warehouse autorizado e confira o resultado da mesma consulta. |
+| Genie Code | Captura sintética do rascunho compara o valor de ambos os indicadores. | Execute a importação, aplique os recortes no rascunho AI/BI e registre os valores realmente observados. |
+| Genie Agent | API simulada cobre pergunta, consulta de status, resultado tabular e rejeição de retorno truncado. | Configure o agente no workspace autorizado e execute as perguntas reais sobre os mesmos dados sintéticos. |
+
+### Rodar no ambiente autorizado
+
+1. Use o modelo sintético alterado no Power BI de homologação. Configure `FABRICA_POWERBI_WORKSPACE_ID`, `FABRICA_POWERBI_DATASET_ID` e `FABRICA_POWERBI_QUERY_TOKEN` na sessão privada.
+2. Configure `FABRICA_PILOTO_SQL_HOST`, `FABRICA_PILOTO_SQL_WAREHOUSE` e `FABRICA_PILOTO_SQL_TOKEN`. Associe ao Genie Agent de teste uma view autorizada que materialize os mesmos pagamentos sintéticos. Use as definições de Valor Pago, mês civil anterior e unidade do contrato. Configure `FABRICA_GENIE_AGENT_ID`. Se a identidade do Genie usar outra credencial, configure `FABRICA_GENIE_TOKEN`. O teste consulta o agente em modo Chat, com uma conversa independente por recorte. [API do Genie Agent](https://docs.databricks.com/aws/en/genie-agents/conversation-api)
+3. Do rascunho criado pelo Genie Code, registre as duas linhas observadas em um JSON privado. Use as chaves `fixture` com valor `pagamentos-sinteticos`, `referenciaRascunho` com a referência do rascunho ou consulta e `recortes` com linhas no formato `[período AAAA-MM, valor pago em centavos, valor do mês anterior em centavos ou null]`. Essa rota fica identificada como captura manual.
+4. Execute o comando abaixo. A matriz inclui o estado por célula, as pendências por rota e as referências das consultas ou das mensagens disponíveis. Ela guarda a impressão digital do SQL enviado pelo Genie para a consulta, sem copiar o texto SQL. O processo retorna erro quando houver divergência ou pendência.
+
+```sh
+npm run verify:genie -- /pasta-privada/paridade /pasta-privada/captura-genie-code.json
+```
+
+`Coincide` indica paridade numérica nos dois recortes. Para homologar o produto, registre também o filtro visual e os perfis autorizado e restrito. Guarde capturas, resultados e credenciais no ambiente autorizado, fora do Git.
+
 ## Evolução sintética do indicador de mês anterior
 
 Execute `python3 scripts/evoluir-power-bi.py /pasta-local/nova` para gerar cópias PBIP antes e depois, o diff, a reversão, a consulta DAX de homologação e os kits React e HTML. O kit usa os pagamentos de janeiro e fevereiro. A atualização da medida usa o calendário do modelo e preserva o cartão original.
