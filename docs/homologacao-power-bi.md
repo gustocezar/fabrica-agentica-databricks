@@ -22,6 +22,10 @@ Para ler links pelo painel, inicie a Fábrica com `FABRICA_FABRIC_TENANT_ID` e `
 
 ### Extrair definições a partir de um PBIX ou PBIT
 
+O padrão é preservar o layout original. A extração mantém as definições de páginas, visuais, ordem, marcadores e recursos estáticos disponíveis no arquivo. Os modelos Executivo, Operacional, Reconciliação, Linhagem e Apresentação aparecem no painel como opções para HTML e React. Registre qualquer diferença de reprodução na matriz de fidelidade.
+
+Para adicionar apenas uma medida ao PBIP, informe `tabela`, `medida`, `dax` e `formato` no plano de evolução. Os arquivos do relatório permanecem idênticos. Para solicitar um novo cartão, inclua também `pagina`, `cartao` e `posicao`. Escolha uma área livre da página. A mudança gera diff e reversão.
+
 Selecione o PBIX ou PBIT em **Times → Importar Power BI** e escolha **Extrair definições do Power BI**. O ZIP local contém um manifesto, as partes de relatório PBIR ou o layout legado e o modelo em TMSL/JSON ou TMDL, conforme a origem. O ZIP omite o cache binário e as linhas importadas. Definições ainda podem conter fórmulas, consultas e dados declarados em código. Mantenha o ZIP na pasta autorizada do trabalho.
 
 Para serializar um modelo binário de PBIX em TMDL, configure `FABRICA_POWERBI_PBITOOLS` com o caminho do executável Desktop do [pbi-tools](https://pbi.tools/cli/feature-matrix.html) no ambiente Windows autorizado que roda a Fábrica. A extração é local. Em caso de incompatibilidade ou ausência do extrator, o pacote mantém o relatório disponível e registra a pendência. Quando o relatório aponta para um modelo remoto, analise também o link publicado com uma conta autorizada.

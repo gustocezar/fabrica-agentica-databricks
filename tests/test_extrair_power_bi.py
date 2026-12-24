@@ -62,6 +62,27 @@ class PowerBIExtraction(unittest.TestCase):
                 self.assertEqual(archive.read("modelo/tmdl/model.tmdl"), b"model Model")
                 self.assertNotIn("modelo/tmdl/rows.csv", archive.namelist())
 
+    def test_pbir_layout_and_static_resources_are_preserved_byte_for_byte(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "pagamentos.pbix"
+            output = root / "definicoes.zip"
+            parts = {
+                "definition/version.json": b'{ "version": "2.0.0" }',
+                "definition/pages/pages.json": b'{"pageOrder":["pag"]}',
+                "definition/pages/pag/page.json": b'{"name":"pag","width":1280,"height":720}',
+                "definition/bookmarks/a.bookmark.json": b'{"name":"a"}',
+                "StaticResources/RegisteredResources/Tema.json": b'{ "name": "Pagamentos" }',
+            }
+            with ZipFile(source, "w") as archive:
+                for name, data in parts.items():
+                    archive.writestr("Report/" + name, data)
+                archive.writestr("DataMashup", "CACHE_INTERNO")
+            extraction.extract(source, output)
+            with ZipFile(output) as archive:
+                self.assertEqual({name: archive.read("relatorio/" + name) for name in parts}, parts)
+                self.assertEqual(len(archive.namelist()), len(parts) + 1)
+
     def test_unsafe_archive_path_is_rejected_before_creating_output(self):
         with TemporaryDirectory() as temp:
             source = Path(temp) / "entrada.pbix"

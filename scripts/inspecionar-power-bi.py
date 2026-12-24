@@ -80,7 +80,7 @@ def fabric_parts(path, token, request=fabric_request):
 
 def metadata_part(name):
     return (name in {"definition.pbir", "report.json", "Report/Layout", "DataModelSchema", "model.bim", "definition/model.bim"}
-            or bool(re.fullmatch(r"definition/(?:report\.json|pages/.+\.json|bookmarks/.+\.json|reportExtensions\.json)", name)))
+            or bool(re.fullmatch(r"definition/(?:(?:report|version)\.json|pages/.+\.json|bookmarks/.+\.json|reportExtensions\.json)", name)))
 
 
 def json_object(data):
@@ -109,7 +109,7 @@ def project_path(root, relative):
     return path
 
 
-def local_parts(path):
+def local_parts(path, include_resources=False):
     root = path.resolve().parent
     if path.is_file() and path.suffix.lower() == ".tmdl":
         return {"model.bim": json.dumps(read_tmdl_model([read_limited(path)])).encode()}, False
@@ -167,9 +167,10 @@ def local_parts(path):
         for item in archive.infolist():
             name = item.filename
             # The enhanced PBIR definition is packaged under Report/ in PBIX and PBIT.
-            if name.startswith("Report/definition/") or name == "Report/definition.pbir":
+            if name.startswith(("Report/definition/", "Report/StaticResources/")) or name == "Report/definition.pbir":
                 name = name.removeprefix("Report/")
-            if metadata_part(name) or name == "Connections":
+            resource = include_resources and name.startswith("StaticResources/") and not item.is_dir()
+            if metadata_part(name) or name == "Connections" or resource:
                 if name in selected:
                     raise ValueError("Há uma definição de relatório duplicada no pacote.")
                 selected[name] = item

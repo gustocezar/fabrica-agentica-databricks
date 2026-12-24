@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { catalogLayouts } from '../../../shared/catalog-gallery.ts';
 import { powerBIMaxFile, type PowerBIAnalysis, type PowerBIValidation } from '../../../shared/power-bi-migration.ts';
 import { PowerBIGenieDraft } from './PowerBIGenieDraft.tsx';
 import { PowerBIFolder } from './PowerBIFolder.tsx';
@@ -132,6 +133,12 @@ export function PowerBIImport() {
         </details>}
         <details open><summary>Lacunas de fidelidade</summary><ul>{inventario.lacunas.map((item, index) => <li key={index}>{item}</li>)}</ul></details>
         <h3>Opções de entrega</h3>
+        <p>O padrão é preservar o layout original. As sugestões abaixo se aplicam às saídas HTML e React.</p>
+        <details>
+          <summary>Ver modelos para HTML e React</summary>
+          <ul>{Object.values(catalogLayouts).map(({ label, detail }) => <li key={label}><strong>{label}</strong> · {detail}</li>)}</ul>
+          <p>Quando a reconstrução não conseguir reproduzir um visual ou uma interação, registre a adaptação na matriz antes de homologar.</p>
+        </details>
         <p>{result.recomendado}</p>
         <div className="payment-table-scroll"><table className="table payment-evidence-table">
           <thead><tr><th>Destino</th><th>Vantagem</th><th>Limite</th><th>Situação</th></tr></thead>

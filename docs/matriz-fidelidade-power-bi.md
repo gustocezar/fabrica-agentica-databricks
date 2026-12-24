@@ -153,7 +153,7 @@ O pacote sintético está disponível e o CI passou. Na tentativa de conexão po
 
 ### Alterar um PBIP completo em uma cópia local
 
-Use um projeto com o arquivo `.pbip` e as pastas irmãs `.Report` em PBIR aprimorado e `.SemanticModel` em TMDL. Crie a especificação JSON em uma pasta privada, a partir do [exemplo sintético](exemplos/power-bi-pagamentos/evolucao/mudanca-exemplo.json). Informe o nome da tabela, o nome inédito da medida, a fórmula DAX em uma linha, o formato, o ID da página, um ID inédito para o cartão e sua posição. O ID da página é o nome da pasta que contém `page.json`.
+Use um projeto com o arquivo `.pbip` e as pastas irmãs `.Report` em PBIR aprimorado e `.SemanticModel` em TMDL. Crie a especificação JSON em uma pasta privada, a partir do [exemplo sintético](exemplos/power-bi-pagamentos/evolucao/mudanca-exemplo.json). Informe o nome da tabela, o nome inédito da medida, a fórmula DAX em uma linha e o formato. O relatório é preservado byte a byte nesse modo. Para acrescentar um cartão, informe também o ID da página, um ID inédito para o cartão e uma posição livre. O ID da página é o nome da pasta que contém `page.json`.
 
 ```sh
 python3 scripts/evoluir-power-bi.py /pasta-privada/entrega-nova \

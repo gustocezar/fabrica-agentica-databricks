@@ -157,7 +157,14 @@ def create_card(spec, page, visual_dir):
     for axis, size in (("x", "width"), ("y", "height")):
         if isinstance(page.get(size), (int, float)) and position[axis] + position[size] > page[size]:
             raise ValueError("A posição do cartão excede o tamanho da página.")
-    positions = [object_json(p).get("position", {}) for p in visual_dir.glob("*/visual.json")]
+    existing = [object_json(path) for path in visual_dir.glob("*/visual.json")]
+    positions = [visual.get("position", {}) for visual in existing]
+    for visual, occupied in zip(existing, positions):
+        if visual.get("parentGroupName") or not all(type(occupied.get(key)) in (float, int) for key in keys):
+            continue
+        if all(position[axis] < occupied[axis] + occupied[size] and occupied[axis] < position[axis] + position[size]
+               for axis, size in (("x", "width"), ("y", "height"))):
+            raise ValueError("A posição do novo cartão sobrepõe um visual existente. Escolha uma área livre.")
     order = {field: max((p[field] for p in positions if type(p.get(field)) is int), default=-1) + 1
              for field in ("z", "tabOrder")}
     card.update(name=spec["cartao"], position={**position, **order})
@@ -197,9 +204,12 @@ def patch_project(entry, spec_path, output):
                 or len(value) > (4000 if key == "dax" else 128)
                 or any(ord(c) < 32 or c in "\u0085\u2028\u2029" for c in value) or value == "```"):
             raise ValueError("Informe tabela, medida, DAX em uma linha e formato válidos.")
-    for key in ("pagina", "cartao"):
-        if not isinstance(spec.get(key), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", spec[key]):
-            raise ValueError("Informe IDs PBIR válidos para a página e o cartão.")
+    add_visual = any(key in spec for key in ("pagina", "cartao", "posicao"))
+    if add_visual and ("posicao" not in spec or any(
+        not isinstance(spec.get(key), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", spec[key])
+        for key in ("pagina", "cartao")
+    )):
+        raise ValueError("Para adicionar um cartão, informe a página, o ID PBIR e a posição.")
 
     output = output.parent.resolve(strict=True) / output.name
     if output.is_relative_to(project.parent):
@@ -236,21 +246,24 @@ def patch_project(entry, spec_path, output):
         if len(target_files) != 1:
             raise ValueError("Não foi possível identificar o arquivo TMDL único da tabela.")
         table_file = target_files[0]
-        page = copy / report.name / "definition" / "pages" / spec["pagina"]
-        visuals = page / "visuals"
-        card = visuals / spec["cartao"] / "visual.json"
-        if any(path.name.casefold() == spec["cartao"].casefold() for path in visuals.glob("*")):
-            raise ValueError("O ID do cartão já existe nesta página.")
-        card_data = create_card(spec, object_json(page / "page.json"), visuals)
         before = {table_file.relative_to(copy): table_file.read_bytes()}
         add_measure(table_file, spec)
-        card.parent.mkdir(parents=True)
-        json_file(card, card_data)
-        after = {path.relative_to(copy): path.read_bytes() for path in (table_file, card)}
+        changed = [table_file]
+        if add_visual:
+            page = copy / report.name / "definition" / "pages" / spec["pagina"]
+            visuals = page / "visuals"
+            card = visuals / spec["cartao"] / "visual.json"
+            if any(path.name.casefold() == spec["cartao"].casefold() for path in visuals.glob("*")):
+                raise ValueError("O ID do cartão já existe nesta página.")
+            card_data = create_card(spec, object_json(page / "page.json"), visuals)
+            card.parent.mkdir(parents=True)
+            json_file(card, card_data)
+            changed.append(card)
+        after = {path.relative_to(copy): path.read_bytes() for path in changed}
         inspected = reconstruction.inspect_pbi.inspect(str(generated_project))
-        if not any(field["pagina"] == spec["pagina"] and field["visual"] == spec["cartao"]
-                   and field["tabela"] == spec["tabela"] and field["campo"] == spec["medida"]
-                   and field["tipo"] == "Measure" for field in inspected["linhagem_visual"]):
+        if add_visual and not any(field["pagina"] == spec["pagina"] and field["visual"] == spec["cartao"]
+                                  and field["tabela"] == spec["tabela"] and field["campo"] == spec["medida"]
+                                  and field["tipo"] == "Measure" for field in inspected["linhagem_visual"]):
             raise ValueError("O cartão gerado não referencia a medida esperada.")
         if not any(m["tabela"] == spec["tabela"] and m["medida"] == spec["medida"]
                    and m.get("assinatura") == reconstruction.inspect_pbi.definition_digest(spec["dax"])
@@ -273,7 +286,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("saida", type=Path, help="Pasta nova de saída")
     parser.add_argument("--pbip", type=Path, help="Arquivo PBIP na pasta exportada")
-    parser.add_argument("--mudanca", type=Path, help="Especificação JSON da medida e do cartão")
+    parser.add_argument("--mudanca", type=Path, help="Especificação JSON da medida e, opcionalmente, do cartão")
     args = parser.parse_args()
     if bool(args.pbip) != bool(args.mudanca):
         parser.error("Informe --pbip e --mudanca juntos.")

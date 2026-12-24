@@ -123,6 +123,9 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       await waitForServer(server, address);
       browser = await chromium.launch();
       panel = await openPayments(browser, address);
+      await panel.getByText('Ver modelos para HTML e React', { exact: true }).click();
+      await panel.getByText('Visão executiva', { exact: true }).waitFor();
+      await panel.getByText('Reconciliação', { exact: true }).waitFor();
       const bytes = await download(panel, 'Baixar baseline Power BI', baselinePath);
       const { versao, secoes, lacunas } = JSON.parse(bytes);
       const counts = Object.fromEntries(secoes.map(({ id, itens }) => [id, itens.length]));

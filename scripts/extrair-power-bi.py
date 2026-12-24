@@ -57,7 +57,7 @@ def extract(source, destination):
         raise ValueError("Escolha uma pasta de saída fora de um repositório Git.")
     if source.suffix.lower() not in {".pbix", ".pbit"}:
         raise ValueError("Escolha um PBIX ou PBIT.")
-    parts, binary = pbi.local_parts(source)
+    parts, binary = pbi.local_parts(source, include_resources=True)
     files = {}
     report = "indisponível"
     model = "indisponível"
@@ -96,6 +96,7 @@ def extract(source, destination):
     manifest = {
         "versao": 1, "tipoEntrada": source.suffix[1:].upper(), "modelo": model, "relatorio": report,
         "arquivos": sorted(files), "pendencias": pending,
+        "politicaLayout": "Preservar o original. Alterar o relatório apenas mediante solicitação explícita.",
         "uso": "Definições para revisão local. Para edição na Fábrica, use um PBIP completo com PBIR e TMDL.",
     }
     if len(files) > 2000 or sum(map(len, files.values())) > pbi.LIMIT:

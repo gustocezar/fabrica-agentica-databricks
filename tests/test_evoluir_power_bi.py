@@ -82,6 +82,25 @@ class PowerBIProjectEvolution(unittest.TestCase):
         self.assertEqual(data["porPeriodo"], {"2026-01": 2000, "2026-02": 2505})
         self.assertEqual(data["mesAnterior"]["porPeriodo"], {"2026-01": None, "2026-02": 2000})
 
+    def test_measure_only_preserves_every_report_file(self):
+        for field in ("pagina", "cartao", "posicao"):
+            del self.plan[field]
+        before = files(self.project)
+        result = self.execute()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        after = files(self.output / "pbip-alterado")
+        self.assertEqual({path for path in before.keys() | after.keys() if before.get(path) != after.get(path)},
+                         {Path("piloto.SemanticModel/definition/tables/Pagamentos.tmdl")})
+        self.assertEqual(files(self.project), before)
+
+    def test_requested_card_needs_free_space_and_complete_placement(self):
+        self.plan["posicao"]["x"] = 32
+        self.assertIn("sobrepõe um visual", self.execute().stderr)
+        self.assertFalse(self.output.exists())
+        del self.plan["posicao"]
+        self.assertIn("Para adicionar um cartão", self.execute().stderr)
+        self.assertFalse(self.output.exists())
+
     def test_rejects_duplicate_and_git_output_without_touching_project(self):
         before = files(self.project)
         self.plan["medida"] = "valor pago"
