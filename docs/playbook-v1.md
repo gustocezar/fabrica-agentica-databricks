@@ -14,6 +14,10 @@ Na galeria local do PR #58, use também **Baixar evidência da entrega**. O Mark
 
 Se a fonte aparecer indisponível, confira a autorização do Databricks App, o warehouse e as permissões da identidade no Unity Catalog. Se o app estiver parado, inicie pela tela de Apps do workspace e espere o estado **Running**. Para o modo local, use o [guia de configuração](piloto-databricks.md#relatórios-a-partir-de-tabelas-do-unity-catalog).
 
+## Concluir uma tarefa de time
+
+O papel responsável salva o Markdown na pasta `reports` da execução e usa `fabrica done ID --report caminho.md`. O relatório deve registrar o que foi feito, como conferir, os resultados observados e as pendências. A conclusão libera as tarefas dependentes. Use a rodada de desafio e a síntese para revisar o conteúdo e os critérios de aceite.
+
 ## Homologar Power BI no painel local
 
 Consulte a [revisão do harness do piloto](harness-power-bi.md) para ver os formatos de entrega, os gates propostos e o roteiro de execução com Copilot no VS Code.
@@ -27,6 +31,8 @@ Use a branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databric
 5. Repita com perfis autorizado e restrito. Registre em cada destino o resultado esperado e o observado. No AI/BI, verifique também a identidade usada para acessar os dados. Preserve relatório e JSON de evidência no ambiente corporativo.
 
 Se o catálogo não mostrar a coluna, confira a configuração da fonte e a visibilidade da identidade. Se o histórico não estiver acessível ou vier vazio, registre a pendência de linhagem. Se a medida divergir, revise o diagnóstico da reconsulta e confira unidade, filtros, nulos e contexto de cálculo. Corrija a fonte ou o recorte e repita a validação, preservando as duas evidências. [Spec do piloto](spec-v1.md#piloto-de-importação-power-bi) · [Matriz de fidelidade](matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel)
+
+Em **Homologar dois recortes**, use **Baixar aceite da homologação** após os dois passarem. Se o Power BI mostrar um valor em branco, marque essa opção no recorte. Zero deve ser digitado como valor. Para as quatro rotas do piloto sintético, siga o [roteiro Power BI, Databricks SQL e Genie](matriz-fidelidade-power-bi.md#paridade-entre-power-bi-databricks-sql-genie-code-e-genie-agent).
 
 ## Alterar e homologar um PBIP
 

@@ -4,8 +4,8 @@ import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync, lstatSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve, relative } from 'node:path';
 import { kvAll, kvPut, kvDelete, kvGet, kvReplace } from './db.ts';
 import { HOME, ON_APPS } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
@@ -560,6 +560,24 @@ export class Teams extends EventEmitter {
         }
         const task = ctx.team.tasks.find((t) => t.id.toUpperCase() === id);
         if (!task) return `erro: tarefa "${args[0]}" não existe. Rode \`fabrica tasks\`.`;
+        if (task.role !== ctx.role.id) return 'erro: somente o papel responsável pode concluir esta tarefa.';
+        if (task.status === 'done') return `ok: ${task.id} já concluída.`;
+        if (ctx.team.phase !== 'working' || task.status !== 'doing') {
+          return 'erro: aguarde a atribuição da tarefa pela Fábrica.';
+        }
+        try {
+          if (!report) throw new Error();
+          const reports = join(realpathSync(ctx.team.runDir), 'reports');
+          const path = resolve(agent.cwd, report);
+          const info = lstatSync(path);
+          const canonical = realpathSync(path);
+          if (!info.isFile() || info.size === 0 || info.size > 200_000 ||
+              dirname(canonical) !== reports || !canonical.toLowerCase().endsWith('.md') ||
+              !readFileSync(canonical, 'utf8').trim()) throw new Error();
+          task.report = canonical;
+        } catch {
+          return 'erro: salve um relatório Markdown não vazio de até 200 KB na pasta reports do time e informe --report.';
+        }
         const now = Date.now();
         const liveAgent = this.store.getAgent(agentKey);
         const metrics = computeTaskMetrics(task, liveAgent, now);
@@ -568,7 +586,6 @@ export class Teams extends EventEmitter {
         if (metrics.costUSD !== undefined) task.costUSD = metrics.costUSD;
         if (metrics.toolCalls !== undefined) task.toolCalls = metrics.toolCalls;
         if (metrics.durationMs !== undefined) task.durationMs = metrics.durationMs;
-        if (report) task.report = resolve(agent.cwd, report);
         const traceId = this.onTaskFinished?.({ team: ctx.team, task, role: ctx.role, agentKey, agent: liveAgent, outcome: 'done' });
         if (traceId) task.traceId = traceId;
         this.store.setProgress(agentKey, 100, `${task.id} concluída`);
