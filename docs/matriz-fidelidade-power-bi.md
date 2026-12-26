@@ -191,6 +191,10 @@ Rode `npm run verify:powerbi-dax -- baseline`, `npm run verify:powerbi-dax -- al
 
 O pacote sintético está disponível e o CI passou. Na tentativa de conexão por código de dispositivo, a aprovação foi informada, mas o Azure CLI continuava sem uma conta autenticada ao consultar a API. A conexão com o workspace e a execução dos três gates no Power BI Service continuam pendentes. Os resultados estruturais e simulados acima continuam separados da homologação do serviço. Registre em pasta privada a revisão aplicada, o filtro observado e os resultados de cada fase.
 
+### Extrair e montar a cópia PBIP
+
+O teste sintético empacota a definição PBIR de pagamentos e um modelo TMSL com as partições de janeiro e fevereiro. A extração via TOM gera TMDL, vincula a cópia PBIP ao modelo local e preserva os arquivos das páginas, visuais e recursos. O teste reabre o inventário do projeto e aplica uma alteração apenas no modelo. O aceite no Power BI Desktop e a execução DAX no Power BI Service continuam separados do teste de estrutura.
+
 ### Alterar um PBIP completo em uma cópia local
 
 Use um projeto com o arquivo `.pbip` e as pastas irmãs `.Report` em PBIR aprimorado e `.SemanticModel` em TMDL. Crie a especificação JSON em uma pasta privada, a partir do [exemplo sintético](exemplos/power-bi-pagamentos/evolucao/mudanca-exemplo.json). Informe o nome da tabela, o nome inédito da medida, a fórmula DAX em uma linha e o formato. O relatório é preservado byte a byte nesse modo. Para acrescentar um cartão, informe também o ID da página, um ID inédito para o cartão e uma posição livre. O ID da página é o nome da pasta que contém `page.json`.

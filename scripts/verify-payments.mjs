@@ -160,18 +160,48 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         '    z.writestr("DataModel", "cache-sintetico-que-deve-ser-omitido")',
       ].join('\n'), source, fixture], env);
       await panel.getByLabel('Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL').setInputFiles(source);
-      await download(panel, 'Extrair definições do Power BI', archive);
+      await download(panel, 'Extrair e preparar PBIP', archive);
       await command(env.FABRICA_POWERBI_PYTHON, ['-c', [
         'from zipfile import ZipFile',
         'from sys import argv',
         'import json',
         'with ZipFile(argv[1]) as z:',
         '    manifest = json.loads(z.read("manifesto.json"))',
-        '    assert manifest["modelo"] == "TMSL/JSON"',
+        '    assert manifest["modelo"] in ("TMSL/JSON", "TMDL")',
+        '    assert manifest["projetoPBIP"] is None',
         '    assert manifest["relatorio"] == "layout legado"',
-        '    assert set(z.namelist()) == {"manifesto.json", "modelo/DataModelSchema", "relatorio/Report/Layout"}',
+        '    assert {"manifesto.json", "modelo/DataModelSchema", "relatorio/Report/Layout"} <= set(z.namelist())',
+        '    assert "DataModel" not in z.namelist()',
       ].join('\n'), archive], env);
-      return { formatoModelo: 'TMSL/JSON', formatoRelatorio: 'layout legado', cacheExportado: false };
+      await panel.getByText('Definições baixadas.', { exact: false }).waitFor();
+      if (!env.FABRICA_POWERBI_TOM_DLL) {
+        return { formatoRelatorio: 'layout legado', projetoPBIP: false, cacheExportado: false };
+      }
+      const compatible = join(output, 'pagamentos-compativel.pbit');
+      await command(env.FABRICA_POWERBI_PYTHON, ['-c', [
+        'from pathlib import Path',
+        'from sys import argv, path',
+        'path.insert(0, "tests")',
+        'from test_extrair_power_bi import synthetic_package',
+        'synthetic_package(Path(argv[1]))',
+      ].join('\n'), compatible], env);
+      await panel.getByLabel('Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL').setInputFiles(compatible);
+      const project = join(output, 'projeto-power-bi.zip');
+      await download(panel, 'Extrair e preparar PBIP', project);
+      await panel.getByText('PBIP preparado.', { exact: false }).waitFor();
+      await command(env.FABRICA_POWERBI_PYTHON, ['-c', [
+        'from zipfile import ZipFile',
+        'from sys import argv',
+        'import json',
+        'with ZipFile(argv[1]) as source, ZipFile(argv[2]) as result:',
+        '    manifest = json.loads(result.read("manifesto.json"))',
+        '    assert manifest["projetoPBIP"] == "projeto/Relatorio.pbip"',
+        '    assert manifest["modelo"] == "TMDL"',
+        '    for name in source.namelist():',
+        '        if name.startswith("Report/"):',
+        '            assert result.read(name.replace("Report/", "projeto/Relatorio.Report/", 1)) == source.read(name)',
+      ].join('\n'), compatible, project], env);
+      return { formatoModelo: 'TMDL', formatoRelatorio: 'PBIR', cacheExportado: false, layoutPreservado: true };
     });
     const htmlPath = join(output, 'pagamentos.html');
     const aiBiPath = join(output, 'pagamentos.lvdash.json');

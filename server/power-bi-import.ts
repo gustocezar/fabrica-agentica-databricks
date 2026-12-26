@@ -337,14 +337,15 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   });
 
   route('POST', base + '/extrair', async (req, res) => {
-    const archive = await uploaded(req, ['pbix', 'pbit'], async (path, _type, _fingerprint, folder) => {
+    const { archive, editable } = await uploaded(req, ['pbix', 'pbit'], async (path, _type, _fingerprint, folder) => {
       const output = join(folder, 'definicoes.zip');
-      await python('extrair-power-bi.py', path, output);
-      return readFile(output);
+      const result = JSON.parse(await python('extrair-power-bi.py', path, output));
+      return { archive: await readFile(output), editable: result.projetoPBIP === true };
     });
+    const name = editable ? 'projeto-power-bi.zip' : 'definicoes-power-bi.zip';
     res.writeHead(200, {
       'Content-Type': 'application/zip', 'Content-Length': archive.length, 'Cache-Control': 'no-store',
-      'Content-Disposition': 'attachment; filename="definicoes-power-bi.zip"',
+      'Content-Disposition': `attachment; filename="${name}"`, 'X-Fabrica-PBIP': editable ? '1' : '0',
     });
     res.end(archive);
   });

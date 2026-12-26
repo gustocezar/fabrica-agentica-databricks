@@ -169,7 +169,9 @@ def local_parts(path, include_resources=False):
             # The enhanced PBIR definition is packaged under Report/ in PBIX and PBIT.
             if name.startswith(("Report/definition/", "Report/StaticResources/")) or name == "Report/definition.pbir":
                 name = name.removeprefix("Report/")
-            resource = include_resources and name.startswith("StaticResources/") and not item.is_dir()
+            resource = include_resources and not item.is_dir() and (
+                name.startswith("StaticResources/") or (name.startswith("definition/") and name.endswith(".json"))
+            )
             if metadata_part(name) or name == "Connections" or resource:
                 if name in selected:
                     raise ValueError("Há uma definição de relatório duplicada no pacote.")

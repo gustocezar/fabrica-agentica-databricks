@@ -27,6 +27,7 @@ export function PowerBIImport() {
   const [periodo, setPeriodo] = useState('todos');
   const [busy, setBusy] = useState(false);
   const [extracting, setExtracting] = useState(false);
+  const [extraction, setExtraction] = useState<'projeto' | 'definicoes'>();
   const [error, setError] = useState('');
   const [folderBusy, setFolderBusy] = useState(false);
   const [reference, setReference] = useState<PowerBIAnalysis['baseline']>();
@@ -40,11 +41,14 @@ export function PowerBIImport() {
   async function extrair() {
     if (!file || (fileType !== 'pbix' && fileType !== 'pbit')) return;
     setExtracting(true);
+    setExtraction(undefined);
     setError('');
     try {
       if (file.size > powerBIMaxFile) throw new Error('O arquivo excede 128 MiB. Use o CLI local para este arquivo.');
-      const archive = await downloadUpload(base + '/extrair', file.slice(0, file.size, 'application/vnd.fabrica.' + fileType));
-      baixar('definicoes-power-bi.zip', archive, 'application/zip');
+      const response = await downloadUpload(base + '/extrair', file.slice(0, file.size, 'application/vnd.fabrica.' + fileType));
+      const editable = response.headers.get('X-Fabrica-PBIP') === '1';
+      baixar(editable ? 'projeto-power-bi.zip' : 'definicoes-power-bi.zip', await response.blob(), 'application/zip');
+      setExtraction(editable ? 'projeto' : 'definicoes');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -89,20 +93,22 @@ export function PowerBIImport() {
         </label>
         <button type="button" className="btn" onClick={() => void analisar('link')} disabled={disabled || !link.trim()}>Analisar link</button>
         <label>Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL
-          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={disabled} onChange={(event) => setFile(event.target.files?.[0])} />
+          <input type="file" accept=".pbix,.pbit,.tmdl,.zip" disabled={disabled} onChange={(event) => { setFile(event.target.files?.[0]); setExtraction(undefined); }} />
         </label>
         <div className="row wrap">
           <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={disabled || !file}>Analisar arquivo</button>
           <button type="button" className="btn" onClick={() => void extrair()}
-            disabled={disabled || (fileType !== 'pbix' && fileType !== 'pbit')}>Extrair definições do Power BI</button>
+            disabled={disabled || (fileType !== 'pbix' && fileType !== 'pbit')}>Extrair e preparar PBIP</button>
           <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={disabled}>Testar com pagamentos</button>
         </div>
-        <p>Para PBIX ou PBIT, o ZIP informa o que foi extraído e como obter as definições restantes para edição.</p>
+        <p>Use PBIX ou PBIT para preparar uma cópia editável. Quando houver lacunas, o ZIP inclui as definições disponíveis e o manifesto.</p>
       </div>
       <PowerBIFolder disabled={disabled} onBusy={setFolderBusy} baixar={baixar} onOpen={(analysis, previous) => {
         setOriginal(''); setError(''); setReference(previous); setValidation(undefined); setResult(analysis);
       }} />
-      {extracting && <p role="status">Extraindo as definições disponíveis do relatório e do modelo.</p>}
+      {extracting && <p role="status">Extraindo o relatório e preparando o modelo TMDL.</p>}
+      {extraction === 'projeto' && <p role="status">PBIP preparado. Extraia o ZIP e abra projeto/Relatorio.pbip.</p>}
+      {extraction === 'definicoes' && <p role="status">Definições baixadas. Consulte o manifesto do ZIP para concluir a preparação do PBIP.</p>}
       {busy && <p role="status">Analisando. Se o Microsoft Entra abrir, conclua o login no navegador.</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {result && inventario && <>

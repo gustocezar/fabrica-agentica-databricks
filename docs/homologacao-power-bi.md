@@ -26,13 +26,22 @@ O padrão é preservar o layout original. A extração mantém as definições d
 
 Para adicionar apenas uma medida ao PBIP, informe `tabela`, `medida`, `dax` e `formato` no plano de evolução. Os arquivos do relatório permanecem idênticos. Para solicitar um novo cartão, inclua também `pagina`, `cartao` e `posicao`. Escolha uma área livre da página. A mudança gera diff e reversão.
 
-Selecione o PBIX ou PBIT em **Times → Importar Power BI** e escolha **Extrair definições do Power BI**. O ZIP local contém um manifesto, as partes de relatório PBIR ou o layout legado e o modelo em TMSL/JSON ou TMDL, conforme a origem. O ZIP omite o cache binário e as linhas importadas. Definições ainda podem conter fórmulas, consultas e dados declarados em código. Mantenha o ZIP na pasta autorizada do trabalho.
+Selecione o PBIX ou PBIT em **Times → Importar Power BI** e escolha **Extrair e preparar PBIP**. Quando o arquivo contém as definições completas em PBIR e o modelo é extraído em TMDL, o download **projeto-power-bi.zip** inclui `projeto/Relatorio.pbip` com as pastas `.Report` e `.SemanticModel`. A cópia mantém as definições de layout e os recursos do relatório byte a byte e recria apenas o vínculo local `definition.pbir` para o modelo da cópia.
 
-Para serializar um modelo binário de PBIX em TMDL, configure `FABRICA_POWERBI_PBITOOLS` com o caminho do executável Desktop do [pbi-tools](https://pbi.tools/cli/feature-matrix.html) no ambiente Windows autorizado que roda a Fábrica. A extração é local. Em caso de incompatibilidade ou ausência do extrator, o pacote mantém o relatório disponível e registra a pendência. Quando o relatório aponta para um modelo remoto, analise também o link publicado com uma conta autorizada.
+Para converter `DataModelSchema` ou `model.bim` em TMDL, prepare uma vez o conversor local com o SDK .NET 10. Ele usa o Tabular Object Model da Microsoft e relê o TMDL após a conversão. O upload e a conversão não enviam o arquivo a serviços externos. [API de serialização TMDL](https://learn.microsoft.com/en-us/dotnet/api/microsoft.analysisservices.tabular.tmdlserializer.serializedatabasetofolder)
 
-Para edição com diff e reversão, salve uma cópia como PBIP no Power BI Desktop com PBIR aprimorado e TMDL, ou obtenha essas definições de um workspace autorizado. O ZIP de extração é um pacote para assessment e revisão. Para reconstrução em HTML, React ou AI/BI, use o inventário e a baseline para mapear e homologar os indicadores. Para criar um relatório de exemplo do zero, use **Testar com pagamentos**. [Projetos PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+```sh
+dotnet publish scripts/power-bi/tmdl/Fabrica.Tmdl.csproj -c Release \
+  -p:ArtifactsPath=.fabrica/tmdl-build -o .fabrica/tmdl
+```
 
-Para executar a extração por linha de comando, use `python3 scripts/extrair-power-bi.py /pasta-privada/relatorio.pbix /pasta-privada/definicoes.zip`.
+O painel já procura o conversor nessa pasta. Se a equipe centralizar a instalação em outro local, aponte `FABRICA_POWERBI_TOM_DLL` para o caminho de `Fabrica.Tmdl.dll`. O comando `npm run verify` aceita o caminho em `FABRICA_VERIFY_TOM_DLL` para testar também o download do PBIP com conversão real sobre pagamentos sintéticos.
+
+Quando o PBIX tem modelo binário, configure `FABRICA_POWERBI_PBITOOLS` com o caminho do executável Desktop do [pbi-tools](https://pbi.tools/cli/feature-matrix.html) no ambiente Windows autorizado. Se faltar o extrator, o modelo estiver remoto ou o layout estiver em formato legado, o painel entrega **definicoes-power-bi.zip** com o que conseguiu ler e explica a pendência. Para converter um relatório legado sem redesenhar suas páginas, salve uma cópia em PBIP com PBIR aprimorado no Power BI Desktop. [Projetos PBIP](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview)
+
+O pacote omite o cache binário e as linhas importadas. Definições ainda podem conter fórmulas, consultas e dados declarados em código. Mantenha o ZIP na pasta autorizada do trabalho. Abra a cópia PBIP, configure as origens autorizadas quando necessário e homologue a atualização e as métricas. A cópia também pode entrar no editor da Fábrica para gerar diff e reversão.
+
+Pelo terminal, use `python3 scripts/extrair-power-bi.py /pasta-privada/relatorio.pbix /pasta-privada/definicoes.zip`.
 
 Para modelos binários de PBIX, instale `pbixray==0.15.6` no mesmo ambiente Python e inicie a Fábrica ou o CLI com `FABRICA_POWERBI_PBIXRAY=1`. Use somente arquivos autorizados. O adaptador retorna metadados do modelo e indícios de referências DAX. A inspeção não executa fórmulas e não exporta as linhas do PBIX. [PBIXRay](https://github.com/Hugoberry/pbixray)
 

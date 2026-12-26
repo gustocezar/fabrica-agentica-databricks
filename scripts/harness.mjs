@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
@@ -98,7 +98,7 @@ async function verify(runtime) {
   const temporary = await mkdtemp(join(tmpdir(), 'fabrica-verify-'));
   const evidence = {
     versao: 1, revisao: revision, fixture: 'power-bi-pagamentos',
-    gates: Object.fromEntries(['ambiente', 'tipos', 'build', 'testesNode', 'testesPython', 'baseline', 'reconstrucao', 'homologacaoLocal', 'entregaLocal']
+    gates: Object.fromEntries(['ambiente', 'tipos', 'build', 'testesNode', 'testesPython', 'baseline', 'extracaoPowerBI', 'reconstrucao', 'homologacaoLocal', 'entregaLocal']
       .map((name) => [name, { estado: 'pendente' }])),
     verificacoesExternas: { unityCatalog: 'pendente', powerBIOriginal: 'pendente', perfisDeAcesso: 'pendente', publicacao: 'pendente' },
   };
@@ -112,6 +112,9 @@ async function verify(runtime) {
       FABRICA_TMUX_SOCKET: `fabrica-verify-${randomUUID()}`,
       FABRICA_POWERBI_PYTHON: runtime.python, FABRICA_HOST: '127.0.0.1',
     });
+    if (process.env.FABRICA_VERIFY_TOM_DLL) {
+      env.FABRICA_POWERBI_TOM_DLL = resolve(process.env.FABRICA_VERIFY_TOM_DLL);
+    }
     const gate = async (name, verifyStep) => {
       console.log(`\nGate: ${name}`);
       try {
