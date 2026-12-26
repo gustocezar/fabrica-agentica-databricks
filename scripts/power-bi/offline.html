@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-__CSS_HASH__'; script-src 'sha256-__SCRIPT_HASH__'">
+  <title>Pagamentos</title>
+  <style>__CSS__</style>
+</head>
+<body>
+  <main>
+    <h1 id="pagina"></h1>
+    <label>Período <select id="periodo"><option value="todos">Todos os períodos</option></select></label>
+    <h2 id="medida"></h2>
+    <p class="valor" id="valor" aria-live="polite"></p>
+    <section id="mes-anterior" hidden>
+      <h2></h2>
+      <p class="valor" id="valor-anterior" aria-live="polite"></p>
+    </section>
+    <p class="detalhe">Dados sintéticos · recorte preparado para homologação</p>
+  </main>
+  <script>const dados = __DADOS__;
+const periodo = document.querySelector('#periodo');
+const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+document.querySelector('#pagina').textContent = dados.pagina;
+document.querySelector('#medida').textContent = dados.medida;
+Object.keys(dados.porPeriodo).forEach((mes) => periodo.add(new Option(mes, mes)));
+const anterior = document.querySelector('#mes-anterior');
+if (dados.mesAnterior) {
+  anterior.hidden = false;
+  anterior.querySelector('h2').textContent = dados.mesAnterior.medida;
+}
+function mostrar() {
+  const centavos = periodo.value === 'todos' ? dados.totalCentavos : dados.porPeriodo[periodo.value];
+  document.querySelector('#valor').textContent = moeda.format(centavos / 100);
+  if (dados.mesAnterior) {
+    const anteriorCentavos = dados.mesAnterior.porPeriodo[periodo.value];
+    document.querySelector('#valor-anterior').textContent = anteriorCentavos == null ? '—' : moeda.format(anteriorCentavos / 100);
+  }
+}
+periodo.addEventListener('change', mostrar);
+mostrar();</script>
+</body>
+</html>

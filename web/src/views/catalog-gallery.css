@@ -1,0 +1,9 @@
+.catalog-echarts { width: 100%; min-height: 320px; height: 34vh; }
+.catalog-table { overflow-x: auto; }
+.catalog-controls { margin: 14px 0; }
+.catalog-lineage { display: flex; flex-wrap: wrap; gap: 24px; padding-inline-start: 24px; }
+.catalog-lineage li { padding: 4px 8px; border: 1px solid #8396ad; border-radius: 6px; }
+.catalog-presentation { margin-block: 18px; }
+.catalog-slide { background: #edf3fb; color: #18283e; margin-block: 12px; padding: clamp(16px, 4vw, 36px); border-radius: 10px; overflow-wrap: anywhere; }
+.catalog-slide h4 { margin-top: 0; font-size: clamp(1.4rem, 4vw, 2.25rem); line-height: 1.15; }
+.catalog-presentation nav { align-items: center; }

@@ -31,6 +31,14 @@ const remote = {
   ] },
 };
 
+test('separa checkpoints por credencial e destino SQL', () => {
+  const scope = createPaymentSql(fakeEnv)?.checkpointScope;
+  assert.ok(scope);
+  assert.equal(createPaymentSql({ ...fakeEnv })?.checkpointScope, scope);
+  assert.notEqual(createPaymentSql({ ...fakeEnv, FABRICA_PILOTO_SQL_TOKEN: 'outra-credencial' })!.checkpointScope, scope);
+  assert.notEqual(createPaymentSql({ ...fakeEnv, FABRICA_PILOTO_SQL_WAREHOUSE: 'outro-warehouse' })!.checkpointScope, scope);
+});
+
 test('usa um destino explícito e distingue resultado divergente, truncado e erro de acesso', async () => {
   assert.equal(createPaymentSql({}), undefined);
   assert.equal(createPaymentSql({ ...fakeEnv, FABRICA_PILOTO_SQL_HOST: host + '/?autoLogin=true' }), undefined);

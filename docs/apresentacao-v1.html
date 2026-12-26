@@ -39,7 +39,7 @@
 <main aria-label="Apresentação da Fábrica Agêntica">
   <section class="slide cover" aria-labelledby="s1">
     <h1 id="s1">Fábrica Agêntica</h1>
-    <p>Galeria de pagamentos e critérios de aceite da v1</p>
+    <p>Galeria de pagamentos, evolução Power BI e critérios de aceite da v1</p>
   </section>
   <section class="slide" aria-labelledby="s2">
     <h2 id="s2">Do pedido ao dashboard</h2>
@@ -62,6 +62,14 @@
       </table>
     </div>
     <p>Os valores vêm de quatro lançamentos fictícios. Consulte a <a href="spec-v1.md#dados-de-referência">referência do piloto</a>.</p>
+  </section>
+  <section class="slide" aria-labelledby="power-bi">
+    <h2 id="power-bi">Como revisar uma mudança no Power BI</h2>
+    <ol class="flow">
+      <li>Inventariar consultas por partição</li><li>Gerar medida TMDL e cartão PBIR</li><li>Revisar o diff e a reversão</li><li>Homologar dois recortes</li>
+    </ol>
+    <p>O PR #58 validou a exportação PBIP e os recortes de pagamentos em React e HTML offline. A renderização do cartão e a execução DAX no Power BI Service seguem pendentes.</p>
+    <p><a href="matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax">Consultar a matriz de fidelidade</a></p>
   </section>
   <section class="slide" aria-labelledby="s4">
     <h2 id="s4">O teste real do Teams decide o aceite</h2>

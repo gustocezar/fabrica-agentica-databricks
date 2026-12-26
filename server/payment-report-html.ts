@@ -1,4 +1,5 @@
-import { catalogAppearance, catalogCharts, catalogLayouts, type CatalogAppearance } from '../shared/catalog-gallery.ts';
+import { catalogAppearance, type CatalogAppearance } from '../shared/catalog-gallery.ts';
+import { renderCatalogGallery } from './catalog-gallery-html.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PAYMENT_SAMPLES } from '../shared/types.ts';
@@ -14,10 +15,19 @@ export function renderPaymentReport(revision: PaymentReportRevision, appearance?
     title: spec.title, period: spec.period, version: revision.version, digest: revision.digest,
     extractedAt: execution?.checkedAt, statementId: execution?.statementId, truncated: false,
   };
-  const data = spec.source === 'catalog' ? {
-    ...common, catalog: true, appearance: catalogAppearance(appearance), layouts: catalogLayouts, charts: catalogCharts, source: spec.table, dimension: spec.dimension.label, amount: spec.amount.label,
-    warehouse: spec.warehouse.warehouseId, minimumGroup: spec.minimumGroup, groups: execution?.groups, comparison: execution?.comparison, comparisonRange: spec.comparisonRange,
-  } : {
+  if (spec.source === 'catalog') {
+    const secondPeriod = spec.comparisonRange && spec.comparisonRange.from + ' a ' + spec.comparisonRange.to;
+    return renderCatalogGallery({
+      title: spec.title,
+      subtitle: secondPeriod ? spec.period + ' · ' + secondPeriod : spec.period,
+      appearance: catalogAppearance(appearance), amountLabel: spec.amount.label,
+      rows: execution?.groups ?? [], comparison: execution?.comparison,
+      periodLabels: secondPeriod ? [spec.period, secondPeriod] : undefined,
+      source: { object: spec.table, statement: execution?.statementId, revision: revision.digest,
+        extractedAt: execution?.checkedAt, period: spec.period },
+    });
+  }
+  const data = {
     ...common,
     source: spec.warehouse ? 'Databricks SQL · warehouse ' + spec.warehouse.warehouseId : 'Lotes sintéticos · pagamentos-v1',
     queryDigest: spec.queryDigest, samples: spec.samples,

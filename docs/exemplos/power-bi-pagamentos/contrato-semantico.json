@@ -1,0 +1,40 @@
+{
+  "versao": 1,
+  "id": "pagamentos-sinteticos",
+  "dominio": "Pagamentos",
+  "responsavel": "Equipe do piloto sintético",
+  "classificacao": "Dados sintéticos",
+  "moeda": "BRL",
+  "unidadeReferencia": "centavos",
+  "dimensao": {
+    "id": "mes-pagamento",
+    "campoPowerBI": "Calendario[Data]",
+    "campoSQL": "periodo",
+    "granularidade": "mês civil",
+    "formato": "AAAA-MM"
+  },
+  "indicadores": {
+    "valor-pago": {
+      "nome": "Valor Pago",
+      "descricao": "Soma dos valores pagos no recorte selecionado.",
+      "tabelaPowerBI": "Pagamentos",
+      "dax": "SUM(Pagamentos[valor])",
+      "cartao": "total",
+      "dependeDe": [],
+      "destinosDoPiloto": ["Power BI", "React", "HTML offline", "AI/BI (total)"]
+    },
+    "valor-pago-mes-anterior": {
+      "nome": "Valor Pago no Mês Anterior",
+      "descricao": "Valor Pago no mês civil anterior. Sem pagamentos naquele mês, o resultado fica em branco.",
+      "tabelaPowerBI": "Pagamentos",
+      "dax": "CALCULATE([Valor Pago], PREVIOUSMONTH(Calendario[Data]))",
+      "cartao": "pagamentosMesAnterior",
+      "dependeDe": ["valor-pago"],
+      "destinosDoPiloto": ["Power BI", "React", "HTML offline"]
+    }
+  },
+  "recortes": {
+    "2026-01": { "valor-pago": 2000, "valor-pago-mes-anterior": null },
+    "2026-02": { "valor-pago": 2505, "valor-pago-mes-anterior": 2000 }
+  }
+}

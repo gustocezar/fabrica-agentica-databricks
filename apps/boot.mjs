@@ -587,7 +587,9 @@ function watchSkillsVersion() {
  * aqui com o Vite que veio pelo mirror npm do workspace. O deploy pelo Mac já manda web/dist pronto.
  */
 function buildFrontendIfMissing() {
-  if (existsSync(join(ROOT, 'web', 'dist', 'index.html'))) return { skipped: 'web/dist já veio no pacote' };
+  if (['index.html', 'gallery/gallery.js', 'gallery/gallery.css'].every((file) => existsSync(join(ROOT, 'web', 'dist', file)))) {
+    return { skipped: 'web/dist já veio no pacote' };
+  }
   const vite = join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
   if (!existsSync(vite)) return { error: 'vite não instalado (dependência do apps/package.json)' };
   const t0 = Date.now();

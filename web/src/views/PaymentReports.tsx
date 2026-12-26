@@ -142,7 +142,7 @@ export function PaymentReports() {
           </p>}
           {verified && revision.spec.source === 'catalog' && (execution.groups || execution.comparison) &&
             <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
-              updatedAt={execution.checkedAt} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
+              updatedAt={execution.checkedAt} source={{ statement: execution.statementId, revision: revision.digest }} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />

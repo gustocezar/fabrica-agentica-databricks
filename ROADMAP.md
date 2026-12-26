@@ -14,6 +14,20 @@ Legenda: ✅ feito · 🟡 parcial · 🔜 próxima onda · 🗓️ depois · �
 
 Os [critérios de aceite](docs/spec-v1.md) e o [playbook de validação](docs/playbook-v1.md) acompanham a release.
 
+## Piloto Power BI no PR #58
+
+| Estado | Entrega |
+| --- | --- |
+| Verificado localmente e no GitHub Actions | Inventário por partição, retomada seletiva após reinício, pagamentos em React e HTML e exportação PBIP com diff e reversão. |
+| Configuração entregue | Azure Pipelines reaproveita o teste sintético e publica apenas o manifesto. A execução em um projeto Azure DevOps autorizado segue pendente. |
+| Aceite em ambiente autorizado | Confirmar renderização do cartão, regressão da medida original e reversão no motor DAX do Power BI Service. Validar linhagem e permissões reais separadamente. |
+
+A [matriz de fidelidade](docs/matriz-fidelidade-power-bi.md) reúne os resultados e os critérios pendentes do piloto.
+
+## Backlog de arquitetura agêntica
+
+As prioridades e propostas por projeto estão no [backlog de arquitetura agêntica](docs/backlog-arquitetura-agentica.md). O piloto inicial homologa uma medida Power BI em dois recortes e retoma a validação do recorte afetado.
+
 ## Já entregue (v0.1)
 
 | Feature | Status | Como ficou aqui |

@@ -1,0 +1,16 @@
+table Calendario
+	dataCategory: Time
+
+	column Data
+		dataType: dateTime
+		isKey
+		sourceColumn: Data
+		summarizeBy: none
+
+	partition Calendario = m
+		mode: import
+		source =
+			let
+				Dias = List.Dates(#date(2025, 12, 1), 90, #duration(1, 0, 0, 0))
+			in
+				Table.FromColumns({Dias}, type table [Data = date])

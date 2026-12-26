@@ -43,7 +43,7 @@ function validDate(value: unknown): value is string {
   return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === value;
 }
 
-function readPeriod(input: unknown): CatalogReportPeriod | undefined {
+export function readPeriod(input: unknown): CatalogReportPeriod | undefined {
   const { from, to } = (input ?? {}) as { from?: unknown; to?: unknown };
   return validDate(from) && validDate(to) && from <= to ? { from, to } : undefined;
 }

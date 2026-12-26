@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { build, defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
@@ -6,7 +6,28 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
   root,
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'offline-catalog-gallery',
+    apply: 'build',
+    async closeBundle() {
+      await build({
+        configFile: false,
+        define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+        esbuild: { jsx: 'automatic' },
+        build: {
+          outDir: fileURLToPath(new URL('./dist/gallery/', import.meta.url)),
+          emptyOutDir: true,
+          lib: {
+            entry: fileURLToPath(new URL('./src/catalog-offline.tsx', import.meta.url)),
+            name: 'FabricaGallery',
+            formats: ['iife'],
+            fileName: () => 'gallery.js',
+            cssFileName: 'gallery',
+          },
+        },
+      });
+    },
+  }],
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
   server: {
     port: 5173,
