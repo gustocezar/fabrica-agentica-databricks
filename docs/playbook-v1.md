@@ -8,6 +8,8 @@
 4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Análise por grupo** e **Apresentação**, e teste a troca de métricas e gráficos.
 5. Baixe o HTML, abra com a rede desligada e confira a captura, os filtros e a navegação dos slides.
 
+Na galeria local do PR #58, use também **Baixar evidência da entrega**. O Markdown registra a revisão, a fonte, os recortes, a autorização e a verificação. O HTML e a evidência carregam as mesmas impressões digitais da intenção e do resultado. Guarde os dois no ambiente autorizado.
+
 > Mostre a quantidade e a soma de valor pago de movimentos financeiros por tipo de movimento, de 2026-01-01 a 2026-01-31, comparando com 2026-02-01 a 2026-02-28.
 
 Se a fonte aparecer indisponível, confira a autorização do Databricks App, o warehouse e as permissões da identidade no Unity Catalog. Se o app estiver parado, inicie pela tela de Apps do workspace e espere o estado **Running**. Para o modo local, use o [guia de configuração](piloto-databricks.md#relatórios-a-partir-de-tabelas-do-unity-catalog).

@@ -7,6 +7,14 @@ import { catalogAppearance } from '../../../shared/catalog-gallery.ts';
 import { api } from '../api.ts';
 
 const base = '/api/payment-reports';
+function download(content: string, type: string, name: string) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([content], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
 const lastReportKey = 'fabrica:last-payment-report';
 
 export function PaymentReports() {
@@ -35,7 +43,7 @@ export function PaymentReports() {
     localStorage.setItem(lastReportKey, result.id);
   }
 
-  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'restore' | 'refresh', dateRange?: CatalogReportPeriod, comparisonRange?: CatalogReportPeriod) {
+  async function act(action: 'plan' | 'run' | 'preview' | 'export' | 'documentation' | 'restore' | 'refresh', dateRange?: CatalogReportPeriod, comparisonRange?: CatalogReportPeriod) {
     setBusy(true);
     setError('');
     try {
@@ -67,16 +75,14 @@ export function PaymentReports() {
         remember(await api<PaymentReportRequest>(url, { body: key }));
         return;
       }
-      const { html } = await api<{ html: string }>(url, { body: { ...key, appearance } });
-      if (action === 'preview') {
-        setPreview(html);
-      } else {
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-        link.download = 'relatorio-databricks-v' + revision!.version + '.html';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+      if (action === 'documentation') {
+        const { markdown } = await api<{ markdown: string }>(url, { body: key });
+        download(markdown, 'text/markdown', 'evidencia-entrega-v' + revision!.version + '.md');
+        return;
       }
+      const { html } = await api<{ html: string }>(url, { body: { ...key, appearance } });
+      if (action === 'preview') setPreview(html);
+      else download(html, 'text/html', 'relatorio-databricks-v' + revision!.version + '.html');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -135,6 +141,7 @@ export function PaymentReports() {
             {verified && <>
               <button type="button" className="btn" disabled={busy} onClick={() => void act('preview')}>Prévia</button>
               <button type="button" className="btn" disabled={busy} onClick={() => void act('export')}>Baixar HTML com agregados</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void act('documentation')}>Baixar evidência da entrega</button>
             </>}
           </div>
           {execution && <p role="status">
@@ -142,7 +149,7 @@ export function PaymentReports() {
           </p>}
           {verified && revision.spec.source === 'catalog' && (execution.groups || execution.comparison) &&
             <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
-              updatedAt={execution.checkedAt} source={{ statement: execution.statementId, revision: revision.digest }} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
+              updatedAt={execution.checkedAt} source={{ statement: execution.statementId, revision: revision.intentDigest ?? revision.digest }} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
               style={{ display: 'block', width: '100%', minHeight: '72vh', border: 0, marginTop: '1rem' }} />

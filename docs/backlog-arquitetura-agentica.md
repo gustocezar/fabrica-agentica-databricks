@@ -7,6 +7,7 @@ O caso de referência é a migração Power BI → Databricks. Trabalhe com fixt
 | Prioridade | Entrega | Critério de aceite |
 | --- | --- | --- |
 | Entregue no piloto | Homologar dois recortes pelo painel | Repetir um recorte divergente, conservar a execução do recorte homologado e aprovar o conjunto apenas quando os dois coincidirem e tiverem evidência. |
+| Entregue no piloto | Intenção vinculada à entrega na galeria local | Revisão autorizada e resultado verificado abrem o gate do HTML e da evidência Markdown. Edição do pedido exige nova revisão. |
 | P0 | Contrato de intenção e métrica para painel, Copilot e Codex | Recorte, unidade, fonte, identidade, atualização e aceite explícitos. Mudança de contexto invalida a evidência correspondente. |
 | P0 | Matriz de linhagem e evidência por destino | Registrar vínculo de medida até objeto físico, valor, filtros e permissões para AI/BI, React e HTML. Cobrir um perfil autorizado e um restrito. |
 | Entregue no piloto | Checkpoint durável dos dois recortes | Reabrir o mesmo relatório após reiniciar o servidor, recuperar o plano privado e repetir apenas o recorte divergente. |

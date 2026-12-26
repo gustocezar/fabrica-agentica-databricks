@@ -2,7 +2,7 @@ import type { CatalogAppearance } from '../shared/catalog-gallery.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SQL_SAMPLES } from '../shared/types.ts';
-import type { PaymentReportRequest, PaymentReportRevision, PaymentReportSpec } from '../shared/payment-report.ts';
+import type { PaymentReportDelivery, PaymentReportRequest, PaymentReportRevision, PaymentReportSpec } from '../shared/payment-report.ts';
 import { kvGet, kvPut, kvReplace } from './db.ts';
 import { checkPaymentSample, paymentInputDigest } from './payment-check.ts';
 import type { createPaymentSql } from './payment-sql.ts';
@@ -60,6 +60,54 @@ function digest(spec: PaymentReportRevision['spec']): string {
   return createHash('sha256').update(JSON.stringify([spec, spec.samples.map(paymentInputDigest)])).digest('hex');
 }
 
+type Intent = Pick<PaymentReportRevision, 'version' | 'digest' | 'prompt'>;
+const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+function intentDigest(reportId: string, revision: Intent) {
+  return fingerprint([reportId, revision.version, revision.digest, revision.prompt]);
+}
+
+function deliveryEvidence(reportId: string, revision: PaymentReportRevision): PaymentReportDelivery | undefined {
+  const { execution, spec, authorizedAt } = revision;
+  const intent = intentDigest(reportId, revision);
+  if (!execution || execution.state !== 'verified' ||
+      typeof authorizedAt !== 'number' || !Number.isFinite(authorizedAt) ||
+      typeof execution.checkedAt !== 'number' || !Number.isFinite(execution.checkedAt) ||
+      execution.checkedAt < authorizedAt ||
+      (revision.intentDigest && revision.approvedIntent !== intent) ||
+      (spec.source !== 'synthetic' && !execution.statementId)) return;
+  const rows = spec.source === 'catalog'
+    ? spec.comparisonRange ? execution.comparison : execution.groups
+    : execution.batches;
+  if (!Array.isArray(rows)) return;
+  const resultDigest = fingerprint(rows);
+  if (revision.intentDigest && execution.resultDigest !== resultDigest) return;
+  return {
+    version: 1, reportId, revision: revision.version,
+    intent: { digest: intent, title: spec.title, source: spec.source, period: spec.period,
+      ...(spec.source === 'catalog' && spec.comparisonRange && { comparison: spec.comparisonRange }) },
+    evidence: { authorization: revision.intentDigest ? 'intenção vinculada' : 'revisão legada',
+      authorizedAt, checkedAt: execution.checkedAt, statementId: execution.statementId, resultDigest },
+  };
+}
+
+function deliveryMarkdown(delivery: PaymentReportDelivery) {
+  const { intent, evidence } = delivery;
+  const code = (value: string) => '`' + value.replace(/[`\r\n]/g, '') + '`';
+  return [
+    '# Evidência de entrega', '', intent.title, '',
+    '- Revisão ' + delivery.revision + ' do relatório ' + code(delivery.reportId),
+    '- Intenção ' + code(intent.digest),
+    '- Fonte ' + code(intent.source),
+    '- Recorte ' + intent.period,
+    ...(intent.comparison ? ['- Comparação de ' + intent.comparison.from + ' a ' + intent.comparison.to] : []),
+    '- Autorização registrada em ' + new Date(evidence.authorizedAt).toISOString() + ' · ' + evidence.authorization,
+    '- Resultado verificado em ' + new Date(evidence.checkedAt).toISOString(),
+    ...(evidence.statementId ? ['- Consulta ' + code(evidence.statementId)] : []),
+    '- SHA-256 do resultado ' + code(evidence.resultDigest), '',
+  ].join('\n');
+}
+
 export function registerPaymentReports(route: Route, { json, readBody, HttpError }: Helpers, sql: Sql) {
   const sources = catalogSources();
   const ensureCatalog = (revision: PaymentReportRevision) => {
@@ -80,7 +128,8 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
   const current = (id: string, input: { version?: number; digest?: string }) => {
     const record = read(id);
     const revision = record.revisions.at(-1)!;
-    if (revision.version !== input.version || revision.digest !== input.digest || digest(revision.spec) !== revision.digest) throw conflict();
+    if (revision.version !== input.version || revision.digest !== input.digest || digest(revision.spec) !== revision.digest ||
+        (revision.intentDigest && revision.intentDigest !== intentDigest(id, revision))) throw conflict();
     return { record, revision };
   };
   const update = (record: PaymentReportRequest, revisions: PaymentReportRevision[]) => {
@@ -106,7 +155,7 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
     const spec = source === 'catalog' ? planCatalogReport(prompt, sources, sql?.target, input.dateRange, input.comparisonRange, input.keepDashboardDates !== true) : interpretPaymentReport(prompt, source, sql);
     if (typeof spec === 'string') throw new HttpError(422, spec);
     const revision = { version: record.revisions.length + 1, digest: digest(spec), spec, prompt: prompt.trim() };
-    const revisions = [...record.revisions, revision];
+    const revisions = [...record.revisions, { ...revision, intentDigest: intentDigest(record.id, revision) }];
     if (input.id) return json(res, 201, update(record, revisions));
     const created = { ...record, revisions };
     kvPut(ns, created.id, created);
@@ -128,10 +177,12 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
         spec.warehouse?.host !== sql.target.host || spec.warehouse?.warehouseId !== sql.target.warehouseId)) throw conflict();
 
     const startedAt = previous?.startedAt ?? Date.now();
+    const authorization = { authorizedAt: revision.authorizedAt ?? startedAt,
+      ...(revision.intentDigest && { approvedIntent: revision.approvedIntent ?? revision.intentDigest }) };
     if (spec.source === 'catalog') {
       ensureCatalog(revision);
       if (!previous) {
-        revision = { ...revision, authorizedAt: startedAt, execution: { state: 'sending', startedAt } };
+        revision = { ...revision, ...authorization, execution: { state: 'sending', startedAt } };
         record = replace(record, revision);
       }
       const result = await sql!.runCatalog(catalogQuery(spec), previous?.statementId, !!spec.comparisonRange);
@@ -139,15 +190,16 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
       if (revision.execution?.state === 'verified' || revision.execution?.state === 'blocked') return json(res, 200, record);
       const groups = !spec.comparisonRange && result.rows ? readCatalogGroups(result.rows, spec.minimumGroup) : undefined;
       const comparison = spec.comparisonRange && result.rows ? readCatalogComparison(result.rows, spec.minimumGroup) : undefined;
-      const verified = groups !== undefined || comparison !== undefined;
+      const verified = result.status === 'complete' && !!result.statementId && (groups !== undefined || comparison !== undefined);
       const state = verified ? 'verified' : result.status === 'pendente' ? 'pending' : 'blocked';
       return json(res, 200, replace(record, { ...revision, execution: { state, startedAt,
         checkedAt: verified ? Date.now() : undefined, statementId: result.statementId, groups, comparison,
+        resultDigest: verified ? fingerprint(comparison ?? groups) : undefined,
         detail: verified ? undefined : result.detail ?? (state === 'pending' ? 'Consulta em andamento.' : 'O resultado não corresponde ao formato de agregação autorizado.') } }));
     }
     const entries = spec.samples.map((sample) => ({ sample, evidence: checkPaymentSample(sample, revision.version, id) }));
     if (!previous && spec.source === 'warehouse') {
-      revision = { ...revision, authorizedAt: startedAt, execution: { state: 'sending', startedAt } };
+      revision = { ...revision, ...authorization, execution: { state: 'sending', startedAt } };
       record = replace(record, revision);
     }
     const result = spec.source === 'warehouse' ? await sql!.checkReport(entries, previous?.statementId) : undefined;
@@ -166,20 +218,22 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
         expectedCents: data.expectedTotalCents, receivedCents: data.observedTotalCents,
         rows: data.rows.map(({ key, expectedCents, observedCents, reason }) => ({ key, expectedCents, observedCents, reason })) };
     });
-    json(res, 200, replace(record, { ...revision, authorizedAt: revision.authorizedAt ?? startedAt,
-      execution: { state: 'verified', startedAt, checkedAt: Date.now(), statementId: result?.statementId, batches } }));
+    json(res, 200, replace(record, { ...revision, ...authorization,
+      execution: { state: 'verified', startedAt, checkedAt: Date.now(), statementId: result?.statementId, batches, resultDigest: fingerprint(batches) } }));
   });
 
-  for (const action of ['preview', 'export'] as const) {
+  for (const action of ['preview', 'export', 'documentation'] as const) {
     route('POST', base + '/:id/' + action, async (req, res, [id]) => {
       const input = await readBody<{ version?: number; digest?: string; appearance?: Partial<CatalogAppearance> }>(req, 1024);
       const { record, revision } = current(id, input);
-      if (revision.execution?.state !== 'verified' || (!revision.execution.batches && !revision.execution.groups && !revision.execution.comparison)) {
-        throw new HttpError(409, 'Aguarde uma execução verificada para gerar o HTML.');
-      }
-      const html = renderPaymentReport(revision, input.appearance);
+      const delivery = deliveryEvidence(id, revision);
+      if (!delivery) throw new HttpError(409, 'A entrega exige uma intenção autorizada e uma execução verificada.');
+      if (action === 'documentation') return json(res, 200, { markdown: deliveryMarkdown(delivery), delivery });
+      const html = renderPaymentReport({ ...revision, intentDigest: delivery.intent.digest }, input.appearance).replace(/<\/head>/i,
+        '<meta name="fabrica-intencao" content="' + delivery.intent.digest + '">' +
+        '<meta name="fabrica-resultado" content="' + delivery.evidence.resultDigest + '"></head>');
       if (action === 'export' && !revision.exportedAt) replace(record, { ...revision, exportedAt: Date.now() });
-      json(res, 200, { html });
+      json(res, 200, { html, delivery });
     });
   }
 }

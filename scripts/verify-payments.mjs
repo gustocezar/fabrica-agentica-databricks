@@ -320,7 +320,30 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       assert.equal(aiBi.pages[0].displayName, 'Pagamentos');
       assert.equal(aiBi.pages[0].layout[0].widget.spec.frame.title, 'Valor Pago');
       await readFile(join(kit, 'react-dist', 'index.html'));
-      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/evidencia-semantica.json', 'kit/react-dist/index.html'] };
+      const deliveryPanel = await browser.newPage();
+      try {
+        await deliveryPanel.goto(address);
+        await deliveryPanel.getByRole('navigation').getByRole('button', { name: /Times/ }).click();
+        await deliveryPanel.getByRole('button', { name: 'Relatório HTML de dados' }).click();
+        await deliveryPanel.getByLabel('Descreva o que quer analisar').fill('Compare os lotes sintéticos de pagamentos.');
+        await deliveryPanel.getByRole('button', { name: 'Interpretar pedido', exact: true }).click();
+        const documentButton = deliveryPanel.getByRole('button', { name: 'Baixar evidência da entrega' });
+        await deliveryPanel.getByRole('button', { name: 'Autorizar e conferir', exact: true }).waitFor();
+        assert.equal(await documentButton.count(), 0);
+        await deliveryPanel.getByRole('button', { name: 'Autorizar e conferir', exact: true }).click();
+        const html = (await download(deliveryPanel, 'Baixar HTML com agregados', join(output, 'relatorio-aprovado.html'))).toString();
+        const document = (await download(deliveryPanel, 'Baixar evidência da entrega', join(output, 'evidencia-entrega.md'))).toString();
+        for (const name of ['fabrica-intencao', 'fabrica-resultado']) {
+          const match = html.match(new RegExp('<meta name="' + name + '" content="([a-f0-9]{64})">'));
+          assert.ok(match);
+          assert.ok(document.includes(match[1]));
+        }
+        await deliveryPanel.getByLabel('Descreva o que quer analisar').fill('Mostre a reconciliação dos pagamentos.');
+        assert.equal(await documentButton.count(), 0);
+      } finally {
+        await deliveryPanel.close();
+      }
+      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/evidencia-semantica.json', 'kit/react-dist/index.html', 'relatorio-aprovado.html', 'evidencia-entrega.md'], intencaoVinculada: true };
     });
   } finally {
     try {

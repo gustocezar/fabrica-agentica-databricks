@@ -12,7 +12,7 @@ const hash = createHash('sha256').update(script).digest('base64');
 export function renderPaymentReport(revision: PaymentReportRevision, appearance?: Partial<CatalogAppearance>): string {
   const { spec, execution } = revision;
   const common = {
-    title: spec.title, period: spec.period, version: revision.version, digest: revision.digest,
+    title: spec.title, period: spec.period, version: revision.version, digest: revision.intentDigest ?? revision.digest,
     extractedAt: execution?.checkedAt, statementId: execution?.statementId, truncated: false,
   };
   if (spec.source === 'catalog') {
@@ -23,7 +23,7 @@ export function renderPaymentReport(revision: PaymentReportRevision, appearance?
       appearance: catalogAppearance(appearance), amountLabel: spec.amount.label,
       rows: execution?.groups ?? [], comparison: execution?.comparison,
       periodLabels: secondPeriod ? [spec.period, secondPeriod] : undefined,
-      source: { object: spec.table, statement: execution?.statementId, revision: revision.digest,
+      source: { object: spec.table, statement: execution?.statementId, revision: revision.intentDigest ?? revision.digest,
         extractedAt: execution?.checkedAt, period: spec.period },
     });
   }

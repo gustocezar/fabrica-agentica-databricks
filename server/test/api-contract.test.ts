@@ -1034,6 +1034,7 @@ describe('times (teams)', () => {
     const [saved] = first.json.revisions;
     const key = { version: saved.version, digest: saved.digest };
     assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
     const run = await post(path + '/run', key);
     const execution = run.json.revisions[0].execution;
     assert.equal(execution.state, 'verified');
@@ -1048,12 +1049,31 @@ describe('times (teams)', () => {
     assert.equal((await api(path, { headers: auth() })).json.revisions[0].exportedAt, undefined);
     const exported = await post(path + '/export', key);
     assert.equal(exported.json.html, good.json.html);
+    assert.equal(exported.json.delivery.intent.digest, saved.intentDigest);
+    assert.equal(exported.json.delivery.intent.digest, run.json.revisions[0].approvedIntent);
+    const document = await post(path + '/documentation', key);
+    assert.equal(document.status, 200);
+    assert.deepEqual(document.json.delivery, exported.json.delivery);
+    for (const hash of [exported.json.delivery.intent.digest, exported.json.delivery.evidence.resultDigest]) {
+      assert.match(document.json.markdown, new RegExp(hash));
+      assert.match(exported.json.html, new RegExp(hash));
+    }
+    assert.doesNotMatch(document.json.markdown, /teste<\/script>|dbc-teste|warehouse-teste/);
     assert.ok((await api(path, { headers: auth() })).json.revisions[0].exportedAt);
+    const stored = db.kvGet<import('../../shared/payment-report.ts').PaymentReportRequest>('payment-reports', first.json.id)!;
+    const tampered = structuredClone(stored);
+    tampered.revisions[0].execution!.batches![0].receivedCents += 1;
+    db.kvPut('payment-reports', stored.id, tampered);
+    assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
+    db.kvPut('payment-reports', stored.id, stored);
     const next = await post(base + '/plan', { ...key, id: first.json.id, source,
       prompt: 'Quero uma visão geral dos pagamentos, destaque onde o mesmo total esconde diferenças.' });
     assert.equal(next.status, 201);
     assert.deepEqual(next.json.revisions[1].spec, saved.spec);
+    assert.notEqual(next.json.revisions[1].intentDigest, saved.intentDigest);
     assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
   });
 
   test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {
