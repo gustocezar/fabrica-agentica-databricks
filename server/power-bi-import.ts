@@ -14,16 +14,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { FABRICA_HOME } from './config.ts';
 import { localOutput, saveLocalJson } from './private-local-output.ts';
-import { powerBIAnalysis, powerBIMaxFile, normalizePowerBIDecimal, type PowerBIInventory } from '../shared/power-bi-migration.ts';
+import { powerBIAnalysis, powerBIMaxFile, normalizePowerBIReviewValue, type PowerBIInventory, type PowerBIReviewReceipt } from '../shared/power-bi-migration.ts';
 
 const exec = promisify(execFile);
 const scripts = fileURLToPath(new URL('../scripts/', import.meta.url));
 const demoSource = fileURLToPath(new URL('../docs/exemplos/power-bi-pagamentos/piloto.pbip', import.meta.url));
 const base = '/api/power-bi';
 type Route = (method: string, path: string, handler: (req: IncomingMessage, res: ServerResponse, params: string[]) => void | Promise<void>) => void;
-type Period = { from: string; to: string; referencia: string };
+type Period = { from: string; to: string; referencia: string | null };
 type PeriodResult = Period & {
-  valor?: string;
+  valor?: string | null;
   estado: 'Homologado' | 'Divergente' | 'Pendente';
   linhagem: string;
   execucao?: string;
@@ -65,11 +65,11 @@ async function readCheckpoint(path: string): Promise<Checkpoint | undefined> {
   const saved: Checkpoint | null = JSON.parse(await readFile(path, 'utf8'));
   if (saved?.versao === 1 && typeof saved.contexto === 'string' && typeof saved.tabela === 'string' &&
       Number.isSafeInteger(saved.medida) && Array.isArray(saved.recortes) && saved.recortes.length === 2 &&
-      saved.recortes.every(period => readPeriod(period) && typeof period.referencia === 'string' &&
-        normalizePowerBIDecimal(period.referencia) === period.referencia) &&
+      saved.recortes.every(period => readPeriod(period) && period.referencia !== undefined &&
+        normalizePowerBIReviewValue(period.referencia) === period.referencia) &&
       Array.isArray(saved.aprovados) && saved.aprovados.length <= 2 &&
       saved.aprovados.every(entry => typeof entry?.chave === 'string' && entry.resultado?.estado === 'Homologado' &&
-        typeof entry.resultado.valor === 'string' && typeof entry.resultado.execucao === 'string' &&
+        normalizePowerBIReviewValue(entry.resultado.valor) !== undefined && typeof entry.resultado.execucao === 'string' &&
         typeof entry.resultado.linhagem === 'string')) return saved;
 }
 
@@ -199,8 +199,8 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
     const measure = selectMeasure(assessment.source, input.medida);
     const periods = Array.isArray(input.recortes) && input.recortes.length === 2 ? input.recortes.map((item) => {
       const range = readPeriod(item);
-      const expected = typeof item?.referencia === 'string' ? normalizePowerBIDecimal(item.referencia) : null;
-      return range && expected !== null ? { ...range, referencia: expected } : undefined;
+      const expected = normalizePowerBIReviewValue(item?.referencia);
+      return range && expected !== undefined ? { ...range, referencia: expected } : undefined;
     }) : [];
     const [basePeriod, comparisonPeriod] = periods;
     if (input.confirmado !== true || !measure || !basePeriod || !comparisonPeriod ||
@@ -241,7 +241,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         for (const { key, period } of plans) {
           const saved = previous.aprovados.find(entry => entry.chave === key)?.resultado;
           if (saved && saved.from === period.from && saved.to === period.to && saved.referencia === period.referencia &&
-              typeof saved.valor === 'string' && normalizePowerBIDecimal(saved.valor) === period.referencia) checkpoint.set(key, saved);
+              normalizePowerBIReviewValue(saved.valor) === period.referencia) checkpoint.set(key, saved);
         }
       }
       const measureIndex = input.medida;
@@ -268,12 +268,12 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
               acao: 'A consulta sintética retornou o valor registrado na fixture. Revise a referência e retome este recorte.',
             } }) };
         } else if (!result && target && connection) {
-          const observed = await validatePowerBI(connection, measure, target, period.referencia, false, 'Captura informada do Power BI', period);
-          const valor = observed.valor;
+          const observed = await validatePowerBI(connection, measure, target, period.referencia ?? '', false, 'Captura informada do Power BI', period);
+          const valor = observed.valorEmBranco ? null : normalizePowerBIReviewValue(observed.valor);
           const lineage = observed.linhagem.startsWith('Evento visível');
           result = { ...period, valor, linhagem: observed.linhagem, execucao: observed.execucao,
             metadados: observed.metadados, identidade: observed.identidade, diagnostico: observed.diagnostico,
-            estado: valor === undefined ? 'Pendente' : normalizePowerBIDecimal(valor) !== period.referencia ? 'Divergente'
+            estado: valor === undefined ? 'Pendente' : valor !== period.referencia ? 'Divergente'
               : lineage && observed.execucao && !observed.diagnostico ? 'Homologado' : 'Pendente' };
         }
         if (!result) throw new Error('Fonte de homologação indisponível.');
@@ -283,8 +283,15 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         }
         results.push({ ...result, reutilizado });
       }
+      const homologado = results.every(row => row.estado === 'Homologado');
+      const recibo: PowerBIReviewReceipt | undefined = homologado ? {
+        versao: 1, escopo: 'dois-recortes',
+        intencaoSha256: digest([context, measureIndex, measure.assinatura, plans.map(({ period }) => period)]),
+        resultadoSha256: digest(results.map(({ reutilizado: _reutilizado, ...evidencia }) => evidencia)),
+      } : undefined;
       json(res, 200, { versao: 1, baseline: input.id, medida: measure.medida, assinatura: measure.assinatura,
-        fonte: assessment.months ? 'Fixture sintética' : target?.table, coluna: target?.amount.column, homologado: results.every(row => row.estado === 'Homologado'), recortes: results });
+        fonte: assessment.months ? 'Fixture sintética' : target?.table, coluna: target?.amount.column,
+        homologado, recibo, recortes: results });
     } finally {
       active = false;
     }

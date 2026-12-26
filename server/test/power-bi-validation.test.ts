@@ -13,7 +13,7 @@ const source = catalogSources(JSON.stringify([{ table: 'dados.piloto.pagamentos'
   dimensions: [{ column: 'tipo', label: 'Tipo' }], amount: { column: 'valor_pago', label: 'Valor' }, minimumGroup: 3 }]))[0];
 const env = { FABRICA_PILOTO_SQL_HOST: 'https://teste.cloud.databricks.com', FABRICA_PILOTO_SQL_WAREHOUSE: 'warehouse',
   FABRICA_PILOTO_SQL_TOKEN: 'token-de-teste' };
-function result(names: string[], row: string[]) {
+function result(names: string[], row: (string | null)[]) {
   return Response.json({ statement_id: 'abc-1', status: { state: 'SUCCEEDED' },
     manifest: { format: 'JSON_ARRAY', truncated: false, total_chunk_count: 1, total_row_count: 1,
       schema: { columns: names.map((name) => ({ name })) } }, result: { data_array: [row] } });
@@ -58,6 +58,26 @@ test('falha de acesso não entrega um cartão nem inventa paridade', async () =>
   assert.equal(evidence.valor, undefined);
   assert.equal(evidence.aibi, undefined);
   assert.equal(evidence.html, undefined);
+});
+
+test('distingue uma soma em branco de um verdadeiro zero ou uma linha ausente', async () => {
+  const names = ['valor', 'identidade'];
+  async function observe(value: string | null | undefined) {
+    const sql = createPaymentSql(env, async (_url, init) => {
+      const { statement } = JSON.parse(String(init?.body));
+      if (statement.includes('information_schema')) return result(['tipo'], ['DECIMAL']);
+      if (statement.includes('column_lineage')) return result(['dia'], ['2026-12-01']);
+      if (value !== undefined) return result(names, [value, 'analista']);
+      return Response.json({ statement_id: 'abc-1', status: { state: 'SUCCEEDED' },
+        manifest: { format: 'JSON_ARRAY', truncated: false, total_chunk_count: 0, total_row_count: 0,
+          schema: { columns: names.map(name => ({ name })) } } });
+    })!;
+    return validatePowerBI(sql, measure, source, '', false);
+  }
+  assert.equal((await observe(null)).valorEmBranco, true);
+  assert.equal((await observe('0')).valor, '0');
+  assert.equal((await observe('0')).valorEmBranco, undefined);
+  assert.equal((await observe(undefined)).valorEmBranco, undefined);
 });
 
 test('uma divergência aciona reconsulta e registra nulidade, contagem e valor anterior', async () => {

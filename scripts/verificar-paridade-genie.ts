@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { createPaymentSql } from '../server/payment-sql.ts';
 import { executePowerBIDax } from '../server/power-bi-reference.ts';
+import type { PowerBIReviewReceipt } from '../shared/power-bi-migration.ts';
 import { localOutput, saveLocalJson } from '../server/private-local-output.ts';
 import contract from '../docs/exemplos/power-bi-pagamentos/contrato-semantico.json' with { type: 'json' };
 
@@ -16,6 +17,7 @@ const columns = ['periodo', 'valor_pago_centavos', 'mes_anterior_centavos'];
 const routes = ['Power BI', 'Databricks SQL', 'Genie Code', 'Genie Agent'] as const;
 type Route = typeof routes[number];
 type Observation = { rows: unknown[][]; modo: 'API' | 'Captura manual'; execucoes?: string[] };
+const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const resourceId = /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
 
 function cents(value: unknown, unit: 'centavos' | 'BRL' = 'centavos') {
@@ -55,8 +57,14 @@ export function paymentParity(observed: Partial<Record<Route, Observation>>) {
     };
   });
   const states = comparisons.flatMap(item => item.recortes.flatMap(row => row.medidas.map(cell => cell.estado)));
-  return { fixture: contract.id, versaoContrato: contract.versao, unidade: 'centavos', comparacoes: comparisons,
-    estado: states.includes('Diverge') ? 'Diverge' : states.includes('Pendente') ? 'Pendente' : 'Coincide' };
+  const proof = comparisons.every(entry => entry.execucoes?.some(id => id.trim()));
+  const estado = states.includes('Diverge') ? 'Diverge' : states.includes('Pendente') || !proof ? 'Pendente' : 'Coincide';
+  const recibo: PowerBIReviewReceipt | undefined = estado === 'Coincide' ? {
+    versao: 1, escopo: 'paridade-genie',
+    intencaoSha256: fingerprint([contract, routes]),
+    resultadoSha256: fingerprint(comparisons),
+  } : undefined;
+  return { fixture: contract.id, versaoContrato: contract.versao, unidade: 'centavos', comparacoes: comparisons, estado, recibo };
 }
 
 export async function paritySql() {
@@ -139,9 +147,11 @@ async function run(output: string, codeEvidence?: string) {
   await collect('Power BI', async () => {
     const { FABRICA_POWERBI_WORKSPACE_ID: workspace, FABRICA_POWERBI_DATASET_ID: dataset, FABRICA_POWERBI_QUERY_TOKEN: token } = env;
     if (!workspace || !dataset || !token) return;
-    const rows = await executePowerBIDax({ workspace, dataset }, await readFile(new URL('evolucao/validar.dax', fixture), 'utf8'), token);
+    const dax = await readFile(new URL('evolucao/validar.dax', fixture), 'utf8');
+    const rows = await executePowerBIDax({ workspace, dataset }, dax, token);
     const names = ['Recorte', contract.indicadores[current].nome, contract.indicadores[previous].nome];
-    return { modo: 'API', rows: rows.map(row => names.map(name => (row as Record<string, unknown> | null)?.['[' + name + ']'])) };
+    return { modo: 'API', execucoes: ['consulta-sha256:' + fingerprint([workspace, dataset, dax])],
+      rows: rows.map(row => names.map(name => (row as Record<string, unknown> | null)?.['[' + name + ']'])) };
   });
   await collect('Databricks SQL', async () => {
     if (!sql) return;

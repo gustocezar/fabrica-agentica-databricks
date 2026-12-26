@@ -118,6 +118,12 @@ Compare pelo menos três amostras por versão sob o mesmo recorte, perfil, méto
 
 Use a mesma baseline em ambas as rotas. Compare quantidade de páginas, visuais e datasets, valor por recorte, filtros e identidade de acesso. Marque a linha como pendente quando o rascunho ou a consulta ainda precisar ser observado. [Roteiro das duas rotas](homologacao-power-bi.md#gerar-rascunho-com-genie-code)
 
+## Aceite dos dois recortes no painel
+
+O painel permite marcar que a referência está em branco. Um resultado SQL `NULL` só conta como branco quando o warehouse confirma a consulta e devolve a linha agregada. Uma linha ausente, inclusive quando suprimida pelo mínimo de registros, fica pendente. Zero é um valor distinto.
+
+Depois de homologar os dois recortes, **Baixar aceite da homologação** entrega um registro privado com a impressão digital da intenção e das evidências. Alterar filtros, fonte, medida ou referência exige nova conferência e oculta o aceite anterior na tela. O manifesto de diagnóstico continua disponível quando há divergência.
+
 ## Paridade entre Power BI, Databricks SQL, Genie Code e Genie Agent
 
 O comando `npm run verify:genie` usa o contrato sintético como referência e grava uma matriz privada de quatro rotas, dois recortes e duas medidas. A comparação normaliza o DAX em reais para centavos inteiros. Valor em branco é representado por `null` e diverge de zero.
@@ -139,7 +145,7 @@ O comando `npm run verify:genie` usa o contrato sintético como referência e gr
 1. Use o modelo sintético alterado no Power BI de homologação. Configure `FABRICA_POWERBI_WORKSPACE_ID`, `FABRICA_POWERBI_DATASET_ID` e `FABRICA_POWERBI_QUERY_TOKEN` na sessão privada.
 2. Configure `FABRICA_PILOTO_SQL_HOST`, `FABRICA_PILOTO_SQL_WAREHOUSE` e `FABRICA_PILOTO_SQL_TOKEN`. Associe ao Genie Agent de teste uma view autorizada que materialize os mesmos pagamentos sintéticos. Use as definições de Valor Pago, mês civil anterior e unidade do contrato. Configure `FABRICA_GENIE_AGENT_ID`. Se a identidade do Genie usar outra credencial, configure `FABRICA_GENIE_TOKEN`. O teste consulta o agente em modo Chat, com uma conversa independente por recorte. [API do Genie Agent](https://docs.databricks.com/aws/en/genie-agents/conversation-api)
 3. Do rascunho criado pelo Genie Code, registre as duas linhas observadas em um JSON privado. Use as chaves `fixture` com valor `pagamentos-sinteticos`, `referenciaRascunho` com a referência do rascunho ou consulta e `recortes` com linhas no formato `[período AAAA-MM, valor pago em centavos, valor do mês anterior em centavos ou null]`. Essa rota fica identificada como captura manual.
-4. Execute o comando abaixo. A matriz inclui o estado por célula, as pendências por rota e as referências das consultas ou das mensagens disponíveis. Ela guarda a impressão digital do SQL enviado pelo Genie para a consulta, sem copiar o texto SQL. O processo retorna erro quando houver divergência ou pendência.
+4. Execute o comando abaixo. A matriz inclui o estado por célula, as pendências por rota e as referências das consultas ou das mensagens disponíveis. Ela guarda a impressão digital do SQL enviado pelo Genie para a consulta, sem copiar o texto SQL. O processo retorna erro quando houver divergência ou pendência. A matriz inclui o recibo de paridade apenas quando as 16 comparações coincidem e todas as rotas têm referências de evidência.
 
 ```sh
 npm run verify:genie -- /pasta-privada/paridade /pasta-privada/captura-genie-code.json

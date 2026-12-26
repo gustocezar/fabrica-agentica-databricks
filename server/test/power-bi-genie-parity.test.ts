@@ -43,12 +43,14 @@ test('compara as quatro rotas sintéticas, com SQL executado localmente e Genie 
     queryGeniePayment({ host, space, token: 'sintético' }, '2026-02', genieReply('2026-02', ['2505', '2000']), async () => {}),
   ]);
   const matrix = paymentParity({
-    'Power BI': { rows: [['2026-02', '25,05', '20'], ['2026-01', 20, null]], modo: 'API' },
-    'Databricks SQL': { rows: sqlRows, modo: 'API' },
-    'Genie Code': { rows: [['2026-01', 2000, null], ['2026-02', 2505, 2000]], modo: 'Captura manual' },
-    'Genie Agent': { rows: genie.map(item => item.row), modo: 'API' },
+    'Power BI': { rows: [['2026-02', '25,05', '20'], ['2026-01', 20, null]], modo: 'API', execucoes: ['dax-sintetico'] },
+    'Databricks SQL': { rows: sqlRows, modo: 'API', execucoes: ['sql-sintetico'] },
+    'Genie Code': { rows: [['2026-01', 2000, null], ['2026-02', 2505, 2000]], modo: 'Captura manual', execucoes: ['captura-sintetica'] },
+    'Genie Agent': { rows: genie.map(item => item.row), modo: 'API', execucoes: genie.map(item => item.evidence) },
   });
   assert.equal(matrix.estado, 'Coincide');
+  assert.equal(matrix.recibo?.escopo, 'paridade-genie');
+  assert.match(matrix.recibo?.resultadoSha256 ?? '', /^[a-f0-9]{64}$/);
   assert.equal(matrix.comparacoes.flatMap(route => route.recortes.flatMap(row => row.medidas)).length, 16);
   assert.match(genie[0].sqlSha256, /^[a-f0-9]{64}$/);
 });
@@ -56,6 +58,7 @@ test('compara as quatro rotas sintéticas, com SQL executado localmente e Genie 
 test('zero diverge de branco e recortes ausentes ou truncados não passam', async () => {
   const matrix = paymentParity({ 'Genie Agent': { rows: [['2026-01', '2000', '0']], modo: 'API' } });
   assert.equal(matrix.estado, 'Diverge');
+  assert.equal(matrix.recibo, undefined);
   assert.deepEqual(matrix.comparacoes[3].recortes.map(row => row.medidas.map(cell => cell.estado)),
     [['Coincide', 'Diverge'], ['Pendente', 'Pendente']]);
   assert.equal(paymentParity({}).estado, 'Pendente');

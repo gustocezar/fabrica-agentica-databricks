@@ -237,11 +237,11 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         const html = await values(page.getByLabel('Período'), page.locator('#valor'));
         assert.deepEqual(react, html);
         let recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
-        let confirm = recortes.getByRole('checkbox');
+        let confirm = recortes.getByRole('checkbox', { name: /Confirmo o mapeamento/ });
         const run = recortes.getByRole('button', { name: 'Validar os dois recortes' });
         let resume = recortes.getByRole('button', { name: 'Retomar homologação' });
         let matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
-        let february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
+        let february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI', { exact: true });
         await february.fill('25,04');
         assert.equal(await run.isDisabled(), true);
         await confirm.check();
@@ -251,6 +251,9 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         const readEvidence = async (name) => JSON.parse(await download(panel, 'Baixar evidência dos dois recortes', join(output, name)));
         const initial = await readEvidence('homologacao-divergencia.json');
         assert.equal(initial.homologado, false);
+        const receiptButton = recortes.getByRole('button', { name: 'Baixar aceite da homologação' });
+        assert.equal(initial.recibo, undefined);
+        assert.equal(await receiptButton.count(), 0);
         assert.deepEqual(initial.recortes.map(({ valor, estado, reutilizado }) => [valor, estado, reutilizado]),
           [['20', 'Homologado', false], ['25.05', 'Divergente', false]]);
         const savedPath = join(env.FABRICA_HOME, 'power-bi', 'homologacao-recortes.json');
@@ -265,10 +268,10 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         panel = await openPayments(browser, address);
         recortes = panel.getByRole('region', { name: 'Homologar dois recortes' });
         await recortes.getByText('Plano local recuperado.', { exact: false }).waitFor();
-        confirm = recortes.getByRole('checkbox');
+        confirm = recortes.getByRole('checkbox', { name: /Confirmo o mapeamento/ });
         resume = recortes.getByRole('button', { name: 'Retomar homologação' });
         matrix = recortes.getByRole('table', { name: 'Matriz dos dois recortes' });
-        february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI');
+        february = recortes.getByRole('group', { name: 'Recorte de comparação' }).getByLabel('Referência do Power BI', { exact: true });
         assert.equal(await february.inputValue(), '25.04');
         assert.equal(await confirm.isChecked(), false);
         assert.equal(await resume.isDisabled(), true);
@@ -291,6 +294,11 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         assert.match(await matrix.getByRole('row').nth(1).innerText(), /Homologado.*Evidência reaproveitada/s);
         const final = await readEvidence('homologacao-dois-recortes.json');
         assert.equal(final.homologado, true);
+        assert.equal(final.recibo.escopo, 'dois-recortes');
+        for (const key of ['intencaoSha256', 'resultadoSha256']) assert.match(final.recibo[key], /^[a-f0-9]{64}$/);
+        const receipt = JSON.parse(await download(panel, 'Baixar aceite da homologação', join(output, 'aceite-power-bi.json')));
+        assert.equal(receipt.intencaoSha256, final.recibo.intencaoSha256);
+        assert.equal(receipt.resultadoSha256, final.recibo.resultadoSha256);
         assert.deepEqual(final.recortes.map(({ valor, estado, reutilizado }) => [valor, estado, reutilizado]),
           [['20', 'Homologado', true], ['25.05', 'Homologado', false]]);
         assert.equal(final.recortes[0].execucao, initial.recortes[0].execucao);
@@ -304,6 +312,15 @@ export async function verifyPayments({ gate, output, env, root, command, port })
           assert.equal(item.reutilizado, false);
           assert.notEqual(item.execucao, final.recortes[index].execucao);
         }
+        assert.equal(refreshed.recibo.intencaoSha256, final.recibo.intencaoSha256);
+        assert.notEqual(refreshed.recibo.resultadoSha256, final.recibo.resultadoSha256);
+        await recortes.getByRole('group', { name: 'Recorte de comparação' })
+          .getByRole('checkbox', { name: 'A referência do Power BI está em branco' }).check();
+        await confirm.check();
+        await resume.click();
+        await matrix.waitFor();
+        assert.match(await matrix.getByRole('row').nth(2).innerText(), /Em branco.*25.05.*Divergente/s);
+        assert.equal(await recortes.getByRole('button', { name: 'Baixar aceite da homologação' }).count(), 0);
         const galeria = await verifyCatalogGallery(browser, address, output);
         const evolucaoPowerBI = await verifyEvolution(browser, offline, address, evolution);
         return { unidade: 'centavos', react, html, galeria, evolucaoPowerBI, doisRecortes: {

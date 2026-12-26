@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import { normalizePowerBIDecimal, type PowerBIAnalysis } from '../../../shared/power-bi-migration.ts';
+import { normalizePowerBIReviewValue, type PowerBIAnalysis, type PowerBIReviewReceipt } from '../../../shared/power-bi-migration.ts';
 import { api } from '../api.ts';
 
-type Period = { from: string; to: string; referencia: string };
+type Period = { from: string; to: string; referencia: string | null };
 type Result = {
   baseline: string;
   medida: string;
   fonte: string;
   homologado: boolean;
-  recortes: (Period & { valor?: string; estado: string; linhagem: string; execucao?: string;
+  recibo?: PowerBIReviewReceipt;
+  recortes: (Period & { valor?: string | null; estado: string; linhagem: string; execucao?: string;
     metadados?: string; reutilizado: boolean; diagnostico?: { acao: string } })[];
 };
 
@@ -29,7 +30,7 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
   const [medida, setMedida] = useState(demo && measures.length ? String(measures[0].index) : '');
   const [tabela, setTabela] = useState('');
   const [sources, setSources] = useState<{ tabela: string; rotulo: string; data?: string }[]>([]);
-  const [periods, setPeriods] = useState(demo ? demoPeriods : [empty, empty]);
+  const [periods, setPeriods] = useState<Period[]>(demo ? demoPeriods : [empty, empty]);
   const [confirmed, setConfirmed] = useState(false);
   const [started, setStarted] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -65,13 +66,13 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
     setConfirmed(false);
     setError('');
   }
-  function edit(index: number, field: keyof Period, value: string) {
+  function edit<K extends keyof Period>(index: number, field: K, value: Period[K]) {
     setPeriods(previous => previous.map((period, i) => i === index ? { ...period, [field]: value } : period));
     reset();
   }
-  const recortes = periods.map(period => ({ ...period, referencia: period.referencia.trim().replace(',', '.') }));
+  const recortes = periods.map(period => ({ ...period, referencia: period.referencia === null ? null : period.referencia.trim().replace(',', '.') }));
   const valid = recortes.every(period => period.from && period.to && period.from <= period.to &&
-    normalizePowerBIDecimal(period.referencia) !== null) &&
+    normalizePowerBIReviewValue(period.referencia) !== undefined) &&
     (recortes[0].from !== recortes[1].from || recortes[0].to !== recortes[1].to);
   async function compare(retomar: boolean) {
     setBusy(true);
@@ -114,7 +115,10 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
         <legend>{names[index]}</legend>
         <label>Início<input type="date" value={period.from} max={period.to || undefined} onChange={event => edit(index, 'from', event.target.value)} /></label>
         <label>Fim<input type="date" value={period.to} min={period.from || undefined} onChange={event => edit(index, 'to', event.target.value)} /></label>
-        <label>Referência do Power BI<input value={period.referencia} inputMode="decimal" maxLength={78} onChange={event => edit(index, 'referencia', event.target.value)} /></label>
+        <label>Referência do Power BI<input value={period.referencia ?? ''} disabled={period.referencia === null}
+          inputMode="decimal" maxLength={78} onChange={event => edit(index, 'referencia', event.target.value)} /></label>
+        <label><input type="checkbox" checked={period.referencia === null}
+          onChange={event => edit(index, 'referencia', event.target.checked ? null : '')} /> A referência do Power BI está em branco</label>
       </fieldset>)}
       <label><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setResult(undefined); }} />
         Confirmo o mapeamento da medida e a equivalência de filtros, unidade, identidade e atualização em cada recorte.</label>
@@ -132,7 +136,7 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
           <thead><tr><th>Recorte</th><th>Power BI</th><th>Valor consultado</th><th>Estado</th><th>Evidência</th></tr></thead>
           <tbody>{result.recortes.map((item, index) => <tr key={index}>
             <th scope="row">{names[index]} · {item.from} a {item.to}</th>
-            <td>{item.referencia}</td><td>{item.valor ?? '—'}</td><td>{item.estado}</td>
+            <td>{item.referencia ?? 'Em branco'}</td><td>{item.valor === null ? 'Em branco' : item.valor ?? '—'}</td><td>{item.estado}</td>
             <td>{item.linhagem}{item.reutilizado && <div>Evidência reaproveitada</div>}{item.execucao && <div>Consulta · {item.execucao}</div>}
               {item.diagnostico && <div>{item.diagnostico.acao}</div>}</td>
           </tr>)}</tbody>
@@ -141,6 +145,10 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
       <button type="button" className="btn" onClick={() => baixar('homologacao-dois-recortes.json', JSON.stringify(result, null, 2), 'application/json')}>
         Baixar evidência dos dois recortes
       </button>
+      {result.recibo && <button type="button" className="btn" onClick={() => baixar(
+        'aceite-power-bi.json', JSON.stringify({ baseline: result.baseline, medida: result.medida, ...result.recibo }, null, 2), 'application/json')}>
+        Baixar aceite da homologação
+      </button>}
       <p>Salve a evidência em uma pasta privada fora do Git.</p>
     </>}
   </section>;

@@ -89,6 +89,7 @@ export async function validatePowerBI(sql: Sql, field: Field, target: Target, ex
     result.identidade = scalar.rows?.[0]?.[1] ?? undefined;
     let value = scalar.rows?.[0]?.[0];
     result.execucao = scalar.statementId;
+    if (scalar.status === 'complete' && scalar.rows?.length === 1 && value === null) result.valorEmBranco = true;
     if (scalar.status === 'complete' && (value == null || normalizePowerBIDecimal(value) === null)) {
       result.acesso += '. Sem valor numérico publicável para este recorte.';
     }

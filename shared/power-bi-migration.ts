@@ -58,6 +58,7 @@ export type PowerBIValidation = {
     estado: 'Coincide' | 'Diverge' | 'Pendente'; evidencia: string }[];
   comparacao: string;
   valor?: string;
+  valorEmBranco?: true;
   aibi?: string;
   html?: string;
   matriz: { destino: string; medida: string; visual: string; permissoes: string }[];
@@ -113,3 +114,16 @@ export function normalizePowerBIDecimal(value: string): string | null {
   const tail = fraction.replace(/0+$/, '');
   return whole === '0' && !tail ? '0' : sign + whole + (tail ? '.' + tail : '');
 }
+
+/** Null is a confirmed blank. Undefined means an absent or malformed observation. */
+export function normalizePowerBIReviewValue(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === 'string' ? normalizePowerBIDecimal(value) ?? undefined : undefined;
+}
+
+export type PowerBIReviewReceipt = {
+  versao: 1;
+  escopo: 'dois-recortes' | 'paridade-genie';
+  intencaoSha256: string;
+  resultadoSha256: string;
+};
