@@ -20,6 +20,12 @@ O papel responsável salva o Markdown na pasta `reports` da execução e usa `fa
 
 Para ligar uma tarefa ao aceite da galeria local, abra **Aceite de pagamentos sintéticos** no plano da tarefa e registre o pedido exato. Depois de autorizar e conferir a execução na galeria, gere o HTML e baixe a evidência Markdown. Use o ID impresso no Markdown em `fabrica done ID --report caminho.md --delivery ID_DO_RELATORIO`. A Fábrica confere o pedido, a revisão vigente, o resultado e a geração dos dois artefatos antes de liberar dependências. O modo apresentação faz parte do HTML offline. Esse gate é opcional no plano e cobre apenas a fonte sintética.
 
+### Evidência do ensaio com agente real
+
+O Codex CLI executou o piloto de pagamentos em um terminal da Fábrica, com banco local isolado e um plano sintético preparado para o ensaio. A API recusou a conclusão antes da consulta verificada e novamente após o HTML, enquanto faltava a evidência Markdown. Nos dois casos, a tarefa dependente permaneceu pendente. Com a consulta verificada e ambos os artefatos gerados, o agente concluiu a tarefa e o servidor registrou o vínculo com a revisão entregue.
+
+No Chromium sem rede, o dashboard exibiu os cinco lotes. O filtro isolou o lote de total correto com pagamentos divergentes, e o gráfico abriu no segundo slide. As referências de intenção e resultado coincidiram no HTML, no Markdown e no registro de aceite. O ensaio cobriu o Codex CLI e o painel local. As evidências e os artefatos ficaram fora do Git.
+
 ## Homologar Power BI no painel local
 
 Consulte a [revisão do harness do piloto](harness-power-bi.md) para ver os formatos de entrega, os gates propostos e o roteiro de execução com Copilot no VS Code.
