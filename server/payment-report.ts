@@ -74,7 +74,7 @@ function deliveryEvidence(reportId: string, revision: PaymentReportRevision): Pa
       typeof authorizedAt !== 'number' || !Number.isFinite(authorizedAt) ||
       typeof execution.checkedAt !== 'number' || !Number.isFinite(execution.checkedAt) ||
       execution.checkedAt < authorizedAt ||
-      (revision.intentDigest && revision.approvedIntent !== intent) ||
+      (revision.intentDigest && (revision.intentDigest !== intent || revision.approvedIntent !== intent)) ||
       (spec.source !== 'synthetic' && !execution.statementId)) return;
   const rows = spec.source === 'catalog'
     ? spec.comparisonRange ? execution.comparison : execution.groups
@@ -89,6 +89,17 @@ function deliveryEvidence(reportId: string, revision: PaymentReportRevision): Pa
     evidence: { authorization: revision.intentDigest ? 'intenção vinculada' : 'revisão legada',
       authorizedAt, checkedAt: execution.checkedAt, statementId: execution.statementId, resultDigest },
   };
+}
+
+export function acceptedSyntheticPaymentDelivery(reportId: string, expectedPrompt: string) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(reportId)) return;
+  const revision = kvGet<PaymentReportRequest>(ns, reportId)?.revisions.at(-1);
+  if (!revision?.intentDigest || revision.spec.source !== 'synthetic' ||
+      revision.prompt !== expectedPrompt || digest(revision.spec) !== revision.digest ||
+      !revision.exportedAt || !revision.documentedAt) return;
+  const receipt = deliveryEvidence(reportId, revision);
+  if (!receipt || revision.exportedAt < receipt.evidence.checkedAt || revision.documentedAt < receipt.evidence.checkedAt) return;
+  return { reportId, revision: receipt.revision, intentDigest: receipt.intent.digest, resultDigest: receipt.evidence.resultDigest };
 }
 
 function deliveryMarkdown(delivery: PaymentReportDelivery) {
@@ -228,7 +239,10 @@ export function registerPaymentReports(route: Route, { json, readBody, HttpError
       const { record, revision } = current(id, input);
       const delivery = deliveryEvidence(id, revision);
       if (!delivery) throw new HttpError(409, 'A entrega exige uma intenção autorizada e uma execução verificada.');
-      if (action === 'documentation') return json(res, 200, { markdown: deliveryMarkdown(delivery), delivery });
+      if (action === 'documentation') {
+        if (!revision.documentedAt) replace(record, { ...revision, documentedAt: Date.now() });
+        return json(res, 200, { markdown: deliveryMarkdown(delivery), delivery });
+      }
       const html = renderPaymentReport({ ...revision, intentDigest: delivery.intent.digest }, input.appearance).replace(/<\/head>/i,
         '<meta name="fabrica-intencao" content="' + delivery.intent.digest + '">' +
         '<meta name="fabrica-resultado" content="' + delivery.evidence.resultDigest + '"></head>');

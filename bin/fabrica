@@ -16,7 +16,7 @@ if (!cmd || cmd === '-h' || cmd === '--help' || cmd === 'help') {
   fabrica status <working|waiting|blocked> [0-100] "<nota>"
   fabrica ask "<pergunta para o humano>"
   fabrica msg <id-do-papel> "<mensagem para o colega>"
-  fabrica done <ID_DA_TAREFA> --report <arquivo.md>
+  fabrica done <ID_DA_TAREFA> --report <arquivo.md> [--delivery <id-do-relatório>]
   fabrica tasks
   fabrica review <tarefa> <concorda|refina|contesta|indisponivel>
   fabrica whoami

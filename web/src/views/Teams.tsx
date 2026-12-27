@@ -166,6 +166,9 @@ function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void 
                 <span title={role?.title}>{role?.emoji}</span>
               </div>
               <div>{t.title}</div>
+              {t.paymentAcceptance && <small>{t.acceptedPaymentDelivery
+                ? 'Aceite de pagamentos confirmado · revisão ' + t.acceptedPaymentDelivery.revision
+                : 'Aceite de pagamentos pendente'}</small>}
               {t.dependsOn.length > 0 && t.status === 'todo' && <div className="muted small">depende de {t.dependsOn.join(', ')}</div>}
               {(t.costUSD !== undefined || t.toolCalls !== undefined || t.durationMs !== undefined) && (
                 <div className="muted small mono">
@@ -524,6 +527,14 @@ function NewTeam({ onDone }: { onDone: () => void }) {
               <td>
                 <input value={t.title} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
                 {t.description && <div className="muted small">{t.description}</div>}
+                {!onApps() && <details>
+                  <summary>Aceite de pagamentos sintéticos</summary>
+                  <label>Pedido exato da galeria
+                    <input value={t.paymentAcceptance ?? ''} maxLength={1600} onChange={(e) => upd({
+                      tasks: plan.tasks.map((x, j) => j === i ? { ...x, paymentAcceptance: e.target.value || undefined } : x),
+                    })} />
+                  </label>
+                </details>}
               </td>
               <td>
                 <select value={t.role} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)) })}>

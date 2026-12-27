@@ -18,6 +18,8 @@ Se a fonte aparecer indisponível, confira a autorização do Databricks App, o 
 
 O papel responsável salva o Markdown na pasta `reports` da execução e usa `fabrica done ID --report caminho.md`. O relatório deve registrar o que foi feito, como conferir, os resultados observados e as pendências. A conclusão libera as tarefas dependentes. Use a rodada de desafio e a síntese para revisar o conteúdo e os critérios de aceite.
 
+Para ligar uma tarefa ao aceite da galeria local, abra **Aceite de pagamentos sintéticos** no plano da tarefa e registre o pedido exato. Depois de autorizar e conferir a execução na galeria, gere o HTML e baixe a evidência Markdown. Use o ID impresso no Markdown em `fabrica done ID --report caminho.md --delivery ID_DO_RELATORIO`. A Fábrica confere o pedido, a revisão vigente, o resultado e a geração dos dois artefatos antes de liberar dependências. O modo apresentação faz parte do HTML offline. Esse gate é opcional no plano e cobre apenas a fonte sintética.
+
 ## Homologar Power BI no painel local
 
 Consulte a [revisão do harness do piloto](harness-power-bi.md) para ver os formatos de entrega, os gates propostos e o roteiro de execução com Copilot no VS Code.

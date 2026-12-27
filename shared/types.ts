@@ -146,6 +146,8 @@ export interface TeamTask {
   status: TaskStatus;
   assignedAt?: number;
   doneAt?: number;
+  paymentAcceptance?: string;
+  acceptedPaymentDelivery?: { reportId: string; revision: number; intentDigest: string; resultDigest: string };
   report?: string;
   /** Custo e chamadas de ferramenta do agente ao receber a tarefa (base do delta). */
   costStartUSD?: number;

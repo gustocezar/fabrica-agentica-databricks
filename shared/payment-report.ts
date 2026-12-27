@@ -77,6 +77,7 @@ export interface PaymentReportRevision {
     comparison?: CatalogComparisonRow[];
   };
   exportedAt?: number;
+  documentedAt?: number;
 }
 
 export interface PaymentReportRequest {

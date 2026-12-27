@@ -355,12 +355,28 @@ export async function verifyPayments({ gate, output, env, root, command, port })
           assert.ok(match);
           assert.ok(document.includes(match[1]));
         }
+        const offlineDelivery = await browser.newContext({ offline: true });
+        try {
+          const dashboard = await offlineDelivery.newPage();
+          dashboard.setDefaultTimeout(8000);
+          await dashboard.goto(pathToFileURL(join(output, 'relatorio-aprovado.html')).href);
+          assert.equal(await dashboard.locator('#chart .chart-row').count(), 5);
+          await dashboard.locator('#batch').selectOption('compensado');
+          assert.equal(await dashboard.locator('#chart .chart-row').count(), 1);
+          assert.match(await dashboard.locator('#insight').innerText(), /Mesmo total, pagamentos divergentes/);
+          await dashboard.getByRole('button', { name: 'Modo apresentação' }).click();
+          await dashboard.getByRole('button', { name: 'Próximo', exact: true }).click();
+          assert.equal(await dashboard.locator('#slide-count').innerText(), '2 / 4');
+          await dashboard.getByRole('heading', { name: 'Esperado e recebido por lote' }).waitFor();
+        } finally {
+          await offlineDelivery.close();
+        }
         await deliveryPanel.getByLabel('Descreva o que quer analisar').fill('Mostre a reconciliação dos pagamentos.');
         assert.equal(await documentButton.count(), 0);
       } finally {
         await deliveryPanel.close();
       }
-      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/evidencia-semantica.json', 'kit/react-dist/index.html', 'relatorio-aprovado.html', 'evidencia-entrega.md'], intencaoVinculada: true };
+      return { arquivos: ['baseline-power-bi.json', 'pagamentos.html', 'pagamentos.lvdash.json', 'kit/evidencia-semantica.json', 'kit/react-dist/index.html', 'relatorio-aprovado.html', 'evidencia-entrega.md'], intencaoVinculada: true, dashboardOffline: true, apresentacao: true };
     });
   } finally {
     try {
