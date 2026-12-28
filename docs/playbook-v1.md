@@ -26,6 +26,19 @@ O Codex CLI executou o piloto de pagamentos em um terminal da Fábrica, com banc
 
 No Chromium sem rede, o dashboard exibiu os cinco lotes. O filtro isolou o lote de total correto com pagamentos divergentes, e o gráfico abriu no segundo slide. As referências de intenção e resultado coincidiram no HTML, no Markdown e no registro de aceite. O ensaio cobriu o Codex CLI e o painel local. As evidências e os artefatos ficaram fora do Git.
 
+### Comparação com o Copilot Chat no VS Code
+
+O Copilot Chat em modo Agente executou o mesmo roteiro sintético do Codex CLI em outra instância local da Fábrica. O VS Code solicitou autorizações pontuais para os comandos de terminal. No ensaio, o papel da tarefa usou um terminal local isolado e o agente operou pela API da Fábrica.
+
+| Verificação | Codex CLI | Copilot Chat no VS Code |
+| --- | --- | --- |
+| Conclusão antes da verificação do pedido | Bloqueada. Dependência pendente. | Bloqueada. Dependência pendente. |
+| Conclusão com HTML e sem documentação | Bloqueada. Dependência pendente. | Bloqueada. Dependência pendente. |
+| Dashboard offline e apresentação | Cinco lotes, filtro do lote divergente e gráfico no segundo slide. | Cinco lotes, filtro do lote divergente e gráfico no segundo slide. |
+| Entrega concluída | HTML, Markdown e aceite apontam para a mesma revisão da execução. | HTML, Markdown e aceite apontam para a mesma revisão da execução. |
+
+As oito ações registradas e a impressão digital do resultado coincidiram. Cada execução teve seu próprio ID de relatório e sua própria impressão digital de intenção. O primeiro ensaio no VS Code foi interrompido quando o terminal temporário do papel expirou. O reteste fez o fluxo completo em uma instância nova. Artefatos e registros brutos ficaram fora do Git.
+
 ## Homologar Power BI no painel local
 
 Consulte a [revisão do harness do piloto](harness-power-bi.md) para ver os formatos de entrega, os gates propostos e o roteiro de execução com Copilot no VS Code.
