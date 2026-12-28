@@ -174,3 +174,7 @@ Um prédio em pixel-art visto de cima: cada projeto ou time ganha uma sala com u
 A arte (personagens, móveis, pisos, paredes, telas, árvores e carros) é gerada em código pelo módulo de arte do [Habblaud](https://github.com/marmottajr/habblaud), licença MIT, adaptado em `web/src/palco/arte/` (veja `NOTICE.md` lá). O layout do prédio, a simulação e o desenho ficam em `web/src/palco/mapa.ts`, `sim.ts` e `desenho.ts`.
 
 Veja o [ROADMAP](ROADMAP.md).
+
+## Licença
+
+As [contribuições originais de gustocezar neste fork](LICENSE) estão sob a licença MIT, dentro do escopo descrito no arquivo. O projeto original não declara uma licença geral. O módulo de arte mantém sua [licença MIT e atribuição próprias](web/src/palco/arte/NOTICE.md).
