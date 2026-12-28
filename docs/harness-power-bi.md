@@ -70,9 +70,11 @@ npm run verify
 
 - **Bootstrap** instala as versões do lockfile e o Chromium do Playwright no checkout. Em Linux, `npm run bootstrap -- --with-browser-deps` também instala as bibliotecas de sistema do navegador. O CI usa essa opção.
 - **Doctor** valida o executável Python, inicia o Chromium e testa a porta local. Se 4777 estiver ocupada, configure `FABRICA_PORT` com uma porta livre. Use `FABRICA_POWERBI_PYTHON` se o Python não estiver disponível pelo nome padrão. A ausência de tmux é indicada no relatório. No CI, o tmux é obrigatório.
-- **Verify** passa por ambiente, typecheck, build, suites Node e Python, baseline no painel, reconstrução, conferência do total e dos dois períodos no navegador, e entrega local. O teste SQLite da suíte Python executa a consulta do artefato AI/BI. Cada execução abre o painel local numa porta temporária e em diretórios isolados. Se um gate falhar, os seguintes ficam pendentes e o processo retorna erro. O manifesto fica em `.fabrica/evidencias/verify-*/manifesto.json`, ao lado dos artefatos sintéticos.
+- **Verify** passa por ambiente, typecheck, build, suites Node e Python, baseline no painel, extração de definições, reconstrução, homologação no navegador e entrega local. O teste SQLite da suíte Python executa a consulta do artefato AI/BI. Cada execução abre o painel local numa porta temporária e em diretórios isolados. Se um gate falhar, os seguintes ficam pendentes e o processo retorna erro. O manifesto fica em `.fabrica/evidencias/verify-*/manifesto.json`, ao lado dos artefatos sintéticos.
 
 No VS Code, execute a tarefa **Fábrica: pagamentos em checkout limpo** pelo menu **Tasks: Run Task**, ou peça ao Copilot em modo agente para executar a mesma sequência. No Codex, use a mesma solicitação. Para comparar execuções, use a mesma revisão e compare `baseline.resultado`, `reconstrucao.resultado` e `homologacaoLocal.resultado` no manifesto. A assinatura estrutural exclui o ID e o horário gerados em cada importação. [Agent Skills no VS Code](https://code.visualstudio.com/docs/agent-customization/agent-skills)
+
+O gate de entrega também confere o dashboard offline, a navegação em slides e as referências compartilhadas entre HTML e Markdown. A suíte HTTP testa que uma tarefa vinculada à galeria continua pendente sem o aceite do pedido. A comparação com os dois agentes reais foi executada separadamente em instâncias locais isoladas. [Resultados de Codex e Copilot](playbook-v1.md#comparação-com-o-copilot-chat-no-vs-code)
 
 ## O que aproveitar dos projetos
 

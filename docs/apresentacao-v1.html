@@ -46,7 +46,7 @@
     <ol class="flow">
       <li>Descrever a análise</li><li>Revisar fonte e datas</li><li>Autorizar a consulta</li><li>Explorar os resultados</li>
     </ol>
-    <p>A galeria consulta o Unity Catalog com OAuth. A pessoa escolhe Visão executiva, Análise por grupo ou Apresentação e pode baixar a captura em HTML para explorar offline.</p>
+    <p>A galeria consulta as fontes autorizadas no Unity Catalog. No piloto local, a revisão verificada gera HTML com filtros e slides e uma evidência Markdown da mesma entrega.</p>
     <p><a href="playbook-v1.md#conferir-a-galeria">Abrir o roteiro da galeria</a></p>
   </section>
   <section class="slide" aria-labelledby="s3">
@@ -63,12 +63,20 @@
     </div>
     <p>Os valores vêm de quatro lançamentos fictícios. Consulte a <a href="spec-v1.md#dados-de-referência">referência do piloto</a>.</p>
   </section>
+  <section class="slide" aria-labelledby="aceite-agentes">
+    <h2 id="aceite-agentes">A entrega libera as tarefas dependentes</h2>
+    <ol class="flow">
+      <li>Conferir o pedido aprovado</li><li>Verificar o resultado</li><li>Gerar HTML e Markdown</li><li>Registrar o aceite</li>
+    </ol>
+    <p>Codex CLI e Copilot Chat no VS Code executaram o mesmo roteiro sintético. Os dois foram bloqueados antes da verificação e quando faltava a documentação.</p>
+    <p><a href="playbook-v1.md#comparação-com-o-copilot-chat-no-vs-code">Ver a comparação dos agentes</a></p>
+  </section>
   <section class="slide" aria-labelledby="power-bi">
     <h2 id="power-bi">Como revisar uma mudança no Power BI</h2>
     <ol class="flow">
-      <li>Inventariar consultas por partição</li><li>Gerar medida TMDL e cartão PBIR</li><li>Revisar o diff e a reversão</li><li>Homologar dois recortes</li>
+      <li>Extrair PBIX ou PBIT compatível</li><li>Preparar PBIP com TMDL e PBIR</li><li>Revisar o diff e a reversão</li><li>Homologar dois recortes</li>
     </ol>
-    <p>O PR #58 validou a exportação PBIP e os recortes de pagamentos em React e HTML offline. A renderização do cartão e a execução DAX no Power BI Service seguem pendentes.</p>
+    <p>O piloto preservou o layout ao montar o PBIP e validou os recortes em React e HTML offline. O aceite do cartão e do DAX no Power BI Service e a comparação real com Genie seguem pendentes.</p>
     <p><a href="matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax">Consultar a matriz de fidelidade</a></p>
   </section>
   <section class="slide" aria-labelledby="s4">

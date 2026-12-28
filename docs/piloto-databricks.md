@@ -75,6 +75,8 @@ O [modo de cópia](../apps/principal.mjs) desliga o espelho no Lakebase e os sna
 
 ## Relatório HTML de pagamentos
 
+Na branch do PR #58, a galeria local também oferece **Baixar evidência da entrega**. O Markdown está vinculado à mesma revisão verificada do dashboard e do HTML. Para uma tarefa com aceite do piloto, associe a revisão ao concluir a entrega. [Playbook de aceite](playbook-v1.md#concluir-uma-tarefa-de-time)
+
 No painel local, abra **Times → Relatório HTML de dados** e descreva a análise. Exemplo: “Compare todos os lotes de pagamentos e destaque onde o total bate mas os valores divergem”. A receita interpreta pedidos em português sobre os cinco cenários sintéticos do piloto. Ela aceita seleção por cenário e usa métricas fixas. Para pedidos com datas, fontes externas ou métricas fora do recorte, o painel explica como reformular.
 
 Confira a revisão proposta e use **Autorizar e conferir**. A prévia e o download ficam disponíveis após a verificação. No HTML, filtre por lote ou decisão e use **Modo apresentação** para navegar pelas quatro seções. **Tela cheia** funciona nos navegadores que permitem essa ação. O arquivo abre offline e incorpora apenas a captura dos resultados sintéticos da revisão.

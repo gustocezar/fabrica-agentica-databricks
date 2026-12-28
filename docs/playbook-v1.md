@@ -57,9 +57,11 @@ Em **Homologar dois recortes**, use **Baixar aceite da homologação** após os 
 
 ## Alterar e homologar um PBIP
 
-1. Use um PBIP completo de homologação e descreva a nova medida, a página e a posição do cartão no JSON de mudança. Gere a cópia local e revise os diffs. [Comando e especificação](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
+1. Use um PBIP completo de homologação ou gere a cópia com **Extrair e preparar PBIP** a partir de um PBIX/PBIT compatível. Descreva a nova medida no JSON. Para adicionar um cartão, inclua também a página, o identificador e uma posição livre. Gere a cópia e revise os diffs. [Comando e especificação](matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
 2. Execute `npm run verify` com a fixture sintética. Confira a edição e a reversão do projeto, os valores em React e HTML offline e o manifesto da execução.
 3. No workspace Power BI autorizado, carregue e atualize a versão original, a alterada e a revertida. Execute `verify:powerbi-dax` na fase correspondente e confira o cartão visualmente nos dois recortes. Guarde os resultados fora do Git. [Critérios e estado do teste no motor DAX](matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax)
+
+4. Para validar a paridade com Genie, execute `npm run verify:genie` no ambiente autorizado depois de preparar o modelo Power BI, o warehouse, o Genie Agent e a captura do rascunho do Genie Code. Arquive a matriz e os recibos em pasta privada fora do Git. [Configuração e formato da captura](matriz-fidelidade-power-bi.md#paridade-entre-power-bi-databricks-sql-genie-code-e-genie-agent)
 
 ## Validar em um chat privado do Teams
 
