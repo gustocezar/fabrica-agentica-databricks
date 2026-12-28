@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fábrica Agêntica · Apresentação executiva</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101c2d;--panel:#1c2c42;--text:#f3f6fb;--soft:#bdcce0;--mint:#7ee9ba;--line:#45647a;--amber:#ffcf91;font-family:Arial,sans-serif}
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(ellipse at top right,#1d3550,var(--bg) 52%);color:var(--text)}
+    main{max-width:1500px;margin:auto}
+    .slide{min-height:calc(100svh - 5.2rem);padding:clamp(2rem,6vw,6rem) clamp(1.25rem,5vw,5rem);display:grid;align-content:center;gap:clamp(.9rem,2vw,1.7rem)}
+    .slide[hidden],nav[hidden]{display:none}
+    .cover{position:relative;border-left:clamp(.45rem,1.2vw,.8rem) solid var(--mint);padding-left:clamp(1.25rem,7vw,7rem)}
+    h1,h2,h3,p,ol{margin:0}
+    h1,h2{letter-spacing:-.05em;line-height:1.04}
+    h1{font-size:clamp(3.2rem,10vw,9rem)}
+    h2{font-size:clamp(2.3rem,5.5vw,5rem);max-width:23ch}
+    h3{font-size:clamp(1.15rem,1.8vw,1.45rem);line-height:1.2}
+    p,li{line-height:1.45}
+    .section{color:var(--mint);font-weight:700;font-size:clamp(.85rem,1.35vw,1rem);letter-spacing:.12em;text-transform:uppercase}
+    .tagline{font-size:clamp(1.8rem,4vw,4rem);font-weight:700;color:var(--mint)}
+    .intro{font-size:clamp(1.15rem,2vw,1.55rem);color:var(--soft);max-width:58ch}
+    ol{list-style:none;padding:0}
+    .flow,.stats,.options,.comparisons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:1rem}
+    li{position:relative;min-width:0;padding:1.05rem;background:var(--panel);border:1px solid var(--line);border-radius:.8rem}
+    li p{margin-top:.5rem;color:var(--soft)}
+    .flow li{padding-top:.9rem}
+    .node{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--mint);color:var(--bg);font-weight:700;margin-bottom:.7rem}
+    .stats strong{display:block;color:var(--mint);font-size:clamp(1.9rem,4vw,3.8rem)}
+    .stats span{color:var(--soft)}
+    .comparisons strong{display:block;margin-top:.55rem}
+    .approved{color:var(--mint)}.pending{color:var(--amber)}
+    .takeaway{border-left:3px solid var(--mint);padding:.3rem 0 .3rem 1rem;font-size:clamp(1rem,1.65vw,1.3rem);max-width:82ch}
+    .slide.enter{animation:enter .38s ease-out both}
+    .slide.enter li{animation:enter .4s ease-out both;animation-delay:calc(var(--step) * 100ms + 60ms)}
+    @keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+    nav{position:sticky;bottom:0;z-index:1;background:var(--bg);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.6rem;padding:.8rem;border-top:1px solid var(--line)}
+    button,select{min-height:2.65rem;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:.4rem;padding:.45rem .7rem;font:inherit}
+    select{max-width:min(100%,22rem)}
+    button:disabled{opacity:.5}
+    button:not(:disabled){cursor:pointer}
+    output{min-width:3rem;text-align:center}
+    :focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+    @media(min-width:1200px){.flow li:not(:last-child)::after{content:"";position:absolute;right:-1rem;top:1.86rem;width:1rem;border-top:2px solid var(--mint)}}
+    @media(prefers-reduced-motion:reduce){.slide.enter,.slide.enter li{animation:none}}
+    @media print{nav{display:none}.slide,.slide[hidden]{display:grid;min-height:0;break-after:page;padding:1.1cm}.slide:last-child{break-after:auto}body{background:var(--bg);print-color-adjust:exact;-webkit-print-color-adjust:exact}.slide.enter,.slide.enter li{animation:none}}
+  </style>
+</head>
+<body>
+<main aria-label="Apresentação executiva">
+  <section class="slide cover" id="abertura" tabindex="-1" aria-labelledby="title-abertura">
+
+    <h1 id="title-abertura">Fábrica Agêntica</h1>
+    <p class="tagline">Da pergunta à decisão</p>
+    <p class="intro">Crie análises, evolua relatórios e confira os resultados antes de compartilhar.</p>
+
+
+
+
+
+  </section>
+
+  <section class="slide " id="jornada" tabindex="-1" aria-labelledby="title-jornada">
+    <p class="section">A jornada</p>
+    <h2 id="title-jornada">Uma pergunta abre o fluxo</h2>
+
+    <p class="intro">“Quanto pagamos em janeiro e fevereiro, por tipo de movimento?”</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Pedir</h3><p>Descreva a pergunta em linguagem comum.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Autorizar</h3><p>Confira a fonte e os períodos.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Conferir</h3><p>Compare o resultado com a referência.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Entregar</h3><p>Abra o painel ou apresente a análise.</p></li></ol>
+
+
+
+
+  </section>
+
+  <section class="slide " id="mapa" tabindex="-1" aria-labelledby="title-mapa">
+    <p class="section">Os módulos</p>
+    <h2 id="title-mapa">Como os módulos trabalham juntos</h2>
+
+    <p class="intro">O painel reúne os pedidos e mostra quem precisa agir em cada etapa.</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Painel</h3><p>Recebe a intenção e mostra o andamento.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Orquestração</h3><p>Distribui tarefas e acompanha responsáveis.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Dados e relatórios</h3><p>Consulta fontes autorizadas ou lê um relatório existente.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Validação</h3><p>Compara resultados e registra a evidência.</p></li><li style="--step:4"><span class="node" aria-hidden="true">5</span><h3>Entrega</h3><p>Organiza o painel, a apresentação e a documentação.</p></li></ol>
+
+
+
+    <p class="takeaway">Permissões, histórico e evidências acompanham a jornada.</p>
+  </section>
+
+  <section class="slide " id="criar" tabindex="-1" aria-labelledby="title-criar">
+    <p class="section">Criar uma análise</p>
+    <h2 id="title-criar">Dois meses no mesmo painel</h2>
+
+    <p class="intro">Exemplo fictício de pagamentos do grupo A em 2026.</p>
+
+    <ol class="stats"><li style="--step:0"><span>Janeiro</span><strong>R$ 12,00</strong></li><li style="--step:1"><span>Fevereiro</span><strong>R$ 15,00</strong></li><li style="--step:2"><span>Variação</span><strong>+25%</strong></li></ol>
+
+
+    <p class="takeaway">O grupo teve dois pagamentos em cada mês. No painel, períodos, gráficos e filtros ajudam a investigar a diferença.</p>
+  </section>
+
+  <section class="slide " id="transformar" tabindex="-1" aria-labelledby="title-transformar">
+    <p class="section">Evoluir um relatório</p>
+    <h2 id="title-transformar">O Power BI original vira a referência</h2>
+
+    <p class="intro">A Fábrica registra indicadores, regras e origens antes de propor uma mudança.</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Entender</h3><p>Inventarie o que o relatório mostra.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Rastrear</h3><p>Associe as fontes aos dados autorizados no Databricks.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Recriar</h3><p>Preserve o desenho original onde o formato permitir e revise as mudanças.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Comparar</h3><p>Confira os mesmos indicadores e períodos.</p></li></ol>
+
+
+
+    <p class="takeaway">O diagnóstico também indica oportunidades de desempenho, governança e segurança.</p>
+  </section>
+
+  <section class="slide " id="validar" tabindex="-1" aria-labelledby="title-validar">
+    <p class="section">Validar a entrega</p>
+    <h2 id="title-validar">Uma diferença de R$ 0,01 segura o aceite</h2>
+
+    <p class="intro">Homologação sintética do indicador Valor Pago.</p>
+
+
+    <ol class="comparisons"><li style="--step:0"><h3>Janeiro</h3><p>R$ 20,00 na referência e na consulta</p><strong class="approved">Aprovado</strong></li><li style="--step:1"><h3>Fevereiro</h3><p>R$ 25,04 na referência e R$ 25,05 na consulta</p><strong class="pending">Divergente</strong></li></ol>
+
+    <p class="takeaway">A pessoa investiga a diferença, corrige a referência ou o recorte conforme a evidência e retoma só o mês divergente.</p>
+  </section>
+
+  <section class="slide " id="controle" tabindex="-1" aria-labelledby="title-controle">
+    <p class="section">Governança</p>
+    <h2 id="title-controle">A decisão continua com a equipe</h2>
+
+    <p class="intro">Cada etapa mostra a autorização, a evidência ou a pendência que precisa de atenção.</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Acesso</h3><p>A pessoa confirma a identidade e a fonte disponível.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Execução</h3><p>O time acompanha tarefas, dependências e limites.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Aceite</h3><p>Uma tarefa que exige evidência fica pendente até a conferência.</p></li></ol>
+
+
+
+    <p class="takeaway">O histórico liga o pedido aprovado ao resultado e à entrega.</p>
+  </section>
+
+  <section class="slide " id="entregas" tabindex="-1" aria-labelledby="title-entregas">
+    <p class="section">Canais e formatos</p>
+    <h2 id="title-entregas">Uma análise, diferentes formas de uso</h2>
+
+    <p class="intro">Escolha a entrega conforme o público e a necessidade de atualizar os dados.</p>
+
+
+
+    <ol class="options"><li style="--step:0"><h3>Explorar</h3><p>Painel interativo no navegador, com filtros e comparação.</p></li><li style="--step:1"><h3>Compartilhar</h3><p>Captura interativa que pode ser aberta sem conexão.</p></li><li style="--step:2"><h3>Apresentar</h3><p>Roteiros executivo, misto, técnico, foco em indicador e diagnóstico.</p></li><li style="--step:3"><h3>Evoluir</h3><p>Relatório Power BI editável ou rascunho de painel no Databricks.</p></li></ol>
+
+  </section>
+
+  <section class="slide " id="status" tabindex="-1" aria-labelledby="title-status">
+    <p class="section">Situação do piloto</p>
+    <h2 id="title-status">O piloto já pode ser demonstrado</h2>
+
+    <p class="intro">Use pagamentos fictícios para percorrer a jornada e conferir os resultados com o time.</p>
+
+
+
+    <ol class="options"><li style="--step:0"><h3>Demonstrado com dados sintéticos</h3><p>Painel, apresentação, comparação entre períodos, retomada após divergência e aceite de tarefas.</p></li><li style="--step:1"><h3>Homologação em ambiente autorizado</h3><p>Cartão em chat real no Teams, equivalência no Power BI e no painel Databricks, e comparação com Genie.</p></li></ol>
+    <p class="takeaway">O teste em chat real é condição para publicar a v1.</p>
+  </section>
+</main>
+<nav hidden aria-label="Navegação da apresentação">
+  <button id="prev" type="button">Anterior</button>
+  <select id="jump" aria-label="Ir para slide"></select>
+  <output id="position" aria-live="polite"></output>
+  <button id="next" type="button">Próximo</button>
+</nav>
+<script>
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const nav = document.querySelector('nav');
+  const prev = document.querySelector('#prev');
+  const next = document.querySelector('#next');
+  const jump = document.querySelector('#jump');
+  const position = document.querySelector('#position');
+  let current = 0;
+  slides.forEach((slide, index) => jump.add(new Option(slide.querySelector('h1,h2').textContent, index)));
+
+  function show(index, moveFocus = true) {
+    if (index < 0 || index >= slides.length) return;
+    current = index;
+    slides.forEach((slide, i) => {
+      slide.hidden = i !== index;
+      slide.classList.toggle('enter', i === index);
+    });
+    jump.selectedIndex = index;
+    position.value = (index + 1) + ' / ' + slides.length;
+    prev.disabled = index === 0;
+    next.disabled = index === slides.length - 1;
+    window.scrollTo(0, 0);
+    if (moveFocus) slides[index].focus({ preventScroll: true });
+  }
+
+  next.addEventListener('click', () => show(current + 1));
+  prev.addEventListener('click', () => show(current - 1));
+  jump.addEventListener('change', () => show(jump.selectedIndex, false));
+  document.addEventListener('keydown', event => {
+    if (event.target === jump || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (['ArrowRight','ArrowLeft','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      const targets = { ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: slides.length - 1 };
+      show(targets[event.key]);
+    }
+  });
+
+  nav.hidden = false;
+  show(Math.max(0, slides.findIndex(slide => '#' + slide.id === location.hash)), false);
+</script>
+</body>
+</html>

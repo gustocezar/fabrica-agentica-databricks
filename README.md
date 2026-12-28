@@ -2,13 +2,20 @@
 
 Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
 
-[Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [PowerPoint editável](docs/apresentacao-v1.pptx) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
+[Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
 
 A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A última versão estável é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A candidata publicada é a [v0.2.1-rc.1](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.1-rc.1). O piloto local de Power BI e o aceite vinculado às tarefas de agentes estão no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
 
 Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
 
 Para reproduzir a suíte sintética em um container sem rede externa durante o teste, consulte o [roteiro Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker).
+
+## Apresentações
+
+| Público | Formatos |
+| --- | --- |
+| Liderança e áreas de negócio | [Apresentação executiva animada](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx). Nove slides sobre a jornada, os módulos, os resultados sintéticos e o que falta homologar. |
+| Time técnico e de homologação | [Apresentação técnica offline](docs/apresentacao-v1.html) · [PowerPoint técnico editável](docs/apresentacao-v1.pptx). Dezessete slides com arquitetura, comandos, critérios de aceite e resultados esperados. |
 
 ## Executar a candidata de testes
 

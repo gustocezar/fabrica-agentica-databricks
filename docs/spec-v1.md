@@ -4,6 +4,8 @@
 
 Um operador descreve uma análise, confere a revisão proposta e autoriza a consulta de leitura. A Fábrica entrega os agregados verificados em um dashboard React ou em um HTML interativo que abre offline. No fluxo do Microsoft Teams, o operador começa em um chat privado e continua no dashboard autenticado.
 
+A [apresentação executiva](apresentacao-executiva.html) resume a jornada para liderança e áreas de negócio com pagamentos fictícios. A [apresentação técnica](apresentacao-v1.html) detalha os módulos, os comandos e as evidências de aceite.
+
 ## Estado das entregas
 
 | Componente | Estado |
