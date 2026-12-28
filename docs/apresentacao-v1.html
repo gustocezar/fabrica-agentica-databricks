@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fábrica Agêntica · Demonstração e aceite da v1</title>
+  <title>Fábrica Agêntica · Arquitetura, demonstração e aceite</title>
   <style>
     :root{color-scheme:light;--ink:#142b39;--paper:#f7f4ec;--muted:#405563;--line:#adbdbe;--accent:#07685b;--mint:#bde6d0;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif}
     *{box-sizing:border-box}
@@ -28,78 +28,250 @@
     th,td{border-bottom:1px solid var(--line);padding:.55em .45em;text-align:right;font-size:clamp(.86rem,1.6vw,1.35rem)}
     th:first-child{text-align:left}
     td:last-child{color:var(--accent);font-weight:700}
-    nav{min-height:4.5rem;border-top:1px solid var(--line);display:flex;gap:1rem;align-items:center;justify-content:center;padding:.65rem}
-    button{min-height:2.7rem;padding:.4rem 1rem;border:1px solid var(--accent);background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}
+    .slide:not(.cover){gap:clamp(.8rem,2vw,1.8rem)}
+    .slide:not(.cover) h2{font-size:clamp(2.1rem,4.15vw,4.5rem);max-width:25ch}
+    .slide:not(.cover) p,.slide:not(.cover) dd{font-size:clamp(1rem,1.45vw,1.35rem);line-height:1.43}
+    .slide:not(.cover) p{max-width:78ch}
+    .cards,.steps{display:grid;gap:.8rem;margin:0;max-width:72rem}
+    .cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr))}
+    .cards div,.steps div{padding:.8rem 1rem;border-left:3px solid var(--accent);background:#e9eee6;min-width:0}
+    .steps div{display:grid;gap:.45rem 1rem;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)}
+    dt{font-weight:700;color:var(--accent);font-size:clamp(1rem,1.5vw,1.4rem)}
+    dd{margin:.24rem 0 0}
+    .steps dd{margin:0}
+    code{font-size:.88em;overflow-wrap:anywhere}
+    nav{min-height:4.5rem;border-top:1px solid var(--line);display:flex;gap:.65rem;align-items:center;justify-content:center;padding:.65rem;flex-wrap:wrap}
+    nav[hidden]{display:none}
+    button,select{min-height:2.7rem;padding:.4rem .75rem;border:1px solid var(--accent);background:var(--paper);color:var(--ink);font:inherit}
+    button{cursor:pointer}
+    select{max-width:min(24rem,100%)}
+    output{min-width:3rem;text-align:center;font-variant-numeric:tabular-nums}
     button:disabled{opacity:.48;cursor:default}
     :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-    @media print{nav{display:none}.slide,.slide[hidden]{display:grid;min-height:95vh;break-after:page}.cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+    @media (max-width:38rem){.steps div{grid-template-columns:1fr}}
+    @media print{
+      nav{display:none}
+      .slide,.slide[hidden]{display:grid;min-height:0;padding:1cm;break-after:page}
+      .slide:last-child{break-after:auto}
+      .cover{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .cards div,.steps div{break-inside:avoid}
+    }
   </style>
 </head>
 <body>
 <main aria-label="Apresentação da Fábrica Agêntica">
   <section class="slide cover" aria-labelledby="s1">
     <h1 id="s1">Fábrica Agêntica</h1>
-    <p>Galeria de pagamentos, evolução Power BI e critérios de aceite da v1</p>
+    <p>Arquitetura, demonstração e aceite</p>
+    <p>Do pedido em texto à entrega de um dashboard, uma apresentação ou um Power BI revisado.</p>
   </section>
+
   <section class="slide" aria-labelledby="s2">
-    <h2 id="s2">Do pedido ao dashboard</h2>
+    <h2 id="s2">Do pedido à entrega</h2>
     <ol class="flow">
-      <li>Descrever a análise</li><li>Revisar fonte e datas</li><li>Autorizar a consulta</li><li>Explorar os resultados</li>
+      <li>Receber intenção</li><li>Revisar plano e fonte</li><li>Autorizar a revisão</li><li>Executar</li><li>Validar e entregar</li>
     </ol>
-    <p>A galeria consulta as fontes autorizadas no Unity Catalog. No piloto local, a revisão verificada gera HTML com filtros e slides e uma evidência Markdown da mesma entrega.</p>
-    <p><a href="playbook-v1.md#conferir-a-galeria">Abrir o roteiro da galeria</a></p>
+    <dl class="cards">
+      <div><dt>Criar</dt><dd>Texto livre → consulta autorizada → dashboard React, HTML offline ou apresentação.</dd></div>
+      <div><dt>Transformar</dt><dd>Power BI → inventário e baseline → evolução em PBIP ou reconstrução em AI/BI, React e HTML.</dd></div>
+      <div><dt>Orquestrar</dt><dd>Plano de time → tarefas com dependências → agentes → evidência e síntese.</dd></div>
+    </dl>
+    <p><a href="../README.md#fluxo-do-projeto">Fluxograma do projeto</a> · <a href="spec-v1.md">Especificação da v1</a></p>
   </section>
+
+  <section class="slide" aria-labelledby="modulos">
+    <h2 id="modulos">Como os módulos se conectam</h2>
+    <dl class="cards">
+      <div><dt>Painel e API</dt><dd>React envia ações para a API Node e recebe eventos por WebSocket. Times, Agentes, Sessões, Timeline, Alertas, Agenda e Configurações são entradas da operação.</dd></div>
+      <div><dt>Orquestração e execução</dt><dd>Times monta o plano. Mestre coordena. Residente monitora orçamento. Papéis, receitas, agendamentos e worktrees organizam a execução em sessões tmux ou PTY.</dd></div>
+      <div><dt>Estado e observabilidade</dt><dd>SQLite guarda estado, tarefas e revisões. Transcrições, alertas, notificações e traces ajudam a recuperar contexto e acompanhar consumo.</dd></div>
+      <div><dt>Identidade e dados</dt><dd>No Apps, o roteador recebe o usuário do SSO. Lakebase e Volumes apoiam persistência. O gateway atende o runtime de agentes. As rotas de BI consultam fontes autorizadas no warehouse.</dd></div>
+      <div><dt>BI e entrega</dt><dd>Pagamentos, Galeria e Power BI usam a API. Assessment e validação produzem a matriz. React, HTML, PBIP e a definição AI/BI exibem ou transportam os resultados.</dd></div>
+      <div><dt>Qualidade e distribuição</dt><dd>O harness executa os gates antes da entrega. O mesmo comando é usado pelo GitHub Actions e pela configuração do Azure Pipelines. Docker fornece um ambiente isolado para os testes sintéticos.</dd></div>
+    </dl>
+  </section>
+
+  <section class="slide" aria-labelledby="iniciar">
+    <h2 id="iniciar">Iniciar e conferir o ambiente</h2>
+    <p>Na raiz do projeto, use Node.js 24 LTS e Python 3.10+ com SQLite.</p>
+    <dl class="steps">
+      <div><dt><code>npm run iniciar</code></dt><dd>Instala as dependências, compila e abre o painel em <code>127.0.0.1</code>. Se a porta padrão estiver ocupada, seleciona outra. Também disponível em <code>Iniciar-Fabrica.command</code> e <code>Iniciar-Fabrica.cmd</code>.</dd></div>
+      <div><dt><code>npm run bootstrap</code><br><code>npm run doctor</code></dt><dd>Prepara o checkout e confere os pré-requisitos e as dependências do ambiente.</dd></div>
+      <div><dt><code>npm run verify</code></dt><dd>Executa dez gates, de ambiente e build até extração, reconstrução, homologação e entrega. Grava <code>.fabrica/evidencias/verify-*/manifesto.json</code> com os resultados.</dd></div>
+      <div><dt><code>npm run dev</code><br><code>npm run dev:web</code></dt><dd>Servem a API com recarga e o frontend de desenvolvimento via Vite, respectivamente.</dd></div>
+    </dl>
+    <p><a href="harness-power-bi.md#bootstrap-local-copilot-e-ci">Harness, VS Code, CI e Docker</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="reconciliar">
+    <h2 id="reconciliar">Reconciliar um lote de pagamentos</h2>
+    <ol class="flow">
+      <li>Times → Planos de conferência</li><li>Preparar plano</li><li>Autorizar a revisão</li><li>Conferir lote</li>
+    </ol>
+    <p>O verificador confere esquema, chaves e valores por pagamento. Cada resultado fica vinculado à revisão e à tentativa.</p>
+    <dl class="cards">
+      <div><dt>Lote saudável</dt><dd>Conforme por chave e por valor.</dd></div>
+      <div><dt>Total correto com divergência</dt><dd>Bloqueado. O total de R$ 20,00 coincide, mas os pagamentos A e B têm valores divergentes.</dd></div>
+      <div><dt>Outras amostras</dt><dd>Duplicata, chave extra ou lote vazio bloqueiam com o motivo por chave.</dd></div>
+    </dl>
+    <p><a href="arquitetura-mvp.md#ensaio-executável-sem-workspace">Ensaio local com Python e SQLite</a></p>
+  </section>
+
   <section class="slide" aria-labelledby="s3">
-    <h2 id="s3">O valor pago subiu 25% no exemplo sintético</h2>
-    <p>Grupo A da amostra fictícia, de janeiro para fevereiro de 2026</p>
+    <h2 id="s3">Gerar o dashboard a partir de texto</h2>
+    <p>Em <strong>Times → Relatório HTML de dados</strong>, interprete o pedido do exemplo, revise fonte, dimensão e períodos, e clique em <strong>Autorizar e conferir</strong>.</p>
     <div class="table-wrap">
-      <table aria-label="Comparação de pagamentos entre janeiro e fevereiro de 2026">
-        <thead><tr><th scope="col">Medida</th><th scope="col">Janeiro</th><th scope="col">Fevereiro</th><th scope="col">Variação</th></tr></thead>
+      <table aria-label="Comparação do grupo A na galeria sintética">
+        <thead><tr><th scope="col">Grupo A · amostra fictícia</th><th scope="col">Jan/2026</th><th scope="col">Fev/2026</th><th scope="col">Variação</th></tr></thead>
         <tbody>
           <tr><th scope="row">Quantidade</th><td>2</td><td>2</td><td>0%</td></tr>
-          <tr><th scope="row">Soma de valor pago</th><td>12,00</td><td>15,00</td><td>+25%</td></tr>
+          <tr><th scope="row">Valor pago</th><td>R$ 12,00</td><td>R$ 15,00</td><td>+25%</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Os valores vêm de quatro lançamentos fictícios. Consulte a <a href="spec-v1.md#dados-de-referência">referência do piloto</a>.</p>
+    <p>Para dados do Unity Catalog, autentique-se pelo navegador, selecione uma fonte autorizada e confira o identificador da consulta. O HTML exportado interage com a captura. Use o React conectado para atualizar os dados.</p>
+    <p><a href="playbook-v1.md#conferir-a-galeria">Pedido completo e roteiro de demonstração</a></p>
   </section>
+
+  <section class="slide" aria-labelledby="galeria">
+    <h2 id="galeria">Explorar os dados e apresentar</h2>
+    <dl class="cards">
+      <div><dt>Galeria interativa</dt><dd>Troque o layout, a métrica e o gráfico ECharts. Clique em um grupo para cruzar filtros e selecione os períodos. Use a visão de reconciliação para comparar valores lado a lado.</dd></div>
+      <div><dt>Entrega offline</dt><dd>Baixe o HTML e abra com a rede desligada. Confira gráficos, filtros e slides. Quando a entrega for de agente, baixe também o Markdown da revisão verificada.</dd></div>
+      <div><dt>Cinco roteiros</dt><dd>Técnica, Mista, Executiva, Storytelling do indicador e Diagnóstico e exceções. Cada roteiro usa os mesmos dados e filtros.</dd></div>
+      <div><dt>Destaques e metas</dt><dd>O painel sugere o grupo com maior variação absoluta comparável. Selecione outro grupo, informe uma meta ou ajuste o limiar de investigação.</dd></div>
+    </dl>
+    <p><a href="teste-final-rc1-r2.md">Roteiro de aceite da revisão de teste</a></p>
+  </section>
+
   <section class="slide" aria-labelledby="aceite-agentes">
-    <h2 id="aceite-agentes">A entrega libera as tarefas dependentes</h2>
+    <h2 id="aceite-agentes">Controlar a conclusão dos agentes</h2>
     <ol class="flow">
-      <li>Conferir o pedido aprovado</li><li>Verificar o resultado</li><li>Gerar HTML e Markdown</li><li>Registrar o aceite</li>
+      <li>Aprovar plano</li><li>Executar tarefa</li><li>Verificar pedido</li><li>Gerar HTML e Markdown</li><li>Liberar dependências</li>
     </ol>
-    <p>Codex CLI e Copilot Chat no VS Code executaram o mesmo roteiro sintético. Os dois foram bloqueados antes da verificação e quando faltava a documentação.</p>
-    <p><a href="playbook-v1.md#comparação-com-o-copilot-chat-no-vs-code">Ver a comparação dos agentes</a></p>
+    <dl class="steps">
+      <div><dt><code>fabrica done ID --report caminho.md</code></dt><dd>Para a tarefa padrão, registra a entrega com o Markdown do agente.</dd></div>
+      <div><dt><code>fabrica done ID --report caminho.md --delivery ID_DO_RELATORIO</code></dt><dd>Para a tarefa com aceite de pagamentos habilitado, exige o pedido exato, a revisão vigente, a consulta verificada e os dois artefatos.</dd></div>
+    </dl>
+    <p>Codex CLI e Copilot Chat passaram pelo mesmo roteiro. Ambos ficaram bloqueados antes da consulta verificada e quando faltava o Markdown. A conclusão liberou a dependência após o aceite.</p>
+    <p><a href="playbook-v1.md#comparação-com-o-copilot-chat-no-vs-code">Comparação dos ensaios com agentes reais</a></p>
   </section>
+
   <section class="slide" aria-labelledby="power-bi">
-    <h2 id="power-bi">Como revisar uma mudança no Power BI</h2>
+    <h2 id="power-bi">Inventariar e preparar o Power BI</h2>
     <ol class="flow">
-      <li>Extrair PBIX ou PBIT compatível</li><li>Preparar PBIP com TMDL e PBIR</li><li>Revisar o diff e a reversão</li><li>Homologar dois recortes</li>
+      <li>Importar arquivo, pasta ou link</li><li>Registrar baseline</li><li>Rastrear partições</li><li>Validar no Unity Catalog</li>
     </ol>
-    <p>O piloto preservou o layout ao montar o PBIP e validou os recortes em React e HTML offline. O aceite do cartão e do DAX no Power BI Service e a comparação real com Genie seguem pendentes.</p>
-    <p><a href="matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax">Consultar a matriz de fidelidade</a></p>
+    <dl class="cards">
+      <div><dt>Assessment</dt><dd>Inventário de tabelas, relações, regras, medidas e consultas por partição. Compare versões e registre propostas de performance, segurança, governança e ontologia.</dd></div>
+      <div><dt>Linhagem e benchmark</dt><dd>Confira a coluna configurada, a evidência de linhagem e a identidade da consulta. Registre tempos de execução e abertura para comparar com medições equivalentes.</dd></div>
+      <div><dt>Extração editável</dt><dd><strong>Extrair e preparar PBIP</strong> gera definições TMDL e PBIR a partir de PBIX/PBIT compatível e preserva as páginas recuperadas. Modelos binários dependem de adaptador compatível.</dd></div>
+      <div><dt>Entrada em lote</dt><dd>Use a pasta descompactada para avaliar arquivos e versões. Use ZIP TMDL de um modelo para importar suas definições semânticas.</dd></div>
+    </dl>
+    <p><a href="homologacao-power-bi.md">Roteiro de importação e baseline</a> · <a href="harness-power-bi.md">Formatos e cobertura</a></p>
   </section>
+
+  <section class="slide" aria-labelledby="evoluir">
+    <h2 id="evoluir">Evoluir um modelo com diff e reversão</h2>
+    <p>Parta de um PBIP completo ou da saída de extração. Descreva a medida e, se solicitado, a página e a posição do cartão.</p>
+    <dl class="steps">
+      <div><dt><code>python3 scripts/extrair-power-bi.py /pasta-privada/relatorio.pbit /pasta-privada/definicoes.zip</code></dt><dd>Gera um PBIP editável quando o conteúdo e o adaptador disponível são compatíveis.</dd></div>
+      <div><dt><code>python3 scripts/evoluir-power-bi.py /pasta-privada/entrega-nova --pbip /pasta-privada/projeto/Relatorio.pbip --mudanca /pasta-privada/mudanca.json</code></dt><dd>Cria uma cópia com a medida TMDL, o cartão PBIR quando configurado e os diffs de edição e reversão.</dd></div>
+      <div><dt><code>npm run verify</code></dt><dd>Confere o escopo da mudança, a reversão byte a byte e os valores sintéticos nos destinos testados.</dd></div>
+    </dl>
+    <p><a href="matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local">Exemplo de mudança e comandos de reversão</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="recortes">
+    <h2 id="recortes">Homologar dois recortes e resolver divergências</h2>
+    <div class="table-wrap">
+      <table aria-label="Referência sintética no piloto Power BI">
+        <thead><tr><th scope="col">Medida · piloto Power BI</th><th scope="col">Jan/2026</th><th scope="col">Fev/2026</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Valor Pago</th><td>R$ 20,00</td><td>R$ 25,05</td></tr>
+          <tr><th scope="row">Valor Pago no Mês Anterior</th><td>Em branco</td><td>R$ 20,00</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Em <strong>Homologar dois recortes</strong>, informe as referências do Power BI. A matriz compara valor, contexto e evidência. Uma divergência mantém o aceite pendente. Na retomada sintética após reiniciar o painel, só fevereiro foi reconsultado e janeiro conservou seu ID.</p>
+    <dl class="steps">
+      <div><dt><code>npm run homologar -- PLANO.json PASTA_LOCAL [EVIDENCIAS.json]</code></dt><dd>Compara observações coletadas e grava a matriz local.</dd></div>
+      <div><dt><code>npm run exportar-galeria -- MANIFESTO.json PASTA_LOCAL MEDIDA RECORTE_BASE RECORTE_COMPARACAO</code></dt><dd>Exporta a galeria HTML e React após o aceite dos recortes.</dd></div>
+    </dl>
+    <p><a href="matriz-fidelidade-power-bi.md">Matriz de fidelidade e cenários de retomada</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="destinos">
+    <h2 id="destinos">Escolher o destino e testar a fidelidade</h2>
+    <dl class="cards">
+      <div><dt>Power BI</dt><dd>Use PBIP para manter a edição versionada. Depois de publicar cada fase no ambiente autorizado, rode <code>npm run verify:powerbi-dax -- baseline</code>, <code>-- alterado</code> ou <code>-- revertido</code>. Confira também o cartão na interface.</dd></div>
+      <div><dt>Databricks AI/BI</dt><dd>Use a definição com SQL para preparar o dashboard no workspace. O piloto confere o SQL sintético. Com o painel publicado, valide filtros e permissões com perfis autorizado e restrito.</dd></div>
+      <div><dt>React</dt><dd>Use a prévia ou a interface conectada para filtros, gráficos e comparação. O teste sintético confere os dois recortes e a atualização depende da fonte autorizada.</dd></div>
+      <div><dt>HTML offline</dt><dd>Use a captura para distribuição autorizada. Abra sem rede e confira os mesmos valores, filtros cruzados e apresentação.</dd></div>
+    </dl>
+    <p><a href="matriz-fidelidade-power-bi.md#conferir-os-dois-recortes-no-motor-dax">Aceite do motor DAX</a> · <a href="alternativas-power-bi.md">Alternativas de entrega</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="genie">
+    <h2 id="genie">Comparar as quatro rotas com Genie</h2>
+    <ol class="flow">
+      <li>Power BI</li><li>Databricks SQL</li><li>Genie Code</li><li>Genie Agent</li>
+    </ol>
+    <p>Use a mesma baseline para as duas medidas e os dois recortes. Capture o rascunho do Genie Code no workspace e inclua sua evidência na comparação.</p>
+    <dl class="steps">
+      <div><dt><code>npm run verify:genie -- /pasta-privada/paridade /pasta-privada/captura-genie-code.json</code></dt><dd>Produz uma matriz privada com 16 resultados. Um recibo de paridade exige todos os valores coincidentes e evidência de cada rota. Branco, zero e ausência têm significados distintos.</dd></div>
+    </dl>
+    <p>O harness cobre os cenários sintéticos. A comparação com a captura real do Genie Code e as demais rotas no ambiente autorizado segue pendente.</p>
+    <p><a href="matriz-fidelidade-power-bi.md#paridade-entre-power-bi-databricks-sql-genie-code-e-genie-agent">Configuração das quatro rotas</a></p>
+  </section>
+
   <section class="slide" aria-labelledby="s4">
-    <h2 id="s4">O teste real do Teams decide o aceite</h2>
-    <ol>
-      <li>Registrar e instalar o bot no tenant de desenvolvimento.</li>
-      <li>Enviar o pedido em chat privado e abrir o cartão.</li>
-      <li>Autorizar a consulta no app e conferir os totais e a exportação HTML.</li>
-    </ol>
-    <p>A etapa em chat real está pendente. A galeria publicada já foi validada com OAuth.</p>
+    <h2 id="s4">Levar a galeria para o Databricks e o Teams</h2>
+    <dl class="cards">
+      <div><dt>Databricks App</dt><dd>O navegador autentica no workspace. Com o App em <strong>Running</strong>, abra a galeria, autorize o recorte e valide o acesso ao warehouse. A galeria implantada já foi validada com OAuth.</dd></div>
+      <div><dt>React com backend local ou externo</dt><dd>Use a identidade autorizada para consultar a fonte e expor a interface segundo a política do ambiente. No modo local, o inicializador atende no loopback.</dd></div>
+      <div><dt>Microsoft Teams</dt><dd>Instale o bot no tenant de desenvolvimento. Envie o pedido em chat privado e abra o cartão <strong>Abrir dashboard autenticado</strong>. Confira a carga do pedido, a autorização, os totais e a exportação.</dd></div>
+    </dl>
+    <p><a href="playbook-v1.md#validar-em-um-chat-privado-do-teams">Roteiro para o chat real e referência da CLI do Teams</a></p>
   </section>
+
+  <section class="slide" aria-labelledby="ci">
+    <h2 id="ci">Reproduzir o aceite no Docker e no CI</h2>
+    <dl class="steps">
+      <div><dt><code>git archive HEAD | docker build --build-arg FABRICA_VERIFY_REVISION="$(git rev-parse HEAD)" -t fabrica-verify:local -</code></dt><dd>Constrói a imagem a partir dos arquivos rastreados da revisão. O build instala as dependências.</dd></div>
+      <div><dt><code>docker run --rm --init --network none --shm-size=512m fabrica-verify:local</code></dt><dd>Roda o harness com as fixtures sintéticas e sem rede externa. O código de saída indica o resultado dos gates.</dd></div>
+      <div><dt>GitHub Actions e Azure Pipelines</dt><dd>Reutilizam <code>npm run verify</code>. O pipeline Azure está definido no repositório. Seu artefato <code>evidencias-pagamentos</code> publica somente o manifesto sintético, quando produzido.</dd></div>
+    </dl>
+    <p>No VS Code, execute a tarefa <strong>Fábrica: pagamentos em checkout limpo</strong>. No Codex CLI, use o mesmo harness e compare a revisão, as fixtures e os estados dos gates.</p>
+    <p><a href="harness-power-bi.md">Comandos, configuração do CI e evidências</a></p>
+  </section>
+
   <section class="slide" aria-labelledby="s5">
     <h2 id="s5">O que libera a v1.0.0</h2>
-    <ol>
-      <li>Guardar a evidência do teste em chat real e registrar a reprodução do deploy da galeria.</li>
-      <li>Integrar os PRs #53, #54 e #55, nessa ordem.</li>
-      <li>Conferir o CI da main e publicar a release.</li>
-    </ol>
-    <p><a href="playbook-v1.md">Consultar o playbook de homologação e release</a></p>
+    <dl class="cards">
+      <div><dt>Validado no piloto</dt><dd>Pagamentos sintéticos, aceites no Codex e no Copilot, retomada seletiva, React e HTML offline. O CI do piloto usa o manifesto sintético.</dd></div>
+      <div><dt>Aceites em serviço</dt><dd>Teste em chat real no Teams. No piloto Power BI, permanecem a homologação no motor DAX, a fidelidade no AI/BI com os dois perfis e a comparação Genie com evidências reais.</dd></div>
+      <div><dt>Publicação</dt><dd>Após o aceite do Teams, integrar #53, #54 e #55 nessa ordem, conferir o CI da main e publicar a versão. O piloto Power BI está documentado no PR #58.</dd></div>
+    </dl>
+    <p>Use dados sintéticos no Git e no CI. Guarde arquivos, valores, credenciais e evidências corporativas no ambiente autorizado.</p>
+    <p><a href="playbook-v1.md">Playbook de homologação e release</a> · <a href="https://github.com/gustocezar/fabrica-agentica-databricks/pull/58">PR do piloto Power BI</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="codigo">
+    <h2 id="codigo">Onde está cada módulo no código</h2>
+    <dl class="cards">
+      <div><dt>Interface e contratos</dt><dd><code>web/src/views/</code> · <code>shared/</code> · <code>server/main.ts</code></dd></div>
+      <div><dt>Times, agentes e sessões</dt><dd><code>teams</code>, <code>mestre</code>, <code>residente</code>, <code>roles</code>, <code>recipes</code>, <code>worktrees</code>, <code>scheduler</code>, <code>registry</code>, <code>sessions</code>, <code>termbridge</code>, <code>tmux</code> e <code>ptyhost</code> em <code>server/</code>.</dd></div>
+      <div><dt>Persistência e operação</dt><dd><code>db</code>, <code>lakebase</code>, <code>volumes</code>, <code>gateway</code>, <code>tracing</code>, <code>transcripts</code>, <code>alerts</code> e <code>notifier</code> em <code>server/</code>. Roteamento do App em <code>apps/</code>.</dd></div>
+      <div><dt>Pagamentos, galeria e Power BI</dt><dd><code>server/payment-*</code>, <code>server/catalog-*</code>, <code>server/power-bi-*</code> e <code>scripts/power-bi/</code>. As views de cada fluxo ficam no frontend.</dd></div>
+      <div><dt>Bootstrap, CI e aceite</dt><dd><code>scripts/harness.mjs</code>, <code>server/test/</code>, <code>tests/</code>, <code>.github/workflows/ci.yml</code> e <code>azure-pipelines.yml</code>.</dd></div>
+    </dl>
+    <p><a href="../README.md">README</a> · <a href="spec-v1.md">Spec</a> · <a href="playbook-v1.md">Playbook</a></p>
   </section>
 </main>
 <nav hidden aria-label="Navegação da apresentação">
   <button type="button" id="prev">Anterior</button>
+  <select id="jump" aria-label="Ir para slide"></select>
   <output id="position" aria-live="polite"></output>
   <button type="button" id="next">Próximo</button>
 </nav>
@@ -109,21 +281,28 @@
   const previous = document.querySelector('#prev');
   const next = document.querySelector('#next');
   const position = document.querySelector('#position');
+  const jump = document.querySelector('#jump');
+  slides.forEach((slide, index) => {
+    const heading = slide.querySelector('h1,h2');
+    jump.add(new Option(heading.textContent, index));
+  });
   let current = 0;
 
   function show(index) {
     current = Math.max(0, Math.min(slides.length - 1, index));
     slides.forEach((slide, i) => { slide.hidden = i !== current; });
+    jump.selectedIndex = current;
     position.value = String(current + 1) + ' / ' + slides.length;
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
     window.scrollTo(0, 0);
   }
 
+  jump.addEventListener('change', () => show(jump.selectedIndex));
   previous.addEventListener('click', () => show(current - 1));
   next.addEventListener('click', () => show(current + 1));
   document.addEventListener('keydown', (event) => {
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.target === jump) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       show(current + (event.key === 'ArrowLeft' ? -1 : 1));
