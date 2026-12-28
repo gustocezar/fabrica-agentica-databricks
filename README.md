@@ -14,7 +14,7 @@ Para reproduzir a suíte sintética em um container sem rede externa durante o t
 
 | Público | Formatos |
 | --- | --- |
-| Liderança e áreas de negócio | [Apresentação executiva animada](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx). Nove slides sobre a jornada, os módulos, os resultados sintéticos e o que falta homologar. |
+| Liderança e áreas de negócio | [Apresentação executiva animada](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx). Nove slides sobre a jornada, o objetivo de cada módulo, os ganhos esperados e como medi-los em um piloto sintético. |
 | Time técnico e de homologação | [Apresentação técnica offline](docs/apresentacao-v1.html) · [PowerPoint técnico editável](docs/apresentacao-v1.pptx). Dezessete slides com arquitetura, comandos, critérios de aceite e resultados esperados. |
 
 ## Executar a candidata de testes

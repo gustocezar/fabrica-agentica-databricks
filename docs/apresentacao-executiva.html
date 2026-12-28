@@ -26,6 +26,8 @@
     li{position:relative;min-width:0;padding:1.05rem;background:var(--panel);border:1px solid var(--line);border-radius:.8rem}
     li p{margin-top:.5rem;color:var(--soft)}
     .flow li{padding-top:.9rem}
+    .flow .gain{border-top:1px solid var(--line);padding-top:.55rem;margin-top:.7rem}
+    .gain strong{color:var(--mint);display:block}
     .node{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--mint);color:var(--bg);font-weight:700;margin-bottom:.7rem}
     .stats strong{display:block;color:var(--mint);font-size:clamp(1.9rem,4vw,3.8rem)}
     .stats span{color:var(--soft)}
@@ -66,7 +68,7 @@
     <h2 id="title-jornada">Uma pergunta abre o fluxo</h2>
 
     <p class="intro">“Quanto pagamos em janeiro e fevereiro, por tipo de movimento?”</p>
-    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Pedir</h3><p>Descreva a pergunta em linguagem comum.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Autorizar</h3><p>Confira a fonte e os períodos.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Conferir</h3><p>Compare o resultado com a referência.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Entregar</h3><p>Abra o painel ou apresente a análise.</p></li></ol>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Pedir</h3><p>Defina a decisão a apoiar.</p><p class="gain"><strong>Ganho</strong> Menos idas e vindas para fechar o pedido.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Autorizar</h3><p>Aprove a fonte e os períodos.</p><p class="gain"><strong>Ganho</strong> Menor risco de analisar o recorte errado.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Conferir</h3><p>Compare o resultado com a referência.</p><p class="gain"><strong>Ganho</strong> Detecte diferenças antes de compartilhar.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Entregar</h3><p>Escolha como o público vai usar o resultado.</p><p class="gain"><strong>Ganho</strong> Cada público recebe um formato adequado.</p></li></ol>
 
 
 
@@ -78,7 +80,7 @@
     <h2 id="title-mapa">Como os módulos trabalham juntos</h2>
 
     <p class="intro">O painel reúne os pedidos e mostra quem precisa agir em cada etapa.</p>
-    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Painel</h3><p>Recebe a intenção e mostra o andamento.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Orquestração</h3><p>Distribui tarefas e acompanha responsáveis.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Dados e relatórios</h3><p>Consulta fontes autorizadas ou lê um relatório existente.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Validação</h3><p>Compara resultados e registra a evidência.</p></li><li style="--step:4"><span class="node" aria-hidden="true">5</span><h3>Entrega</h3><p>Organiza o painel, a apresentação e a documentação.</p></li></ol>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Painel</h3><p>Reúna pedidos e pendências.</p><p class="gain"><strong>Ganho</strong> Saiba quem precisa agir.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Orquestração</h3><p>Distribua tarefas e dependências.</p><p class="gain"><strong>Ganho</strong> Evite trabalho duplicado.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Dados e relatórios</h3><p>Consulte a fonte autorizada.</p><p class="gain"><strong>Ganho</strong> Reduza cópias manuais.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Validação</h3><p>Compare e registre evidências.</p><p class="gain"><strong>Ganho</strong> Evite entregar divergências sem revisão.</p></li><li style="--step:4"><span class="node" aria-hidden="true">5</span><h3>Entrega</h3><p>Prepare o material para cada público.</p><p class="gain"><strong>Ganho</strong> Reaproveite a análise.</p></li></ol>
 
 
 
@@ -101,12 +103,12 @@
     <p class="section">Evoluir um relatório</p>
     <h2 id="title-transformar">O Power BI original vira a referência</h2>
 
-    <p class="intro">A Fábrica registra indicadores, regras e origens antes de propor uma mudança.</p>
-    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Entender</h3><p>Inventarie o que o relatório mostra.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Rastrear</h3><p>Associe as fontes aos dados autorizados no Databricks.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Recriar</h3><p>Preserve o desenho original onde o formato permitir e revise as mudanças.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Comparar</h3><p>Confira os mesmos indicadores e períodos.</p></li></ol>
+    <p class="intro">Mude o relatório com uma referência para conferir se as respostas continuam corretas.</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Entender</h3><p>Registre indicadores, regras e origens.</p><p class="gain"><strong>Ganho</strong> Preserve o significado dos números.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Rastrear</h3><p>Associe as fontes aos dados autorizados.</p><p class="gain"><strong>Ganho</strong> Explique de onde vêm os valores.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Recriar</h3><p>Revise o desenho e as mudanças.</p><p class="gain"><strong>Ganho</strong> Aproveite o que já foi construído.</p></li><li style="--step:3"><span class="node" aria-hidden="true">4</span><h3>Comparar</h3><p>Confira os mesmos períodos e indicadores.</p><p class="gain"><strong>Ganho</strong> Identifique regressões antes de migrar.</p></li></ol>
 
 
 
-    <p class="takeaway">O diagnóstico também indica oportunidades de desempenho, governança e segurança.</p>
+    <p class="takeaway">Compare o ganho em tempo de consulta e abertura com a referência, quando houver medições equivalentes.</p>
   </section>
 
   <section class="slide " id="validar" tabindex="-1" aria-labelledby="title-validar">
@@ -125,8 +127,8 @@
     <p class="section">Governança</p>
     <h2 id="title-controle">A decisão continua com a equipe</h2>
 
-    <p class="intro">Cada etapa mostra a autorização, a evidência ou a pendência que precisa de atenção.</p>
-    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Acesso</h3><p>A pessoa confirma a identidade e a fonte disponível.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Execução</h3><p>O time acompanha tarefas, dependências e limites.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Aceite</h3><p>Uma tarefa que exige evidência fica pendente até a conferência.</p></li></ol>
+    <p class="intro">O time acompanha aprovações e pendências e sabe quando precisa intervir.</p>
+    <ol class="flow"><li style="--step:0"><span class="node" aria-hidden="true">1</span><h3>Acesso</h3><p>Confirme a identidade e a fonte permitida.</p><p class="gain"><strong>Ganho</strong> Reduza a exposição indevida.</p></li><li style="--step:1"><span class="node" aria-hidden="true">2</span><h3>Execução</h3><p>Acompanhe responsáveis, tarefas e limites.</p><p class="gain"><strong>Ganho</strong> Intervenha quando surgir uma pendência.</p></li><li style="--step:2"><span class="node" aria-hidden="true">3</span><h3>Aceite</h3><p>Exija evidência nas tarefas com essa regra.</p><p class="gain"><strong>Ganho</strong> Mantenha a decisão de liberar rastreável.</p></li></ol>
 
 
 
@@ -147,14 +149,14 @@
 
   <section class="slide " id="status" tabindex="-1" aria-labelledby="title-status">
     <p class="section">Situação do piloto</p>
-    <h2 id="title-status">O piloto já pode ser demonstrado</h2>
+    <h2 id="title-status">Como avaliar o ganho em um piloto</h2>
 
-    <p class="intro">Use pagamentos fictícios para percorrer a jornada e conferir os resultados com o time.</p>
+    <p class="intro">Escolha um indicador, dois períodos e um responsável pelo aceite.</p>
 
 
 
-    <ol class="options"><li style="--step:0"><h3>Demonstrado com dados sintéticos</h3><p>Painel, apresentação, comparação entre períodos, retomada após divergência e aceite de tarefas.</p></li><li style="--step:1"><h3>Homologação em ambiente autorizado</h3><p>Cartão em chat real no Teams, equivalência no Power BI e no painel Databricks, e comparação com Genie.</p></li></ol>
-    <p class="takeaway">O teste em chat real é condição para publicar a v1.</p>
+    <ol class="options"><li style="--step:0"><h3>Já demonstrado com dados sintéticos</h3><p>Painel, apresentação, comparação entre períodos e retomada do recorte divergente.</p></li><li style="--step:1"><h3>Meça o ganho do piloto</h3><p>Compare o tempo até a entrega, as reconsultas e as divergências detectadas antes do aceite.</p></li><li style="--step:2"><h3>Aceites pendentes</h3><p>Teams em chat real, fidelidade no Power BI e no painel Databricks, e comparação com Genie.</p></li></ol>
+    <p class="takeaway">Ganhos de tempo e esforço são hipóteses para medir. O chat real no Teams segue como condição da v1.</p>
   </section>
 </main>
 <nav hidden aria-label="Navegação da apresentação">

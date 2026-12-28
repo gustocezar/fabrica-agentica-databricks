@@ -3,7 +3,7 @@
 ## Apresentar o piloto ao time
 
 1. Abra a [apresentação executiva animada](apresentacao-executiva.html) no navegador ou use o [PowerPoint executivo editável](apresentacao-executiva.pptx).
-2. Percorra o pedido em texto, o mapa dos módulos e a homologação de dois meses com pagamentos fictícios. Mostre a divergência de fevereiro e a retomada do recorte.
+2. Percorra o pedido em texto, o mapa dos módulos e a homologação de dois meses com pagamentos fictícios. Destaque o objetivo e o ganho esperado de cada etapa. Mostre a divergência de fevereiro e a retomada do recorte. Registre tempo até a entrega, reconsultas e divergências para avaliar o ganho do piloto.
 3. Use a [apresentação técnica](apresentacao-v1.html) para reproduzir os comandos e conferir as evidências. Registre separadamente os aceites que exigem acesso a um ambiente autorizado.
 
 ## Conferir a galeria
