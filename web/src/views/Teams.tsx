@@ -5,6 +5,7 @@ import { PERMISSION_MODES, ago, usd } from '../util.ts';
 import { ModelOptions, useModels } from '../models.ts';
 import { StateDot } from '../components/StatePill.tsx';
 import { FolderInput } from '../components/FolderInput.tsx';
+import { PowerBIImport } from './PowerBIImport.tsx';
 import { PaymentReports } from './PaymentReports.tsx';
 import { PaymentPlans } from './PaymentPlans.tsx';
 
@@ -165,6 +166,9 @@ function TeamCard({ team, onOpen }: { team: Team; onOpen: (key: string) => void 
                 <span title={role?.title}>{role?.emoji}</span>
               </div>
               <div>{t.title}</div>
+              {t.paymentAcceptance && <small>{t.acceptedPaymentDelivery
+                ? 'Aceite de pagamentos confirmado · revisão ' + t.acceptedPaymentDelivery.revision
+                : 'Aceite de pagamentos pendente'}</small>}
               {t.dependsOn.length > 0 && t.status === 'todo' && <div className="muted small">depende de {t.dependsOn.join(', ')}</div>}
               {(t.costUSD !== undefined || t.toolCalls !== undefined || t.durationMs !== undefined) && (
                 <div className="muted small mono">
@@ -523,6 +527,14 @@ function NewTeam({ onDone }: { onDone: () => void }) {
               <td>
                 <input value={t.title} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
                 {t.description && <div className="muted small">{t.description}</div>}
+                {!onApps() && <details>
+                  <summary>Aceite de pagamentos sintéticos</summary>
+                  <label>Pedido exato da galeria
+                    <input value={t.paymentAcceptance ?? ''} maxLength={1600} onChange={(e) => upd({
+                      tasks: plan.tasks.map((x, j) => j === i ? { ...x, paymentAcceptance: e.target.value || undefined } : x),
+                    })} />
+                  </label>
+                </details>}
               </td>
               <td>
                 <select value={t.role} onChange={(e) => upd({ tasks: plan.tasks.map((x, j) => (j === i ? { ...x, role: e.target.value } : x)) })}>
@@ -624,6 +636,7 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
   const { teams } = useLive();
   const [paymentPlansOpen, setPaymentPlansOpen] = useState(false);
   const [paymentReportsOpen, setPaymentReportsOpen] = useState(false);
+  const [powerBIOpen, setPowerBIOpen] = useState(false);
   return (
     <section className="view">
       {creating && <NewTeam onDone={() => setCreating(false)} />}
@@ -637,9 +650,15 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
           Relatório HTML de dados
         </button>
       )}
+      {!creating && !onApps() && (
+        <button className="btn ghost" aria-expanded={powerBIOpen} onClick={() => setPowerBIOpen(!powerBIOpen)}>
+          Importar Power BI
+        </button>
+      )}
+      {!creating && !onApps() && powerBIOpen && <PowerBIImport />}
       {!creating && !onApps() && paymentPlansOpen && <PaymentPlans />}
       {!creating && !onApps() && paymentReportsOpen && <PaymentReports />}
-      {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && (
+      {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && !powerBIOpen && (
         <div className="empty big">
           Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.
         </div>

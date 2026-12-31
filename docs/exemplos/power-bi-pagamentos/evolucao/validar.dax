@@ -1,0 +1,15 @@
+// Execute no modelo sintético atualizado e carregado em homologação.
+EVALUATE
+UNION (
+    ROW (
+        "Recorte", "2026-01",
+        "Valor Pago", CALCULATE ([Valor Pago], DATESBETWEEN (Calendario[Data], DATE (2026, 1, 1), DATE (2026, 1, 31))),
+        "Valor Pago no Mês Anterior", CALCULATE ([Valor Pago no Mês Anterior], DATESBETWEEN (Calendario[Data], DATE (2026, 1, 1), DATE (2026, 1, 31)))
+    ),
+    ROW (
+        "Recorte", "2026-02",
+        "Valor Pago", CALCULATE ([Valor Pago], DATESBETWEEN (Calendario[Data], DATE (2026, 2, 1), DATE (2026, 2, 28))),
+        "Valor Pago no Mês Anterior", CALCULATE ([Valor Pago no Mês Anterior], DATESBETWEEN (Calendario[Data], DATE (2026, 2, 1), DATE (2026, 2, 28)))
+    )
+)
+ORDER BY [Recorte]

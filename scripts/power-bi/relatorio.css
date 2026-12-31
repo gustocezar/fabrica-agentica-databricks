@@ -1,0 +1,8 @@
+:root { font: 16px system-ui, sans-serif; color: #142836; background: #f2f5f7; }
+body { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
+main { background: white; border: 1px solid #ced9dd; border-radius: 1rem; padding: 1.5rem; }
+h1 { margin: 0 0 1.5rem; font-size: 2rem; }
+select { font: inherit; padding: .45rem; border: 1px solid #718694; border-radius: .3rem; margin-left: .5rem; }
+.valor { color: #084c54; font-size: clamp(2rem, 8vw, 4rem); margin: 0; font-weight: 700; }
+.detalhe { color: #475b67; }
+@media print { label, .detalhe { display: none; } body { margin: 0; background: white; } }

@@ -1,0 +1,65 @@
+{
+  "model": {
+    "tables": [
+      {
+        "name": "Pagamentos",
+        "columns": [
+          {
+            "name": "valor"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Valor Pago",
+            "expression": "SUM(Pagamentos[valor])"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Atual",
+            "mode": "directQuery",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Fonte = Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\"),",
+                "    Catalogo = Fonte{[Name=\"exemplo\",Kind=\"Database\"]}[Data],",
+                "    Esquema = Catalogo{[Name=\"piloto\",Kind=\"Schema\"]}[Data],",
+                "    Dados = Esquema{[Name=\"pagamentos_atuais\",Kind=\"View\"]}[Data]",
+                "in Dados"
+              ]
+            }
+          },
+          {
+            "name": "Historico",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Fonte = Databricks.Catalogs(\"example.invalid\", \"/sql/1.0/warehouses/exemplo\"),",
+                "    Catalogo = Fonte{[Name=\"exemplo\",Kind=\"Database\"]}[Data],",
+                "    Esquema = Catalogo{[Name=\"piloto\",Kind=\"Schema\"]}[Data],",
+                "    Dados = Esquema{[Name=\"pagamentos_historicos\",Kind=\"View\"]}[Data]",
+                "in Dados"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "roles": [
+      {
+        "name": "Analistas"
+      }
+    ],
+    "relationships": [
+      {
+        "fromTable": "Pagamentos",
+        "fromColumn": "data",
+        "toTable": "Calendario",
+        "toColumn": "data"
+      }
+    ]
+  }
+}

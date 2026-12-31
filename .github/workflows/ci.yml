@@ -20,16 +20,22 @@ jobs:
         with:
           node-version: 24.x
           cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - name: Instalar tmux
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tmux
           tmux -V
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run build
-      - name: Testar com dados isolados
-        run: |
-          test_dir="$(mktemp -d)"
-          trap 'rm -rf -- "$test_dir"' EXIT
-          FABRICA_HOME="$test_dir/fabrica" FABRICA_CLAUDE_DIR="$test_dir/claude" npm test
+      - run: npm run bootstrap -- --with-browser-deps
+      - run: npm run verify
+        env:
+          FABRICA_VERIFY_REQUIRE_TMUX: "1"
+      - name: Guardar manifesto do piloto sintético
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: evidencias-pagamentos
+          path: .fabrica/evidencias/verify-*/manifesto.json
+          include-hidden-files: true

@@ -3,7 +3,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent, Team, TeamTask } from '../../shared/types.ts';
@@ -98,6 +98,49 @@ test('fabrica review valida, atualiza e restaura o parecer de cada revisor', asy
     { taskId: 'T1', roleId: 'revisor', verdict: 'contesta' },
   ]);
   assert.match(formatTaskHandoff(restored.tasks, { reviews: restored.challengeReviews }), /T1 · concluída · pareceres \(concorda 1, contesta 1\)/);
+});
+
+test('a tarefa só libera dependências após receber o relatório do papel responsável', async (t) => {
+  const store = new FakeStore();
+  const roles = ['autor', 'qa'].map(id => ({ id, title: id, emoji: '', mission: '' }));
+  const runDir = mkdtempSync(join(TMP, 'entrega-'));
+  const reports = join(runDir, 'reports');
+  mkdirSync(reports);
+  const team: Team = {
+    id: 'tm-entrega', name: 'piloto', goal: 'testar', cwd: runDir, runDir,
+    createdAt: Date.now(), phase: 'working', roles, questions: [], outOfScope: [], acceptance: [],
+    tasks: [
+      { id: 'T1', role: 'autor', status: 'doing', dependsOn: [], title: 'Entrega' },
+      { id: 'T2', role: 'qa', status: 'todo', dependsOn: ['T1'], title: 'Testes' },
+    ],
+    agentKeys: { autor: 'ag-autor', qa: 'ag-qa' },
+    options: { challenge: false, worktrees: false, permissionMode: 'plan' },
+  };
+  for (const key of Object.values(team.agentKeys)) store.managed.set(key, { name: key, cwd: runDir });
+  db.kvPut('teams', team.id, team);
+  t.after(() => db.kvDelete('teams', team.id));
+  const teams = new Teams(store as never);
+  const args = ['T1', '--report', 'reports/resultado.md'];
+  assert.match(await teams.cli('ag-autor', 'done', ['T1']), /^erro:/);
+  assert.match(await teams.cli('ag-qa', 'done', ['T2']), /atribuição/);
+  assert.match(await teams.cli('ag-autor', 'done', args), /^erro:/);
+  const outside = join(runDir, 'outro.md');
+  writeFileSync(outside, '# Relatório');
+  assert.match(await teams.cli('ag-autor', 'done', ['T1', '--report', outside]), /^erro:/);
+  if (process.platform !== 'win32') {
+    const link = join(reports, 'link.md');
+    symlinkSync(outside, link);
+    assert.match(await teams.cli('ag-autor', 'done', ['T1', '--report', link]), /^erro:/);
+  }
+  writeFileSync(join(reports, 'resultado.md'), '   ');
+  assert.match(await teams.cli('ag-autor', 'done', args), /^erro:/);
+  assert.match(await teams.cli('ag-qa', 'done', args), /papel responsável/);
+  writeFileSync(join(reports, 'resultado.md'), '# Resultado sintético');
+  assert.match(await teams.cli('ag-autor', 'done', args), /^ok:/);
+  assert.match(await teams.cli('ag-autor', 'done', args), /já concluída/);
+  const restored = new Teams(store as never).list().find(value => value.id === team.id)!;
+  const { readyTasks } = await import('../teams.ts');
+  assert.deepEqual(readyTasks(restored, 'qa').map(task => task.id), ['T2']);
 });
 
 describe('Residente: pausa automática por orçamento e crédito extra', () => {

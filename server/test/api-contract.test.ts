@@ -1034,6 +1034,7 @@ describe('times (teams)', () => {
     const [saved] = first.json.revisions;
     const key = { version: saved.version, digest: saved.digest };
     assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
     const run = await post(path + '/run', key);
     const execution = run.json.revisions[0].execution;
     assert.equal(execution.state, 'verified');
@@ -1048,12 +1049,82 @@ describe('times (teams)', () => {
     assert.equal((await api(path, { headers: auth() })).json.revisions[0].exportedAt, undefined);
     const exported = await post(path + '/export', key);
     assert.equal(exported.json.html, good.json.html);
+    assert.equal(exported.json.delivery.intent.digest, saved.intentDigest);
+    assert.equal(exported.json.delivery.intent.digest, run.json.revisions[0].approvedIntent);
+    const document = await post(path + '/documentation', key);
+    assert.equal(document.status, 200);
+    assert.deepEqual(document.json.delivery, exported.json.delivery);
+    for (const hash of [exported.json.delivery.intent.digest, exported.json.delivery.evidence.resultDigest]) {
+      assert.match(document.json.markdown, new RegExp(hash));
+      assert.match(exported.json.html, new RegExp(hash));
+    }
+    assert.doesNotMatch(document.json.markdown, /teste<\/script>|dbc-teste|warehouse-teste/);
     assert.ok((await api(path, { headers: auth() })).json.revisions[0].exportedAt);
+    const stored = db.kvGet<import('../../shared/payment-report.ts').PaymentReportRequest>('payment-reports', first.json.id)!;
+    const tampered = structuredClone(stored);
+    tampered.revisions[0].execution!.batches![0].receivedCents += 1;
+    db.kvPut('payment-reports', stored.id, tampered);
+    assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
+    db.kvPut('payment-reports', stored.id, stored);
     const next = await post(base + '/plan', { ...key, id: first.json.id, source,
       prompt: 'Quero uma visão geral dos pagamentos, destaque onde o mesmo total esconde diferenças.' });
     assert.equal(next.status, 201);
     assert.deepEqual(next.json.revisions[1].spec, saved.spec);
+    assert.notEqual(next.json.revisions[1].intentDigest, saved.intentDigest);
     assert.equal((await post(path + '/export', key)).status, 409);
+    assert.equal((await post(path + '/documentation', key)).status, 409);
+  });
+
+  test('o aceite da tarefa depende dos artefatos da revisão autorizada da galeria', async (t) => {
+    const { Teams, validatePlan, readyTasks } = await import('../teams.ts');
+    const prompt = 'Compare todos os lotes de pagamentos.';
+    const plan = validatePlan({
+      roles: [{ id: 'autor', title: 'Autor', emoji: '', mission: '' }],
+      tasks: [
+        { id: 'T1', title: 'Entrega', role: 'autor', dependsOn: [], paymentAcceptance: prompt },
+        { id: 'T2', title: 'Revisão', role: 'autor', dependsOn: ['T1'] },
+      ],
+    }, prompt);
+    const runDir = mkdtempSync(join(TMP, 'aceite-'));
+    mkdirSync(join(runDir, 'reports'));
+    writeFileSync(join(runDir, 'reports', 'entrega.md'), '# Entrega sintética');
+    const team = { ...plan, id: 'aceite-galeria', phase: 'working', runDir, cwd: runDir, createdAt: Date.now(),
+      tasks: plan.tasks.map((task, index) => ({ ...task, status: index ? 'todo' : 'doing' })),
+      questions: [], agentKeys: { autor: 'autor-fixture' } };
+    db.kvPut('teams', team.id, team);
+    t.after(() => db.kvDelete('teams', team.id));
+    const teams = new Teams({ managed: new Map([['autor-fixture', { cwd: runDir }]]),
+      getAgent() {}, setProgress() {}, recordEvent() {} } as never);
+    const post = (path: string, body: object) => api(path, { method: 'POST', headers: auth(), body });
+    const base = '/api/payment-reports';
+    const requested = await post(base + '/plan', { source: 'synthetic', prompt });
+    const { id, revisions: [initial] } = requested.json;
+    const key = { version: initial.version, digest: initial.digest };
+    const done = (reportId = id) => teams.cli('autor-fixture', 'done', ['T1', '--report', 'reports/entrega.md', '--delivery', reportId]);
+    assert.match(await done(), /^erro:/);
+    assert.match(await teams.cli('autor-fixture', 'done', ['SYNTHESIS']), /^erro:/);
+    const report = base + '/' + id;
+    assert.equal((await post(report + '/run', key)).status, 200);
+    const exported = await post(report + '/export', key);
+    assert.equal(exported.status, 200);
+    assert.match(await done(), /^erro:/);
+    assert.equal((await post(report + '/documentation', key)).status, 200);
+    assert.match(await done(randomUUID()), /^erro:/);
+    const second = await post(base + '/plan', { source: 'synthetic', prompt: 'Mostre pagamentos do lote vazio.' });
+    const other = second.json;
+    const otherKey = { version: other.revisions[0].version, digest: other.revisions[0].digest };
+    const otherPath = base + '/' + other.id;
+    for (const step of ['run', 'export', 'documentation']) assert.equal((await post(otherPath + '/' + step, otherKey)).status, 200);
+    assert.match(await done(other.id), /^erro:/);
+    const openTeam = teams.list().find(item => item.id === team.id)!;
+    assert.deepEqual(readyTasks(openTeam), []);
+    assert.match(await done(), /^ok:/);
+    assert.deepEqual(readyTasks(openTeam).map(task => task.id), ['T2']);
+    assert.deepEqual(openTeam.tasks[0].acceptedPaymentDelivery, {
+      reportId: id, revision: initial.version, intentDigest: exported.json.delivery.intent.digest,
+      resultDigest: exported.json.delivery.evidence.resultDigest,
+    });
   });
 
   test('executa uma reserva anterior uma única vez e rejeita entrada que mudou após a autorização', async () => {

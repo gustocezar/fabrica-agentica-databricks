@@ -4,8 +4,8 @@ import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync } from 'node:fs';
-import { join, resolve, relative } from 'node:path';
+import { existsSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, statSync, lstatSync, realpathSync } from 'node:fs';
+import { dirname, join, resolve, relative } from 'node:path';
 import { kvAll, kvPut, kvDelete, kvGet, kvReplace } from './db.ts';
 import { HOME, ON_APPS } from './config.ts';
 import { cleanEnv, sendPrompt, sendKeys, killSession } from './tmux.ts';
@@ -18,6 +18,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { PAYMENT_SAMPLES, type PaymentPlanRequest, type PaymentPlanRevision, type PaymentSqlComparison, type Team, type TeamPlan, type TeamRole, type TeamTask, type Agent } from '../shared/types.ts';
 import { checkPaymentSample, PAYMENT_CONTRACT, paymentInputDigest } from './payment-check.ts';
 import { createPaymentSql, isPaymentSqlSample } from './payment-sql.ts';
+
+import { acceptedSyntheticPaymentDelivery } from './payment-report.ts';
 
 const execFileP = promisify(execFile);
 const PAYMENT_REQUESTS_NS = 'team-payment-requests';
@@ -122,6 +124,8 @@ export function validatePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
   for (const task of raw.tasks) {
     if (!task || typeof task.id !== 'string' || !task.id.trim() ||
         typeof task.title !== 'string' || (task.description !== undefined && typeof task.description !== 'string') ||
+        (task.paymentAcceptance !== undefined && (typeof task.paymentAcceptance !== 'string' ||
+          !task.paymentAcceptance.trim() || task.paymentAcceptance.length > 1600)) ||
         !strings(task.dependsOn) || typeof task.role !== 'string' || !task.role.trim()) {
       invalidPlan('identificador, papel ou dependências inválidas na tarefa');
     }
@@ -170,6 +174,7 @@ export function normalizePlan(raw: Partial<TeamPlan>, goal: string): TeamPlan {
     id: t.id || `T${i + 1}`,
     title: t.title || `Tarefa ${i + 1}`,
     description: t.description,
+    ...(t.paymentAcceptance?.trim() && { paymentAcceptance: t.paymentAcceptance.trim() }),
     role: roleIds.has(slug(t.role ?? '')) ? slug(t.role!) : roles[i % Math.max(roles.length, 1)]?.id ?? '',
     dependsOn: Array.isArray(t.dependsOn) ? t.dependsOn : [],
   }));
@@ -239,10 +244,14 @@ function teammateRules(team: Team, role: TeamRole, workdir: string): string {
 }
 
 function taskPrompt(team: Team, task: TeamTask, role: TeamRole): string {
+  const report = join(team.runDir, 'reports', `${role.id}-${task.id}.md`);
+  const gate = task.paymentAcceptance;
   return [
     `[Fábrica] Nova tarefa para você (${role.title}): ${task.id} · ${task.title}`,
     task.description ? `\n${task.description}` : '',
-    `\nQuando terminar: escreva o relatório em ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)} e rode \`fabrica done ${task.id} --report ${join(team.runDir, 'reports', `${role.id}-${task.id}.md`)}\`.`,
+    gate ? 'Aceite obrigatório na galeria de pagamentos sintéticos. Use o pedido exatamente como aprovado: ' + JSON.stringify(gate) : '',
+    gate ? 'Autorize e confira, gere o HTML e a evidência da entrega. Use o ID do relatório mostrado no Markdown.' : '',
+    `\nQuando terminar: escreva o relatório em ${report} e rode \`fabrica done ${task.id} --report ${JSON.stringify(report)}${gate ? ' --delivery <id-do-relatório>' : ''}\`.`,
     'Comece rodando `fabrica status working 5 "iniciando"`.',
   ].join('\n');
 }
@@ -543,6 +552,7 @@ export class Teams extends EventEmitter {
         const ri = args.indexOf('--report');
         const report = ri >= 0 ? args[ri + 1] : undefined;
         if (id === 'CHALLENGE') {
+          if (ctx.team.phase !== 'challenge') return 'erro: aguarde a rodada de desafio.';
           // Persistido no próprio time (kv): um restart do serviço não pode perder quem já concluiu.
           const doneSet = new Set(ctx.team.challengeDone ?? []);
           doneSet.add(ctx.role.id);
@@ -552,6 +562,8 @@ export class Teams extends EventEmitter {
           return 'ok: desafio registrado. Aguarde a síntese.';
         }
         if (id === 'SYNTHESIS') {
+          if (ctx.team.phase !== 'synthesis' || !ctx.team.tasks.every(task => task.status === 'done' &&
+            (!task.paymentAcceptance || task.acceptedPaymentDelivery))) return 'erro: aguarde a conclusão e o aceite das tarefas.';
           ctx.team.phase = 'done';
           ctx.team.synthesisPath = report ?? join(ctx.team.runDir, 'synthesis.md');
           this.save(ctx.team);
@@ -560,15 +572,39 @@ export class Teams extends EventEmitter {
         }
         const task = ctx.team.tasks.find((t) => t.id.toUpperCase() === id);
         if (!task) return `erro: tarefa "${args[0]}" não existe. Rode \`fabrica tasks\`.`;
+        if (task.role !== ctx.role.id) return 'erro: somente o papel responsável pode concluir esta tarefa.';
+        if (task.status === 'done') return `ok: ${task.id} já concluída.`;
+        if (ctx.team.phase !== 'working' || task.status !== 'doing') {
+          return 'erro: aguarde a atribuição da tarefa pela Fábrica.';
+        }
+        const deliveryIndex = args.indexOf('--delivery');
+        const deliveryId = deliveryIndex === -1 ? '' : args[deliveryIndex + 1] ?? '';
+        const delivery = task.paymentAcceptance && acceptedSyntheticPaymentDelivery(deliveryId, task.paymentAcceptance);
+        if (task.paymentAcceptance && !delivery) {
+          return 'erro: informe --delivery com o ID da revisão verificada do pedido aprovado, com HTML e documentação gerados.';
+        }
+        try {
+          if (!report) throw new Error();
+          const reports = join(realpathSync(ctx.team.runDir), 'reports');
+          const path = resolve(agent.cwd, report);
+          const info = lstatSync(path);
+          const canonical = realpathSync(path);
+          if (!info.isFile() || info.size === 0 || info.size > 200_000 ||
+              dirname(canonical) !== reports || !canonical.toLowerCase().endsWith('.md') ||
+              !readFileSync(canonical, 'utf8').trim()) throw new Error();
+          task.report = canonical;
+        } catch {
+          return 'erro: salve um relatório Markdown não vazio de até 200 KB na pasta reports do time e informe --report.';
+        }
         const now = Date.now();
         const liveAgent = this.store.getAgent(agentKey);
         const metrics = computeTaskMetrics(task, liveAgent, now);
+        if (delivery) task.acceptedPaymentDelivery = delivery;
         task.status = 'done';
         task.doneAt = now;
         if (metrics.costUSD !== undefined) task.costUSD = metrics.costUSD;
         if (metrics.toolCalls !== undefined) task.toolCalls = metrics.toolCalls;
         if (metrics.durationMs !== undefined) task.durationMs = metrics.durationMs;
-        if (report) task.report = resolve(agent.cwd, report);
         const traceId = this.onTaskFinished?.({ team: ctx.team, task, role: ctx.role, agentKey, agent: liveAgent, outcome: 'done' });
         if (traceId) task.traceId = traceId;
         this.store.setProgress(agentKey, 100, `${task.id} concluída`);

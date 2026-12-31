@@ -1,0 +1,9 @@
+{
+  "tabela": "Pagamentos",
+  "medida": "Valor Pago no Mês Anterior",
+  "dax": "CALCULATE([Valor Pago], PREVIOUSMONTH(Calendario[Data]))",
+  "formato": "\"R$ \"#,0.00",
+  "pagina": "pag",
+  "cartao": "pagamentosMesAnterior",
+  "posicao": {"x": 304, "y": 24, "width": 256, "height": 120}
+}

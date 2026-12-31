@@ -1,0 +1,88 @@
+trigger:
+  branches:
+    include:
+      - main
+
+# O gatilho YAML para PRs vale para GitHub. No Azure Repos, use Build validation.
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-24.04
+
+jobs:
+  - job: validar
+    displayName: Validar pagamentos sintéticos
+    timeoutInMinutes: 15
+    steps:
+      - checkout: self
+        clean: true
+        persistCredentials: false
+
+      - task: UseNode@1
+        inputs:
+          version: '24.x'
+
+      - task: UsePythonVersion@0
+        inputs:
+          versionSpec: '3.12'
+
+      - bash: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux
+          tmux -V
+          npm run bootstrap -- --with-browser-deps
+        displayName: Preparar dependências
+
+      - bash: npm run verify
+        displayName: Executar gates da fixture de pagamentos
+        env:
+          FABRICA_VERIFY_REQUIRE_TMUX: '1'
+
+      - bash: |
+          set -euo pipefail
+          echo '##vso[task.setvariable variable=syntheticManifestReady]false'
+          shopt -s nullglob
+          set -- .fabrica/evidencias/verify-*/manifesto.json
+          if (( $# == 0 )); then
+            echo 'Nenhum manifesto sintético foi gerado.' >&2
+            if [[ "${AGENT_JOBSTATUS:-}" == Failed ]]; then exit 0; fi
+            exit 1
+          fi
+          if (( $# != 1 )) || [[ ! -f "$1" || -L "$1" ]]; then
+            echo 'Esperado um único manifesto regular desta execução.' >&2
+            exit 1
+          fi
+          python3 - "$1" <<'PY_INNER'
+          import json
+          import os
+          import shutil
+          import sys
+          from pathlib import Path
+
+          source = Path(sys.argv[1])
+          manifest = json.loads(source.read_text(encoding="utf-8"))
+          external = manifest.get("verificacoesExternas")
+          if (manifest.get("fixture") != "power-bi-pagamentos"
+                  or manifest.get("revisao") != os.environ["BUILD_SOURCEVERSION"]
+                  or external != dict.fromkeys(
+                      ("unityCatalog", "powerBIOriginal", "perfisDeAcesso", "publicacao"), "pendente"
+                  )):
+              sys.exit("O manifesto não pertence ao teste sintético desta revisão.")
+
+          target = Path(os.environ["BUILD_ARTIFACTSTAGINGDIRECTORY"]) / "manifesto.json"
+          shutil.copyfile(source, target)
+          PY_INNER
+          echo '##vso[task.setvariable variable=syntheticManifestReady]true'
+        displayName: Selecionar manifesto sintético
+        condition: succeededOrFailed()
+
+      - task: PublishPipelineArtifact@1
+        displayName: Publicar apenas o manifesto sintético
+        condition: and(succeededOrFailed(), eq(variables['syntheticManifestReady'], 'true'))
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)/manifesto.json'
+          artifact: evidencias-pagamentos

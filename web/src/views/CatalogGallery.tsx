@@ -1,59 +1,119 @@
-import { useState } from 'react';
+import './catalog-gallery.css';
+
+import { useCallback, useMemo, useState } from 'react';
 import { catalogAppearance, catalogCharts, catalogLayouts, type CatalogAppearance, type CatalogLayout } from '../../../shared/catalog-gallery.ts';
 import type { CatalogComparisonRow, CatalogReportRow } from '../../../shared/payment-report.ts';
+import { CatalogChart } from './CatalogChart.tsx';
+import { CatalogPresentation } from './CatalogPresentation.tsx';
 
 const layouts = Object.entries(catalogLayouts) as [CatalogLayout, (typeof catalogLayouts)[CatalogLayout]][];
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
+const chartType = { bars: 'bar', dots: 'scatter', lines: 'line' } as const;
 const slides = ['Resumo', 'Gráfico', 'Dados'];
+const compact = (value: string | number) => {
+  if (typeof value === 'number') return format.format(value);
+  const [whole, fraction] = value.split('.');
+  return /^-?\d+$/.test(whole) ? (whole.startsWith('-') && BigInt(whole) === 0n ? '-0' : BigInt(whole).toLocaleString('pt-BR')) +
+    (fraction ? ',' + fraction : '') : value;
+};
 
-export function CatalogGallery({ rows, comparison, amountLabel, appearance, onAppearance }: {
+function decimalTotal(values: (string | number)[]) {
+  const decimals = values.map(String);
+  const scale = Math.max(0, ...decimals.map(value => value.split('.')[1]?.length ?? 0));
+  const units = decimals.reduce((total, value) => {
+    const [whole, fraction = ''] = value.replace(/^-/, '').split('.');
+    return total + (value.startsWith('-') ? -1n : 1n) * BigInt(whole + fraction.padEnd(scale, '0'));
+  }, 0n);
+  const sign = units < 0n ? '-' : '';
+  const digits = (units < 0n ? -units : units).toString().padStart(scale + 1, '0');
+  const fraction = scale ? digits.slice(-scale).replace(/0+$/, '') : '';
+  return sign + (scale ? digits.slice(0, -scale) : digits) + (fraction ? '.' + fraction : '');
+}
+
+export type GalleryData = {
   rows: CatalogReportRow[];
   comparison?: CatalogComparisonRow[];
   amountLabel: string;
-  appearance: CatalogAppearance;
-  onAppearance: (appearance: CatalogAppearance) => void;
-}) {
+  source?: { object?: string; statement?: string; baseline?: string; revision?: string; extractedAt?: number; period?: string; lineage?: string };
+  periodLabels?: [string, string];
+  amountOnly?: boolean;
+};
+
+export function CatalogGallery({ rows, comparison, amountLabel, appearance, onAppearance, source, periodLabels,
+  amountOnly }: GalleryData & { appearance: CatalogAppearance; onAppearance: (appearance: CatalogAppearance) => void }) {
   const [filter, setFilter] = useState('');
+  const [selected, setSelected] = useState('');
+  const [period, setPeriod] = useState('both');
   const [sort, setSort] = useState('size');
   const [slide, setSlide] = useState(0);
-  const { layout, chart, metric } = appearance;
-  const groups = comparison ?? rows.map((row) => ({ label: row.label, base: row, comparison: undefined, countChange: null, amountChange: null }));
-  const visible = groups.map((group, index) => ({ group, index }))
-    .filter(({ group }) => group.label.toLocaleLowerCase('pt-BR').includes(filter.trim().toLocaleLowerCase('pt-BR')))
-    .sort((a, b) => sort === 'name' ? a.group.label.localeCompare(b.group.label, 'pt-BR')
-      : (b.group.base?.count ?? 0) - (a.group.base?.count ?? 0));
-  const maximum = Math.max(1, ...visible.flatMap(({ group }) =>
-    [group.base, group.comparison].map((side) => Math.abs(Number(side?.[metric] ?? 0)))));
+  const { layout, chart } = appearance;
+  const metric = amountOnly ? 'amount' : appearance.metric;
+  const baseLabel = comparison ? periodLabels?.[0] ?? 'Base' : 'Dados';
+  const comparisonLabel = periodLabels?.[1] ?? 'Comparação';
+  const sides = useMemo(() => [
+    ...(period !== 'comparison' ? [{ key: 'base' as const, label: baseLabel }] : []),
+    ...(comparison && period !== 'base' ? [{ key: 'comparison' as const, label: comparisonLabel }] : []),
+  ], [period, comparison, baseLabel, comparisonLabel]);
+  const groups: CatalogComparisonRow[] = useMemo(() => comparison ?? rows.map((row) => ({
+    label: row.label, base: row, countChange: null, amountChange: null,
+  })), [comparison, rows]);
+  const visible = useMemo(() => groups.filter((group) => (!selected || selected === group.label) &&
+    group.label.toLocaleLowerCase('pt-BR').includes(filter.trim().toLocaleLowerCase('pt-BR')))
+    .sort((a, b) => sort === 'name' ? a.label.localeCompare(b.label, 'pt-BR')
+      : Number(b.base?.[metric] ?? b.comparison?.[metric] ?? 0) - Number(a.base?.[metric] ?? a.comparison?.[metric] ?? 0)),
+  [groups, selected, filter, sort, metric]);
   const measure = metric === 'count' ? 'Quantidade' : amountLabel;
   const update = (next: Partial<CatalogAppearance>) => onAppearance(catalogAppearance({ ...appearance, ...next }));
   const move = (step: number) => setSlide((current) => Math.max(0, Math.min(slides.length - 1, current + step)));
-  const name = comparison ? 'Base' : measure;
-  const value = (side?: CatalogReportRow, key = metric) => side ? format.format(Number(side[key])) : '—';
-  const leading = visible[0]?.group;
+  const pick = useCallback((index: number) => {
+    const label = visible[index]?.label;
+    if (label !== undefined) setSelected((value) => value === label ? '' : label);
+  }, [visible]);
+  const option = useMemo(() => ({
+    animation: false,
+    aria: { enabled: true, label: { description: measure + ' por grupo. Use o seletor de grupo para filtrar pelo teclado.' } },
+    tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
+    legend: { show: sides.length > 1, textStyle: { color: '#8295a8' } },
+    grid: { top: 36, left: 16, right: 16, bottom: 16, containLabel: true },
+    xAxis: { type: 'category', data: visible.map(({ label }) => label), axisLabel: { color: '#8295a8', width: 104, overflow: 'truncate' } },
+    yAxis: { type: 'value', axisLabel: { color: '#8295a8' } },
+    color: ['#5587cf', '#19a082'],
+    series: sides.map(({key, label}) => ({ name: label, type: chartType[chart], data: visible.map((row) => row[key] ? Number(row[key][metric]) : null) })),
+  }), [visible, metric, chart, measure, sides]);
+  const showCards = layout === 'executive' || layout === 'reconciliation' || layout === 'analysis' || layout === 'presentation' && slide === 0;
+  const showChart = layout !== 'lineage' && (layout !== 'presentation' || slide === 1);
+  const showTable = layout === 'analysis' || layout === 'reconciliation' || layout === 'presentation' && slide === 2;
+  const value = (row?: CatalogReportRow) => row ? compact(row[metric]) : '—';
+
   return (
     <section className="catalog-gallery" aria-label="Galeria de layouts">
       <h3>Galeria de layouts</h3>
       <div className="catalog-layouts">
         {layouts.map(([id, item]) => (
           <button type="button" className="btn" key={id} aria-pressed={layout === id} onClick={() => { update({ layout: id }); setSlide(0); }}>
-            <strong>{item.label}</strong>
-            <span>{item.detail}</span>
-            <small>{id === 'executive' ? visible.length + ' grupos'
-              : id === 'analysis' ? leading?.label ?? 'Sem grupos' : 'Resumo · Gráfico · Dados'}</small>
+            <strong>{item.label}</strong><span>{item.detail}</span>
           </button>
         ))}
       </div>
-      <div className="row wrap">
-        <label>Buscar grupo <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
-        <label>Métrica <select value={metric} onChange={(e) => update({ metric: e.target.value === 'amount' ? 'amount' : 'count' })}>
-          <option value="count">Quantidade</option><option value="amount">{amountLabel}</option>
+      <div className="row wrap catalog-controls">
+        <label>Buscar grupo <input type="search" value={filter} onChange={(e) => { setSelected(''); setFilter(e.target.value); }} /></label>
+        <label>Grupo <select value={selected} onChange={(e) => { setFilter(''); setSelected(e.target.value); }}>
+          <option value="">Todos os grupos</option>
+          {groups.map(({label}) => <option key={label}>{label}</option>)}
         </select></label>
-        <label>Gráfico <select value={chart} onChange={(e) => update({ chart: e.target.value === 'dots' ? 'dots' : 'bars' })}>
+        {comparison && <label>Período exibido <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <option value="both">Ambos os períodos</option><option value="base">{baseLabel}</option><option value="comparison">{comparisonLabel}</option>
+        </select></label>}
+        {!amountOnly && <label>Métrica <select value={metric} onChange={(e) => update({ metric: e.target.value === 'amount' ? 'amount' : 'count' })}>
+          <option value="count">Quantidade</option><option value="amount">{amountLabel}</option>
+        </select></label>}
+        <label>Gráfico <select value={chart} onChange={(e) => update(catalogAppearance({ ...appearance, chart: e.target.value }))}>
           {Object.entries(catalogCharts).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select></label>
         <label>Ordenar por <select value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="size">Quantidade {comparison ? 'na base' : ''}</option><option value="name">Nome do grupo</option>
+          <option value="size">Valor da métrica</option><option value="name">Nome do grupo</option>
         </select></label>
+        {(selected || filter || period !== 'both') && <button type="button" className="btn" onClick={() => { setSelected(''); setFilter(''); setPeriod('both'); }}>Limpar filtros</button>}
       </div>
       {layout === 'presentation' && <nav className="row wrap" aria-label="Slides" onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -65,46 +125,56 @@ export function CatalogGallery({ rows, comparison, amountLabel, appearance, onAp
         <span aria-live="polite">{slide + 1} / {slides.length} · {slides[slide]}</span>
         <button type="button" className="btn" onClick={() => move(1)} disabled={slide === slides.length - 1}>Próximo</button>
       </nav>}
+      {layout === 'presentation' && slide === 0 && visible.length > 0 &&
+        <CatalogPresentation key={metric + ':' + period + ':' + selected + ':' + filter}
+          groups={period === 'comparison' ? visible.map(group => ({ ...group, base: group.comparison, countChange: null, amountChange: null })) : visible}
+          compared={!!comparison && sides.length === 2} labels={[sides[0].label, comparisonLabel]}
+          metric={metric} unit={measure} source={source} />}
       {visible.length === 0 ? <p role="status">Nenhum grupo corresponde à seleção.</p> : <>
-        {(layout === 'executive' || (layout === 'presentation' && slide === 0)) && <dl className="catalog-layouts">
-          <div><dt>Grupos visíveis</dt><dd>{format.format(visible.length)}</dd></div>
-          <div><dt>{comparison ? 'Registros na base' : 'Registros nos grupos'}</dt>
-            <dd>{visible.reduce((total, { group }) => total + BigInt(group.base?.count ?? 0), 0n).toLocaleString('pt-BR')}</dd></div>
-          {comparison && <div><dt>Registros na comparação</dt>
-            <dd>{visible.reduce((total, { group }) => total + BigInt(group.comparison?.count ?? 0), 0n).toLocaleString('pt-BR')}</dd></div>}
+        {showCards && <dl className="catalog-layouts" aria-label="Indicadores filtrados" aria-live="polite">
+          <div><dt>Grupos visíveis</dt><dd>{visible.length}</dd></div>
+          {sides.map(({key, label}) => {
+            const side = visible.flatMap(group => group[key] ? [group[key]] : []);
+            const detail = !side.length ? '—' : amountOnly ? value(side[0])
+              : compact(decimalTotal(side.map((row) => row[metric])));
+            return <div key={key}><dt>{measure} · {label}</dt><dd>{detail}</dd></div>;
+          })}
         </dl>}
-        {(layout !== 'presentation' || slide === 1) && <section aria-label="Visualização por grupo">
+        {showChart && <section aria-label="Visualização por grupo">
           <h4>{measure} por grupo</h4>
-          <p className="muted small">O gráfico usa a magnitude dos valores. Os rótulos mantêm o sinal.</p>
-          <ul className="catalog-chart">
-            {visible.map(({ group, index }) => <li key={index}>
-              <strong>{group.label}</strong>
-              {([[name, group.base], ...(comparison ? [['Comparação', group.comparison]] : [])] as [string, CatalogReportRow | undefined][]).map(([label, side], i) =>
-                <div className="catalog-point-row" key={label}>
-                  <span>{label}</span>
-                  <div className="catalog-track" aria-hidden="true">
-                    {side && <span className={chart} data-series={i}
-                      style={{ '--position': (100 * Math.abs(Number(side[metric])) / maximum) + '%' } as React.CSSProperties} />}
-                  </div>
-                  <span>{value(side)}</span>
-                </div>)}
-            </li>)}
-          </ul>
+          <p className="muted small">Clique no gráfico ou use o seletor de grupo para filtrar os outros visuais.</p>
+          <CatalogChart option={option} onGroup={pick} />
         </section>}
-        {(layout === 'analysis' || (layout === 'presentation' && slide === 2)) && <section aria-label="Dados por grupo">
-          {comparison && <p className="muted small">A variação usa o valor absoluto da base. Com base zero ou grupo omitido, fica indisponível.</p>}
-          <div style={{ overflowX: 'auto' }}><table className="table">
-            <caption>{comparison ? measure + ' e variação por grupo' : 'Totais por grupo'}</caption>
-            <thead><tr><th scope="col">Grupo</th><th scope="col">{comparison ? 'Base' : 'Quantidade'}</th>
-              <th scope="col">{comparison ? 'Comparação' : amountLabel}</th>{comparison && <th scope="col">Variação</th>}</tr></thead>
-            <tbody>{visible.map(({ group, index }) => {
-              const change = metric === 'count' ? group.countChange : group.amountChange;
-              return <tr key={index}><th scope="row">{group.label}</th>
-                <td>{value(group.base, comparison ? metric : 'count')}</td>
-                <td>{comparison ? value(group.comparison) : value(group.base, 'amount')}</td>
-                {comparison && <td>{change === null ? 'Indisponível' : format.format(change) + '%'}</td>}</tr>;
+        {showTable && <section aria-label="Dados por grupo">
+          {layout === 'reconciliation' && !comparison && <p role="status">Selecione dois períodos para comparar.</p>}
+          <div className="catalog-table"><table className="table">
+            <caption>{measure} por grupo</caption>
+            <thead><tr><th scope="col">Grupo</th>{sides.map(({key,label}) => <th scope="col" key={key}>{comparison ? label : measure}</th>)}
+              {!comparison && !amountOnly && <th scope="col">{metric === 'count' ? amountLabel : 'Quantidade'}</th>}
+              {layout === 'reconciliation' && sides.length === 2 && <th scope="col">Diferença</th>}
+              {comparison && sides.length === 2 && <th scope="col">Variação</th>}</tr></thead>
+            <tbody>{visible.map((row) => {
+              const change = metric === 'count' ? row.countChange : row.amountChange;
+              return <tr key={row.label}><th scope="row"><button type="button" className="btn" onClick={() => setSelected(selected === row.label ? '' : row.label)}>{row.label}</button></th>
+                {sides.map(({key}) => <td key={key}>{value(row[key])}</td>)}
+                {!comparison && !amountOnly && <td>{row.base ? compact(row.base[metric === 'count' ? 'amount' : 'count']) : '—'}</td>}
+                {layout === 'reconciliation' && sides.length === 2 && <td>{row.base && row.comparison ?
+                  compact(decimalTotal([row.comparison[metric], String(row.base[metric]).startsWith('-')
+                    ? String(row.base[metric]).slice(1) : '-' + row.base[metric]])) : '—'}</td>}
+                {comparison && sides.length === 2 && <td>{change == null ? 'Indisponível' : format.format(change) + '%'}</td>}
+              </tr>;
             })}</tbody>
           </table></div>
+        </section>}
+        {layout === 'lineage' && <section aria-label="Linhagem e evidências">
+          <h4>Linhagem e evidências</h4>
+          <dl>{Object.entries({ Fonte: source?.object, Consulta: source?.statement, Linhagem: source?.lineage, Baseline: source?.baseline, Revisão: source?.revision, Recorte: source?.period, Extração: source?.extractedAt ? new Date(source.extractedAt).toLocaleString('pt-BR') : undefined })
+            .map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text ?? 'Evidência indisponível'}</dd></div>)}</dl>
+          <ol className="catalog-lineage" aria-label="Fluxo da evidência">
+            <li>Fonte registrada</li><li>Consulta ou snapshot</li><li>Grupos exibidos</li>
+          </ol>
+          <p className="muted small">A consulta identifica o agregado exibido. A linhagem de coluna exige evidência do catálogo.</p>
+          <ul>{visible.map(({label}) => <li key={label}>{label}</li>)}</ul>
         </section>}
       </>}
     </section>

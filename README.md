@@ -2,9 +2,26 @@
 
 Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
 
-[Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Apresentação offline](docs/apresentacao-v1.html) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
+[Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
 
-A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A versão publicada no GitHub é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A última versão estável é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A candidata publicada é a [v0.2.1-rc.1](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.1-rc.1). O piloto local de Power BI e o aceite vinculado às tarefas de agentes estão no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+
+Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
+
+Para reproduzir a suíte sintética em um container sem rede externa durante o teste, consulte o [roteiro Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker).
+
+## Apresentações
+
+| Público | Formatos |
+| --- | --- |
+| Liderança e áreas de negócio | [Apresentação executiva animada](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx). Nove slides sobre a jornada, o objetivo de cada módulo, os ganhos esperados e como medi-los em um piloto sintético. |
+| Time técnico e de homologação | [Apresentação técnica offline](docs/apresentacao-v1.html) · [PowerPoint técnico editável](docs/apresentacao-v1.pptx). Dezessete slides com arquitetura, comandos, critérios de aceite e resultados esperados. |
+
+## Executar a candidata de testes
+
+Abra `Iniciar-Fabrica.command` no macOS, `Iniciar-Fabrica.cmd` no Windows ou rode `npm run iniciar`. Use Node.js 24 LTS com npm e Python 3.10+ com SQLite. O inicializador instala as dependências, compila a interface e abre o endereço local. Se a porta padrão estiver ocupada, o painel usa outra disponível no loopback.
+
+Para testar sem configurar um warehouse, abra **Times → Importar Power BI → Testar com pagamentos**. O exemplo sintético permite homologar dois recortes, reiniciar o painel e retomar o recorte divergente. Saiba como reproduzir no [playbook Power BI](docs/homologacao-power-bi.md#homologar-dois-recortes-pelo-painel).
 
 ## Fluxo do projeto
 
@@ -14,20 +31,59 @@ flowchart LR
     E -->|Agentes| A["Painel · Agentes e Times"]
     A --> P["Revisar plano, permissões e limites"]
     P --> G["Claude Code e Unity AI Gateway"]
-    G --> R["Resultados e evidências do time"]
+    G --> R["Relatório Markdown da tarefa"]
+    R -->|Tarefa com aceite de pagamentos| AC
+    R -->|Demais tarefas| DEP["Liberar tarefas dependentes"]
     E -->|Relatórios| D["Galeria · pedido em texto"]
     T["Microsoft Teams · em validação"] --> C["Cartão com link e pedido cifrado"]
     C --> D
     D --> V["Revisar fonte, métricas e períodos"]
     V --> H{"Autorizar consulta?"}
     H -->|Sim| S["SQL Warehouse · Unity Catalog"]
-    H -->|Não| V
+    H -->|Revisar| V
+    H -->|Pagamentos sintéticos| Q
     S --> Q["Revisão verificada"]
     Q --> W["Dashboard React"]
     Q --> O["HTML offline com filtros e slides"]
+    Q --> MD["Evidência Markdown da entrega"]
+    O --> AC{"Revisão e artefatos conferidos?"}
+    MD --> AC
+    AC -->|Sim| DEP
+    AC -->|Pendente| PEND["Corrigir a pendência de aceite"]
+    E -->|Importar Power BI| I["Painel local · link, PBIP, PBIX, PBIT, TMDL ou ZIP de TMDL"]
+    I --> M["Inventário e baseline"]
+    I -->|PBIX ou PBIT compatível| Z["Extrair PBIR e converter para TMDL"]
+    Z --> B
+    I -->|Extração parcial| EVID["ZIP de definições e manifesto de lacunas"]
+    M --> K["Conferir medida e fonte autorizada"]
+    K --> X["Unity Catalog · coluna, histórico e soma"]
+    X --> F["Matriz de fidelidade e aceite por recorte"]
+    F --> GEN["Paridade sintética · Power BI, SQL e Genie"]
+    E -->|Evoluir Power BI| B["PBIP completo + especificação JSON"]
+    B --> J["Cópia local · medida TMDL e cartão opcional"]
+    J --> L["ZIP do PBIP, diff e patch de reversão"]
+    L --> N["Revisão e homologação no Power BI"]
 ```
 
 Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
+
+## Aceite da entrega dos agentes
+
+No painel local, configure o pedido exato em **Aceite de pagamentos sintéticos** no plano da tarefa. Depois de verificar a revisão na galeria, gere o HTML e a evidência Markdown. O agente associa a entrega com `fabrica done ID --report caminho.md --delivery ID_DO_RELATORIO`. A Fábrica confere a revisão e os artefatos antes de liberar as tarefas dependentes. O mesmo fluxo passou com Codex CLI e Copilot Chat em modo Agente no VS Code. [Roteiro e comparação](docs/playbook-v1.md#comparação-com-o-copilot-chat-no-vs-code)
+
+## Homologar uma migração Power BI
+
+Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58), abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. O assessment gera uma baseline exportável com os totais, a cobertura e as lacunas do inventário. Em **Pasta de relatórios**, analise formatos mistos, incluindo projetos PBIP, e compare as versões sugeridas sem fundir suas baselines. [Importar uma pasta](docs/homologacao-power-bi.md#importar-uma-pasta-e-comparar-versões) Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
+
+O assessment propõe melhorias de performance, governança, ontologia e segurança e compara amostras de execução e abertura por versão. A verificação cruza candidatos do Power Query M com as fontes autorizadas e registra a coluna, o histórico de linhagem encontrado e a leitura da soma com a identidade do warehouse. A matriz reúne o SQL do cartão AI/BI, a prévia React e a captura HTML opcional. O ensaio local compara dois recortes sintéticos de pagamentos e valida a retomada seletiva. A renderização do cartão AI/BI e a equivalência de permissões com perfis distintos permanecem em homologação.
+
+[Roteiro de homologação](docs/homologacao-power-bi.md#validar-uma-medida-no-unity-catalog-pelo-painel) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md#matriz-por-medida-no-painel) · [Opções de migração e entrega](docs/alternativas-power-bi.md)
+
+## Alterar um PBIP por código
+
+Em **Times → Importar Power BI → Extrair e preparar PBIP**, selecione um PBIX ou PBIT. Com PBIR aprimorado e um modelo convertível em TMDL, o painel gera a cópia editável e preserva páginas, visuais e recursos. Quando a entrada é parcial, o ZIP inclui as definições disponíveis e explica as lacunas. [Configurar a extração](docs/homologacao-power-bi.md#extrair-definições-a-partir-de-um-pbix-ou-pbit)
+
+Use o PBIP completo e uma especificação JSON para adicionar uma medida DAX. Um cartão novo exige página e posição explícitas. A Fábrica entrega a cópia, o diff e o patch de reversão. A homologação de DAX, do cartão e das quatro rotas com Genie nos serviços reais segue pendente. [Comando e exemplo](docs/matriz-fidelidade-power-bi.md#alterar-um-pbip-completo-em-uma-cópia-local)
 
 ## O que é
 

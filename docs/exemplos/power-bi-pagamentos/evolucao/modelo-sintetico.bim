@@ -1,0 +1,37 @@
+{
+  "name": "Pagamentos sintéticos",
+  "compatibilityLevel": 1600,
+  "model": {
+    "name": "Model",
+    "culture": "pt-BR",
+    "sourceQueryCulture": "pt-BR",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "tables": [
+      {
+        "name": "Pagamentos",
+        "columns": [
+          {"name": "data", "dataType": "dateTime", "sourceColumn": "data", "summarizeBy": "none"},
+          {"name": "valor", "dataType": "decimal", "sourceColumn": "valor", "summarizeBy": "none"}
+        ],
+        "measures": [
+          {"name": "Valor Pago", "expression": "SUM(Pagamentos[valor])", "formatString": "\"R$ \"#,0.00"}
+        ],
+        "partitions": [
+          {"name": "Janeiro", "mode": "import", "source": {"type": "m", "expression": "#table(type table [data = date, valor = number], {{#date(2026, 1, 10), 12}, {#date(2026, 1, 21), 8}})"}},
+          {"name": "Fevereiro", "mode": "import", "source": {"type": "m", "expression": "#table(type table [data = date, valor = number], {{#date(2026, 2, 3), 15}, {#date(2026, 2, 15), 5}, {#date(2026, 2, 24), 5.05}})"}}
+        ]
+      },
+      {
+        "name": "Calendario",
+        "dataCategory": "Time",
+        "columns": [{"name": "Data", "dataType": "dateTime", "sourceColumn": "Data", "isKey": true, "summarizeBy": "none"}],
+        "partitions": [
+          {"name": "Calendario", "mode": "import", "source": {"type": "m", "expression": "let Dias = List.Dates(#date(2025, 12, 1), 90, #duration(1, 0, 0, 0)) in Table.FromColumns({Dias}, type table [Data = date])"}}
+        ]
+      }
+    ],
+    "relationships": [
+      {"name": "66d6e04f-8a5b-4e12-8ce7-8dace25f216f", "fromTable": "Pagamentos", "fromColumn": "data", "toTable": "Calendario", "toColumn": "Data"}
+    ]
+  }
+}

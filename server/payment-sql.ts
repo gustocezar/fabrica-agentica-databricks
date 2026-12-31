@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PAYMENT_SQL_SAMPLES, type PaymentEvidence, type PaymentSqlComparison, type PaymentSqlSample, type PaymentSqlTarget } from '../shared/types.ts';
 
@@ -54,9 +54,10 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
   const host = env.FABRICA_PILOTO_SQL_HOST?.trim().replace(/\/$/, '');
   const warehouseId = env.FABRICA_PILOTO_SQL_WAREHOUSE?.trim();
   const token = env.FABRICA_PILOTO_SQL_TOKEN?.trim();
-  if (!host || !/^https:\/\/[a-z0-9-]+\.cloud\.databricks\.com$/.test(host) ||
+  if (!host || !/^https:\/\/[a-z0-9-]+\.(?:cloud\.databricks\.com|azuredatabricks\.net|gcp\.databricks\.com)$/.test(host) ||
       !warehouseId || !/^[a-zA-Z0-9_-]{1,64}$/.test(warehouseId) || !token) return undefined;
   const target: PaymentSqlTarget = { host, warehouseId };
+  const checkpointScope = createHmac('sha256', token).update(JSON.stringify(target)).digest('hex');
   const example = readFileSync(new URL('../docs/exemplos/pagamentos.sql', import.meta.url), 'utf8');
   const query = `SELECT * FROM (\n${example.trim().replace(/;$/, '')}\n) AS pagamentos WHERE lote = :lote ORDER BY pagamento_id`;
   const queryDigest = createHash('sha256').update(query).digest('hex');
@@ -137,5 +138,14 @@ export function createPaymentSql(env: NodeJS.ProcessEnv = process.env, transport
     return execute(query.statement, query.parameters, comparison ? ['periodo', ...names] : names, comparison ? 100 : 50, statementId);
   }
 
-  return { target, queryDigest, check, reportDigest, checkReport, runCatalog };
+  async function runPowerBI(statement: string, parameters: Parameter[], names: string[], rowLimit: number) {
+    let outcome = await execute(statement, parameters, names, rowLimit);
+    for (let attempt = 0; attempt < 3 && outcome.status === 'pendente' && outcome.statementId; attempt += 1) {
+      await new Promise((done) => setTimeout(done, 1000));
+      outcome = await execute(statement, parameters, names, rowLimit, outcome.statementId);
+    }
+    return outcome;
+  }
+
+  return { target, queryDigest, check, reportDigest, checkReport, runCatalog, runPowerBI, checkpointScope };
 }

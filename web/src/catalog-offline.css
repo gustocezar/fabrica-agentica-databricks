@@ -1,0 +1,18 @@
+:root { font-family: system-ui, sans-serif; color: #18283e; background: #f5f7fa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1220px; margin: auto; padding: clamp(16px, 4vw, 40px); }
+h1, h3, h4, p { margin-block: .65em; }
+button, input, select { font: inherit; padding: 7px 10px; border: 1px solid #a4b1c2; color: inherit; background: white; border-radius: 6px; }
+button { cursor: pointer; }
+button[aria-pressed=true] { outline: 2px solid #285da3; }
+label { display: flex; align-items: center; gap: 6px; }
+.row, .catalog-layouts { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.catalog-layouts span { display: block; font-size: .88em; }
+.catalog-layouts div, section[aria-label="Visualização por grupo"], section[aria-label="Dados por grupo"], section[aria-label="Linhagem e evidências"] { background: white; border: 1px solid #dce3ee; border-radius: 8px; padding: 10px 16px; }
+dd { margin-inline-start: 0; overflow-wrap: anywhere; font-weight: 600; }
+dt { color: #435975; }
+p[role=status] { background: #e8eff8; padding: 9px 12px; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+th, td { padding: 8px; border-bottom: 1px solid #dce3ee; }
+caption { text-align: left; padding: 6px; }

@@ -1,6 +1,6 @@
 {
   "name": "fabrica-agentica",
-  "version": "0.2.0",
+  "version": "0.2.1-rc.1",
   "private": true,
   "description": "Painel local para monitorar, criar e orquestrar agentes Claude Code no Mac",
   "type": "module",
@@ -8,6 +8,11 @@
     "node": ">=23.6"
   },
   "scripts": {
+    "bootstrap": "node scripts/harness.mjs bootstrap",
+    "doctor": "node scripts/harness.mjs doctor",
+    "verify": "node scripts/harness.mjs verify",
+    "verify:powerbi-dax": "node scripts/verificar-dax-sintetico.ts",
+    "iniciar": "node scripts/harness.mjs iniciar",
     "start": "node server/main.ts",
     "dev": "node --watch server/main.ts",
     "dev:web": "vite --config web/vite.config.ts",
@@ -21,12 +26,16 @@
     "mac:status": "zsh scripts/mac.sh status",
     "mac:restart": "zsh scripts/mac.sh restart",
     "mac:logs": "zsh scripts/mac.sh logs",
-    "mac:uninstall": "zsh scripts/mac.sh uninstall"
+    "mac:uninstall": "zsh scripts/mac.sh uninstall",
+    "homologar": "node scripts/homologar-power-bi.ts",
+    "exportar-galeria": "node scripts/exportar-galeria-power-bi.ts",
+    "verify:genie": "node scripts/verificar-paridade-genie.ts"
   },
   "dependencies": {
     "@lydell/node-pty": "1.2.0-beta.18",
     "@xterm/addon-serialize": "0.14.0",
     "@xterm/headless": "6.0.0",
+    "echarts": "6.1.0",
     "pg": "8.23.1",
     "ws": "^8.18.0"
   },
@@ -39,6 +48,7 @@
     "@vitejs/plugin-react": "^5.0.0",
     "@xterm/addon-fit": "^0.10.0",
     "@xterm/xterm": "^5.5.0",
+    "playwright": "1.66.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.6.0",

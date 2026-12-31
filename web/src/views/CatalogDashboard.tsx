@@ -3,12 +3,13 @@ import type { CatalogComparisonRow, CatalogReportPeriod, CatalogReportRow, Catal
 import { CatalogGallery } from './CatalogGallery.tsx';
 import type { CatalogAppearance } from '../../../shared/catalog-gallery.ts';
 
-export function CatalogDashboard({ spec, rows, comparison, busy, updatedAt, refresh, appearance, onAppearance }: {
+export function CatalogDashboard({ spec, rows, comparison, busy, updatedAt, refresh, appearance, onAppearance, source }: {
   spec: CatalogReportSpec;
   rows: CatalogReportRow[];
   comparison?: CatalogComparisonRow[];
   busy: boolean;
   updatedAt?: number;
+  source?: { statement?: string; revision?: string };
   appearance: CatalogAppearance;
   onAppearance: (value: CatalogAppearance) => void;
   refresh: (range?: CatalogReportPeriod, comparison?: CatalogReportPeriod) => void;
@@ -45,7 +46,8 @@ export function CatalogDashboard({ spec, rows, comparison, busy, updatedAt, refr
           <span className="muted small">Autoriza uma nova consulta ao warehouse com as datas selecionadas.</span>
         </div>
       </div>
-      <CatalogGallery rows={rows} comparison={comparison} amountLabel={spec.amount.label} appearance={appearance} onAppearance={onAppearance} />
+      <CatalogGallery source={{ object: spec.table, ...source, period: spec.period }}
+        periodLabels={spec.comparisonRange ? [spec.period, spec.comparisonRange.from + ' a ' + spec.comparisonRange.to] : undefined} rows={rows} comparison={comparison} amountLabel={spec.amount.label} appearance={appearance} onAppearance={onAppearance} />
     </section>
   );
 }

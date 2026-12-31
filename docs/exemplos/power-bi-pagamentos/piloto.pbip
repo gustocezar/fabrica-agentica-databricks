@@ -1,0 +1,10 @@
+{
+  "artifacts": [
+    {
+      "report": {
+        "path": "piloto.Report"
+      }
+    }
+  ],
+  "version": "1.0"
+}
