@@ -660,7 +660,8 @@ export function TeamsView({ onOpen, creating, setCreating }: { onOpen: (key: str
       {!creating && !onApps() && paymentReportsOpen && <PaymentReports />}
       {!creating && !teams.length && !paymentPlansOpen && !paymentReportsOpen && !powerBIOpen && (
         <div className="empty big">
-          Nenhum time ainda. Clique em <b>＋ Novo time</b>, descreva a tarefa e a Fábrica monta um time com um agente por papel.
+          <p>Nenhum time ainda. Use <b>＋ Novo time</b> para organizar uma tarefa com agentes.</p>
+          {!onApps() && <p>Para experimentar a homologação local, abra <b>Importar Power BI</b> e escolha <b>Testar com pagamentos</b>.</p>}
         </div>
       )}
       {teams.map((t) => (
