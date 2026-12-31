@@ -137,12 +137,33 @@ export interface TeamRole {
 
 export type TaskStatus = 'todo' | 'doing' | 'done' | 'blocked';
 
+export interface TaskVerification {
+  path: string;
+  sha256: string;
+}
+
+export interface TaskSubmission {
+  id: string;
+  commit: string;
+}
+
+export interface TaskEvidence {
+  attemptId: string;
+  contractDigest: string;
+  submission: TaskSubmission;
+  checkedAt: number;
+  result: 'passed' | 'missing' | 'failed' | 'stale' | 'unavailable';
+}
+
 export interface TeamTask {
   id: string;
   title: string;
   description?: string;
   role: string;
   dependsOn: string[];
+  verification?: TaskVerification;
+  verificationAttempt?: { id: string; contractDigest: string; submission?: TaskSubmission };
+  evidence?: TaskEvidence[];
   status: TaskStatus;
   assignedAt?: number;
   doneAt?: number;
@@ -180,7 +201,7 @@ export interface TeamPlan {
   name: string;
   goal: string;
   roles: TeamRole[];
-  tasks: Omit<TeamTask, 'status'>[];
+  tasks: Omit<TeamTask, 'status' | 'verificationAttempt' | 'evidence'>[];
   outOfScope: string[];
   acceptance: string[];
 }

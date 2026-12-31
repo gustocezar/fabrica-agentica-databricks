@@ -3,7 +3,9 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Agent, Team, TeamTask } from '../../shared/types.ts';
@@ -17,7 +19,8 @@ const db = await import('../db.ts');
 db.getDb(join(HOME_F, 'fabrica.db'));
 
 const { Residente } = await import('../residente.ts');
-const { computeTaskMetrics, effectiveTeamLimit, formatTaskHandoff, teamSpendUSD, Teams } = await import('../teams.ts');
+const { computeTaskMetrics, effectiveTeamLimit, formatTaskHandoff, readyTasks, teamSpendUSD, Teams, validatePlan } = await import('../teams.ts');
+const { taskContractDigest } = await import('../task-evidence.ts');
 const { computeAlerts } = await import('../alerts.ts');
 const { Scheduler, ScheduleError } = await import('../scheduler.ts');
 const { applyLine, totalWithCarry } = await import('../transcripts.ts');
@@ -40,6 +43,102 @@ class FakeStore extends EventEmitter {
   setProgress(): void {}
   nudge(): void {}
 }
+
+test('um commit verificado aceita uma tarefa uma vez e só então libera a dependência', async (t) => {
+  const store = new FakeStore();
+  const cwd = mkdtempSync(join(TMP, 'evidence-'));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '--quiet', '-m', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '--quiet');
+  writeFileSync(join(cwd, 'README.md'), 'fixture');
+  const absent = commit();
+  const roles = ['dev', 'qa'].map((id) => ({ id, title: id, mission: '', emoji: '' }));
+  const verification = { path: 'resultado.txt', sha256: createHash('sha256').update('correto\n').digest('hex') };
+  const contract = { id: 'T1', title: 'Gerar relatório', role: 'dev', dependsOn: [], verification };
+  assert.throws(() => validatePlan({ roles, tasks: [{ ...contract, verification: { ...verification, path: '../resultado.txt' } }] }, ''), { status: 400 });
+  assert.throws(() => validatePlan({ roles, tasks: [{ ...contract, verification: { ...verification, sha256: 'xyz' } }] }, ''), { status: 400 });
+  const attempt = { id: randomUUID(), contractDigest: taskContractDigest(contract) };
+  const team: Team = {
+    id: 'tm-evidence', name: 'evidence', goal: 'verificar', cwd, runDir: cwd, createdAt: Date.now(), phase: 'working',
+    roles, tasks: [
+      { ...contract, status: 'doing', assignedAt: Date.now(), verificationAttempt: attempt },
+      { id: 'T2', title: 'Consumir relatório', role: 'qa', dependsOn: ['T1'], status: 'todo' },
+    ], agentKeys: { dev: 'dev-evidence', qa: 'qa-evidence' }, outOfScope: [], acceptance: [], questions: [],
+    options: { challenge: false, worktrees: true, permissionMode: 'plan' },
+  };
+  store.managed.set(team.agentKeys.dev, { name: 'dev', cwd });
+  store.managed.set(team.agentKeys.qa, { name: 'qa', cwd });
+  db.kvPut('teams', team.id, team);
+  t.after(() => db.kvDelete('teams', team.id));
+  let teams = new Teams(store as never);
+  const getTeam = () => teams.list().find((item) => item.id === team.id)!;
+  const task = () => getTeam().tasks[0];
+  type Handler = Parameters<Parameters<typeof teams.registerRoutes>[0]>[2];
+  const verify = async (attemptId: string, submissionId: string) => {
+    let handler: Handler | undefined;
+    let receipt: unknown;
+    class TestError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+    teams.registerRoutes((method, path, fn) => {
+      if (method === 'POST' && path.endsWith('/verify')) handler = fn;
+    }, {
+      HttpError: TestError,
+      json: (_response, _status, body) => { receipt = body; },
+      readBody: async <T>() => ({ attemptId, submissionId }) as T,
+    });
+    assert.ok(handler);
+    await handler({} as never, {} as never, [team.id, 'T1'], new URL('http://localhost'));
+    return receipt as { result: string };
+  };
+  const submit = (sha: string) => teams.cli(team.agentKeys.dev, 'done', ['T1', '--attempt', attempt.id, '--commit', sha]);
+  const currentSubmission = () => task().verificationAttempt?.submission?.id ?? assert.fail('envio ausente');
+  assert.match(await teams.cli(team.agentKeys.qa, 'done', ['T1']), /outro papel/);
+  assert.match(await teams.cli(team.agentKeys.qa, 'done', ['T2']), /não foi atribuída/);
+  assert.match(await teams.cli(team.agentKeys.dev, 'done', ['SYNTHESIS']), /aguarde o aceite/);
+  assert.match(await teams.cli(team.agentKeys.dev, 'done', ['T1', '--attempt', 'antiga', '--commit', absent]), /^erro:/);
+  assert.deepEqual(readyTasks(getTeam()), []);
+
+  assert.match(await submit(absent), /enviado/);
+  const first = currentSubmission();
+  assert.match(await submit(absent), /já aguarda/);
+  await assert.rejects(verify('antiga', first), { status: 409 });
+  // A entrega pendente sobrevive à recriação do serviço.
+  teams = new Teams(store as never);
+  assert.equal((await verify(attempt.id, first)).result, 'missing');
+  assert.deepEqual(readyTasks(getTeam()), []);
+
+  writeFileSync(join(cwd, 'resultado.txt'), 'incorreto\n');
+  assert.match(await submit(commit()), /enviado/);
+  assert.equal((await verify(attempt.id, currentSubmission())).result, 'failed');
+  assert.deepEqual(readyTasks(getTeam()), []);
+
+  writeFileSync(join(cwd, 'resultado.txt'), 'correto\n');
+  assert.match(await submit(commit()), /enviado/);
+  const stale = currentSubmission();
+  writeFileSync(join(cwd, 'README.md'), 'outro commit');
+  const head = commit();
+  assert.equal((await verify(attempt.id, stale)).result, 'stale');
+  assert.deepEqual(readyTasks(getTeam()), []);
+
+  assert.match(await submit(head), /enviado/);
+  const last = currentSubmission();
+  await assert.rejects(verify(attempt.id, stale), { status: 409 });
+  let finishes = 0;
+  teams.onTaskFinished = () => { finishes++; return undefined; };
+  const accepted = await verify(attempt.id, last);
+  assert.equal(accepted.result, 'passed');
+  assert.deepEqual(await verify(attempt.id, last), accepted);
+  assert.equal(finishes, 1);
+  assert.deepEqual(readyTasks(getTeam()).map((item) => item.id), ['T2']);
+  teams = new Teams(store as never);
+  assert.deepEqual(task().evidence?.map((item) => item.result), ['missing', 'failed', 'stale', 'passed']);
+  assert.deepEqual(readyTasks(getTeam()).map((item) => item.id), ['T2']);
+  task().verification = { ...verification, sha256: '0'.repeat(64) };
+  assert.deepEqual(readyTasks(getTeam()), []);
+});
 
 test('o repasse automático usa apenas referências do plano, resultado e métricas', () => {
   const task: TeamTask = {

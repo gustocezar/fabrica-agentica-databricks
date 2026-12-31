@@ -95,6 +95,14 @@ As etapas são `verificar`, `lakebase`, `arquivos`, `skills`, `job`, `pacote`, `
 - O resumo opcional do Residente envia ao modelo métricas, horários e categorias de eventos e avisos. Cada agente recebe um número dentro do resumo.
 - Na revisão e na síntese, os repasses automáticos usam referências de tarefas, estado e métricas. Durante o desafio, `fabrica review` registra um parecer por tarefa e por revisor. A síntese recebe a contagem de pareceres de cada tarefa. Os relatórios de tarefa seguem disponíveis pelo painel do time.
 
+## Verificar entregas dos Times
+
+Na revisão do plano, abra **Verificação de entrega** em uma tarefa e informe o caminho relativo à raiz do Git e o SHA-256 esperado do arquivo. Escolha a raiz do repositório como pasta de trabalho. O verificador lê arquivos regulares de até 1 MiB no commit informado.
+
+O agente registra o commit com o comando que recebe na tarefa. No painel do time, **Verificar entrega** confere a tentativa, o contrato e o conteúdo do arquivo no commit atual da worktree. Um envio ausente, divergente ou desatualizado mantém as dependências pendentes. Um novo envio pode ser verificado após a correção. O histórico guarda os resultados por commit, tentativa e contrato.
+
+O critério fica fixo no plano lançado. Para testar outro critério, lance um plano novo. A ação do painel usa a credencial da instância local.
+
 ## Testar
 
 A CI roda em Linux com Node 24 e tmux. Em um checkout limpo, com essas duas dependências disponíveis, reproduza as verificações com:
