@@ -6,6 +6,18 @@ import { assessmentTotal, comparePowerBIBaselines, readPowerBIBaseline,
 
 type Props = { baseline: PowerBIBaseline; previous?: PowerBIBaseline; baixar: (name: string, data: string, type: string) => void };
 
+const provenanceLabels = {
+  arquivo: 'Arquivo recebido',
+  'definicoes-pbip': 'Definições PBIP recebidas',
+  inventario: 'Inventário observado',
+};
+
+function Provenance({ provenance }: { provenance: PowerBIBaseline['proveniencia'] }) {
+  return provenance
+    ? <p>{provenanceLabels[provenance.tipo]} · SHA-256 <code style={{ overflowWrap: 'anywhere' }}>{provenance.sha256}</code></p>
+    : null;
+}
+
 export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
   const [reference, setReference] = useState<PowerBIBaseline | undefined>(previous);
   const [benchmarks, setBenchmarks] = useState<Sample[]>(baseline.benchmarks ?? []);
@@ -32,6 +44,7 @@ export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
   return <section aria-label="Assessment e baseline Power BI">
     <h3>Assessment e baseline</h3>
     <p>{baseline.origem} · {new Date(baseline.criadoEm).toLocaleString('pt-BR')}</p>
+    <Provenance provenance={baseline.proveniencia} />
     <p>Os totais representam as definições encontradas. A cobertura parcial indica que o formato ou o leitor pode omitir itens.</p>
     <div className="payment-table-scroll"><table className="table payment-evidence-table">
       <thead><tr><th>Indicador do inventário</th><th>Quantidade</th><th>Cobertura</th><th>Itens</th></tr></thead>
@@ -68,6 +81,7 @@ export function PowerBIAssessment({ baseline, previous, baixar }: Props) {
     {reference && comparison && <>
       <h4>Matriz de evolução do inventário</h4>
       <p>Referência {reference.origem} · {new Date(reference.criadoEm).toLocaleString('pt-BR')}</p>
+      <Provenance provenance={reference.proveniencia} />
       <div className="payment-table-scroll"><table className="table payment-evidence-table">
         <thead><tr><th>Indicador</th><th>Antes</th><th>Agora</th><th>Novos</th><th>Não encontrados</th><th>Alterados</th><th>Cobertura</th></tr></thead>
         <tbody>{comparison.map((row) => <tr key={row.id}>

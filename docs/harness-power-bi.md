@@ -131,6 +131,17 @@ O plano usa `versao: 1`, `baseline`, `relatorio` e `casos`. Cada caso informa `i
 
 A entrada de evidências é uma lista com `chave`, `linhagem` (identificador da evidência de origem), `consulta: { id, valor }` e `referencia: { evidencia, valor }`. Envie os valores como texto decimal na unidade do caso. É possível registrar cada grupo de evidência em execuções sucessivas. A retomada só reaproveita registros que tenham a mesma chave. Se a baseline mudar, abra uma nova pasta. Se uma interrupção abrupta deixar a pasta vazia `.homologacao-lock`, confirme que a execução encerrou antes de removê-la.
 
+### Vincular a evidência a um visual
+
+Use `versao: 2` no plano para vincular cada caso ao arquivo de baseline e ao visual original. Preencha `baseline` com o ID exportado, `baselineSha256` com o SHA-256 dos bytes de `baseline-power-bi.json` e `pagina` e `visual` em cada caso. Os dois IDs vêm da chave de um item da seção `visuais` no JSON. O hash do JSON identifica a baseline salva. O campo `proveniencia.sha256` do assessment identifica a entrada ou o inventário observado.
+
+```bash
+npm run homologar -- PLANO.json PASTA_LOCAL --baseline baseline-power-bi.json
+npm run homologar -- PLANO.json PASTA_LOCAL EVIDENCIAS.json --baseline baseline-power-bi.json
+```
+
+Cada observação copia do manifesto a `chave`, o `baselineSha256`, a `pagina` e o `visual` do caso. Acrescente as referências de linhagem, consulta e observação original. Uma diferença no hash, na página ou no visual impede o reaproveitamento. Use uma pasta nova para outra baseline. Planos existentes em `versao: 1` continuam aceitos no fluxo legado.
+
 A matriz distingue pendência, divergência e homologação. `dados-homologados.json` registra os estados dos casos e inclui o valor apenas nos casos homologados. Use esse arquivo como entrada da próxima etapa de geração de dashboards depois de confirmar a regra de distribuição do recorte.
 
 ## Galeria HTML e React
@@ -144,7 +155,7 @@ npm run build
 npm run exportar-galeria -- /pasta-privada/evidencias/manifesto.json /pasta-privada/exportacoes "Nome da medida" "Recorte base" "Recorte comparado"
 ```
 
-Crie a pasta pai da saída antes de rodar. O exportador exige dois recortes homologados e a mesma definição, fonte, unidade, identidade e atualização. Verifique se a exportação do recorte é permitida. A saída fora do Git contém `painel-offline.html` e o build estático em `react/`. No ambiente local, abra o HTML no navegador. Para servir o React, entre na pasta `react`, rode `python3 -m http.server 0 --bind 127.0.0.1` e abra a porta informada. A opção Linhagem exibe as referências registradas na consulta e no manifesto.
+Crie a pasta pai da saída antes de rodar. O exportador exige dois recortes homologados e a mesma definição, fonte, unidade, identidade e atualização. Em manifestos da versão 2, exige também a mesma baseline, página e visual. Verifique se a exportação do recorte é permitida. A saída fora do Git contém `painel-offline.html` e o build estático em `react/`. No ambiente local, abra o HTML no navegador. Para servir o React, entre na pasta `react`, rode `python3 -m http.server 0 --bind 127.0.0.1` e abra a porta informada. A opção Linhagem exibe as referências registradas na consulta e no manifesto.
 
 O gate de homologação do `npm run verify` exercita os quatro modelos, a apresentação e os filtros de grupo e período no React e no HTML offline com pagamentos sintéticos. A rota de catálogo usa respostas simuladas do warehouse nesse teste.
 
