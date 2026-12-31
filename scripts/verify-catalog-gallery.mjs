@@ -32,13 +32,19 @@ async function inspectGallery(gallery) {
   await chart.waitFor({ state: 'visible' });
   await layout('Operacional').click();
   assert.equal(await table.getByRole('row').count(), 4);
-  // Synthetic fixture: the blue series draws the two base bars in SVG.
-  const bar = chart.locator('path[fill="#5587cf"]').first();
+  // Synthetic fixture: the base series draws two bars in SVG.
+  const bar = chart.locator('path[fill="#375bd2"]').first();
   await bar.click();
   assert.equal(await gallery.getByLabel(/^Grupo/).inputValue(), 'A');
   assert.equal(await table.getByRole('row').count(), 2);
   assert.match(await table.innerText(), /12,00.*15,00.*25%/s);
   assert.match(await gallery.getByRole('definition').first().innerText(), /1/);
+  await gallery.getByLabel('Gráfico').selectOption('ranking');
+  await chart.locator('path[fill="#375bd2"]').first().waitFor({ state: 'visible' });
+  assert.equal(await gallery.getByLabel(/^Grupo/).inputValue(), 'A');
+  await gallery.getByLabel('Gráfico').selectOption('lines');
+  await chart.waitFor({ state: 'visible' });
+  await gallery.getByLabel('Gráfico').selectOption('bars');
   await layout('Reconciliação').click();
   await gallery.getByLabel('Período exibido').selectOption('comparison');
   assert.match(await table.innerText(), /15,00/);
@@ -65,9 +71,9 @@ async function inspectGallery(gallery) {
 }
 
 export async function verifyCatalogGallery(browser, address, output) {
-  const react = await browser.newPage();
+  const react = await browser.newPage({ reducedMotion: 'reduce' });
   const file = join(output, 'galeria-pagamentos.html');
-  const context = await browser.newContext({ offline: true });
+  const context = await browser.newContext({ offline: true, reducedMotion: 'reduce' });
   try {
     react.setDefaultTimeout(8000);
     await react.route('**/api/payment-reports/**', async (route) => {
@@ -93,6 +99,7 @@ export async function verifyCatalogGallery(browser, address, output) {
     await (await download).saveAs(file);
     // Reopen with the metric and layout serialized by the real server renderer.
     const offline = await context.newPage();
+    await offline.setViewportSize({ width: 390, height: 844 });
     offline.setDefaultTimeout(8000);
     const requests = [];
     const errors = [];

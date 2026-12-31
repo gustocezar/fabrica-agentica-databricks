@@ -6,7 +6,7 @@ export const catalogLayouts = {
   presentation: { label: 'Apresentação', detail: 'Resumo, gráfico e dados em slides' },
 } as const;
 
-export const catalogCharts = { bars: 'Barras', dots: 'Pontos', lines: 'Linhas' } as const;
+export const catalogCharts = { bars: 'Colunas', ranking: 'Barras horizontais', dots: 'Pontos', lines: 'Linhas com área' } as const;
 export type CatalogLayout = keyof typeof catalogLayouts;
 export type CatalogChart = keyof typeof catalogCharts;
 export interface CatalogAppearance {
