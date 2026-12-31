@@ -1,5 +1,5 @@
 import { powerBIFolderLimit, powerBIProjectLimit, powerBIProjectMetadata, safePowerBIPath } from '../shared/power-bi-folder.ts';
-import { assessPowerBI } from '../shared/power-bi-assessment.ts';
+import { assessPowerBI, type PowerBIProvenance } from '../shared/power-bi-assessment.ts';
 import { queryPowerBIReference } from './power-bi-reference.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { catalogSources, readPeriod } from './catalog-report.ts';
@@ -84,14 +84,15 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
   const assessments = new Map<string, Assessment>();
   const sources = catalogSources();
 
-  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string, origin?: string) {
+  function remember(inventory: PowerBIInventory, demo: boolean, link: boolean, source: string, origin?: string, inputHash?: PowerBIProvenance) {
     const timestamp = Date.now();
     for (const [key, entry] of assessments) if (entry.expires <= timestamp) assessments.delete(key);
     if (assessments.size >= powerBIFolderLimit) assessments.delete(assessments.keys().next().value!);
     const id = randomUUID();
     // Only keep the model fields used to validate a measure, not all of the report layouts from a batch.
     assessments.set(id, { source: { ...inventory, paginas: [], linhagem_visual: [], marcadores: [] }, expires: timestamp + 30 * 60 * 1000, signature: digest([inventory, origin]) });
-    const baseline = assessPowerBI(inventory, id, source, new Date(timestamp).toISOString());
+    const baseline = assessPowerBI(inventory, id, source, new Date(timestamp).toISOString(),
+      inputHash ?? { tipo: 'inventario', sha256: digest(inventory) });
     return { id, baseline, referenciaAutomatica: !!(inventory.origem_remota && process.env.FABRICA_POWERBI_QUERY_TOKEN), ...powerBIAnalysis(inventory, demo, link) };
   }
   let active = false;
@@ -339,7 +340,7 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
 
   route('POST', base + '/arquivo', async (req, res) => {
     const result = await uploaded(req, ['pbix', 'pbit', 'tmdl', 'zip'], async (path, type, fingerprint) =>
-      remember(await inventory(path), false, false, type.toUpperCase(), fingerprint));
+      remember(await inventory(path), false, false, type.toUpperCase(), fingerprint, { tipo: 'arquivo', sha256: fingerprint }));
     json(res, 200, result);
   });
 
@@ -382,7 +383,9 @@ export function registerPowerBIImport(route: Route, { json, readBody, HttpError 
         await mkdir(dirname(destination), { recursive: true });
         await writeFile(destination, content, { mode: 0o600, flag: 'wx' });
       }
-      return remember(await inventory(join(folder, entrada)), false, false, 'PBIP', digest([entrada, [...files.keys()].sort().map(path => [path, files.get(path)])]));
+      const fingerprint = digest([entrada, [...files.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)]);
+      return remember(await inventory(join(folder, entrada)), false, false, 'PBIP', fingerprint,
+        { tipo: 'definicoes-pbip', sha256: fingerprint });
     });
     json(res, 200, result);
   });

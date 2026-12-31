@@ -127,9 +127,12 @@ export async function verifyPayments({ gate, output, env, root, command, port })
       await panel.getByText('Visão executiva', { exact: true }).waitFor();
       await panel.getByText('Reconciliação', { exact: true }).waitFor();
       const bytes = await download(panel, 'Baixar baseline Power BI', baselinePath);
-      const { versao, secoes, lacunas } = JSON.parse(bytes);
+      const { versao, secoes, lacunas, proveniencia } = JSON.parse(bytes);
       const counts = Object.fromEntries(secoes.map(({ id, itens }) => [id, itens.length]));
       assert.equal(versao, 1);
+      assert.equal(proveniencia.tipo, 'inventario');
+      assert.match(proveniencia.sha256, /^[a-f0-9]{64}$/);
+      await panel.getByText(proveniencia.sha256, { exact: true }).waitFor();
       assert.equal(counts.paginas, 1);
       assert.equal(counts.visuais, 1);
       assert.ok(secoes.find(({ id }) => id === 'medidas').itens.some(({ descricao }) => descricao.includes('Valor Pago')));
@@ -159,6 +162,15 @@ export async function verifyPayments({ gate, output, env, root, command, port })
         `    z.writestr("Report/Layout", '{"sections":[]}')`,
         '    z.writestr("DataModel", "cache-sintetico-que-deve-ser-omitido")',
       ].join('\n'), source, fixture], env);
+      const sourceBytes = await readFile(source);
+      const bootstrap = await panel.request.get(address + '/api/bootstrap');
+      assert.ok(bootstrap.ok());
+      const { token } = await bootstrap.json();
+      const imported = await panel.request.post(address + '/api/power-bi/arquivo', {
+        data: sourceBytes, headers: { 'Content-Type': 'application/vnd.fabrica.pbix', 'X-Fabrica-Token': token },
+      });
+      assert.equal(imported.status(), 200);
+      assert.deepEqual((await imported.json()).baseline.proveniencia, { tipo: 'arquivo', sha256: sha256(sourceBytes) });
       await panel.getByLabel('Arquivo PBIX, PBIT, TMDL ou ZIP de TMDL').setInputFiles(source);
       await download(panel, 'Extrair e preparar PBIP', archive);
       await command(env.FABRICA_POWERBI_PYTHON, ['-c', [

@@ -6,11 +6,13 @@ export type AssessmentRule = { tipo: string; tabela?: string | null; nome: strin
 type Item = { chave: string; descricao: string; assinatura?: string; quantidade?: number };
 type Coverage = 'declarado' | 'parcial' | 'indisponivel';
 type Section = { id: string; titulo: string; cobertura: Coverage; itens: Item[] };
+export type PowerBIProvenance = { tipo: 'arquivo' | 'definicoes-pbip' | 'inventario'; sha256: string };
 export type PowerBIBaseline = {
   versao: 1;
   id: string;
   criadoEm: string;
   origem: string;
+  proveniencia?: PowerBIProvenance;
   secoes: Section[];
   lacunas: string[];
   propostas?: PowerBIOpportunity[];
@@ -26,7 +28,8 @@ function section(id: string, title: string, items: Item[] | undefined, coverage:
     itens: (items ?? []).toSorted((a, b) => a.chave < b.chave ? -1 : a.chave > b.chave ? 1 : 0) };
 }
 
-export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: string, criadoEm: string): PowerBIBaseline {
+export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: string, criadoEm: string,
+  proveniencia?: PowerBIProvenance): PowerBIBaseline {
   const model = inventory.modelo;
   const allPages = (inventory.layout_disponivel ?? inventory.paginas.length > 0) ? inventory.paginas : undefined;
   const modelCoverage = model?.cobertura_regras === 'parcial' ? 'parcial' : 'declarado';
@@ -80,7 +83,7 @@ export function assessPowerBI(inventory: PowerBIInventory, id: string, origem: s
       item([l.pagina, l.visual, l.tabela, l.campo, l.tipo], l.visual + ' → ' + l.tabela + '[' + l.campo + ']')) : undefined, 'parcial'),
     section('marcadores', 'Marcadores', allPages ? inventory.marcadores.map((b) => item([b], b)) : undefined, 'parcial'),
   ];
-  return { versao: 1, id, criadoEm, origem, secoes: sections, lacunas: inventory.lacunas, propostas: planPowerBIOpportunities(inventory) };
+  return { versao: 1, id, criadoEm, origem, ...(proveniencia && { proveniencia }), secoes: sections, lacunas: inventory.lacunas, propostas: planPowerBIOpportunities(inventory) };
 }
 
 export function assessmentTotal(section?: Section) {
@@ -111,6 +114,9 @@ export function readPowerBIBaseline(value: unknown): PowerBIBaseline | undefined
   const v = value as PowerBIBaseline;
   if (v.benchmarks !== undefined && (!Array.isArray(v.benchmarks) || v.benchmarks.length > 100 ||
       !v.benchmarks.every(readPowerBIBenchmark))) return;
+  const provenance = v.proveniencia;
+  if (provenance !== undefined && (!provenance || !['arquivo', 'definicoes-pbip', 'inventario'].includes(provenance.tipo) ||
+      typeof provenance.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(provenance.sha256))) return;
   const text = (input: unknown) => typeof input === 'string';
   if (v.versao !== 1 || !text(v.id) || !text(v.origem) || !text(v.criadoEm) ||
       !Array.isArray(v.lacunas) || !v.lacunas.every(text) || !Array.isArray(v.secoes) || v.secoes.length > 30 ||

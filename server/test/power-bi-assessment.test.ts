@@ -51,3 +51,10 @@ test('detecta mudança de definição com mesmos totais e omite deltas para seç
     novos: [], naoEncontrados: [], alterados: [],
   });
 });
+
+test('lê a proveniência de baselines novas e rejeita uma impressão digital inválida', () => {
+  const proveniencia = { tipo: 'arquivo', sha256: '0'.repeat(64) } as const;
+  const baseline = assessPowerBI(inventory(), 'a', 'PBIT', '2026-12-17T15:00:00Z', proveniencia);
+  assert.deepEqual(readPowerBIBaseline(JSON.parse(JSON.stringify(baseline)))?.proveniencia, proveniencia);
+  assert.equal(readPowerBIBaseline({ ...baseline, proveniencia: { ...proveniencia, sha256: 'invalido' } }), undefined);
+});
