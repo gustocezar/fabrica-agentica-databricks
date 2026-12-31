@@ -10,6 +10,10 @@ Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`
 
 Para reproduzir a suíte sintética em um container sem rede externa durante o teste, consulte o [roteiro Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker).
 
+## Migrar e homologar com Copilot CLI
+
+Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar o ambiente, validar cada visual contra a origem e acompanhar os critérios da versão madura.
+
 ## Apresentações
 
 | Público | Formatos |
