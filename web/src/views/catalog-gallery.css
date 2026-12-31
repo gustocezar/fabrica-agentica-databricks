@@ -1,4 +1,18 @@
-.catalog-echarts { width: 100%; min-height: 320px; height: 34vh; }
+.catalog-gallery { min-width: 0; }
+.catalog-gallery .catalog-chart-panel {
+  min-width: 0;
+  padding: clamp(12px, 2vw, 24px);
+  border: 1px solid #ccd9eb;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #fff, #f3f7fd);
+  color: #172c49;
+}
+.catalog-chart-panel h4 { margin: 0 0 6px; font-size: clamp(1rem, 2vw, 1.35rem); }
+.catalog-chart-panel .muted { color: #43546d; }
+.catalog-chart-panel p { margin: 0 0 14px; }
+.catalog-echarts { width: 100%; height: clamp(300px, 42vh, 470px); }
+.catalog-controls label { flex-wrap: wrap; min-width: 0; }
+.catalog-controls input, .catalog-controls select { max-width: 100%; }
 .catalog-table { overflow-x: auto; }
 .catalog-controls { margin: 14px 0; }
 .catalog-lineage { display: flex; flex-wrap: wrap; gap: 24px; padding-inline-start: 24px; }

@@ -8,7 +8,7 @@ import { CatalogPresentation } from './CatalogPresentation.tsx';
 
 const layouts = Object.entries(catalogLayouts) as [CatalogLayout, (typeof catalogLayouts)[CatalogLayout]][];
 const format = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
-const chartType = { bars: 'bar', dots: 'scatter', lines: 'line' } as const;
+const chartType = { bars: 'bar', ranking: 'bar', dots: 'scatter', lines: 'line' } as const;
 const slides = ['Resumo', 'Gráfico', 'Dados'];
 const compact = (value: string | number) => {
   if (typeof value === 'number') return format.format(value);
@@ -69,17 +69,44 @@ export function CatalogGallery({ rows, comparison, amountLabel, appearance, onAp
     const label = visible[index]?.label;
     if (label !== undefined) setSelected((value) => value === label ? '' : label);
   }, [visible]);
-  const option = useMemo(() => ({
-    animation: false,
-    aria: { enabled: true, label: { description: measure + ' por grupo. Use o seletor de grupo para filtrar pelo teclado.' } },
-    tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
-    legend: { show: sides.length > 1, textStyle: { color: '#8295a8' } },
-    grid: { top: 36, left: 16, right: 16, bottom: 16, containLabel: true },
-    xAxis: { type: 'category', data: visible.map(({ label }) => label), axisLabel: { color: '#8295a8', width: 104, overflow: 'truncate' } },
-    yAxis: { type: 'value', axisLabel: { color: '#8295a8' } },
-    color: ['#5587cf', '#19a082'],
-    series: sides.map(({key, label}) => ({ name: label, type: chartType[chart], data: visible.map((row) => row[key] ? Number(row[key][metric]) : null) })),
-  }), [visible, metric, chart, measure, sides]);
+  const option = useMemo(() => {
+    const horizontal = chart === 'ranking';
+    const zoom = visible.length > 8;
+    const category = {
+      type: 'category', data: visible.map(({ label }) => label), inverse: horizontal,
+      axisLine: { lineStyle: { color: '#a7b6cb' } }, axisTick: { show: false },
+      axisLabel: { color: '#43546d', width: 92, overflow: 'truncate' },
+    };
+    const numeric = {
+      type: 'value', axisLabel: { color: '#43546d', formatter: (value: number) => format.format(value) },
+      splitLine: { lineStyle: { color: '#e0e8f3', type: 'dashed' } },
+    };
+    return {
+      animationDuration: 420,
+      aria: { enabled: true, label: { description: measure + ' por grupo. Use o seletor de grupo para filtrar pelo teclado.' } },
+      tooltip: { trigger: 'axis', renderMode: 'richText', confine: true, backgroundColor: '#172c49',
+        textStyle: { color: '#fff' }, borderWidth: 0, axisPointer: { type: chartType[chart] === 'bar' ? 'shadow' : 'line' },
+        valueFormatter: (value: unknown) => typeof value === 'number' ? format.format(value) : 'Sem valor' },
+      legend: { show: sides.length > 1, type: 'scroll', top: 0, textStyle: { color: '#354b68' } },
+      grid: { top: sides.length > 1 ? 44 : 16, left: horizontal ? 104 : 60,
+        right: horizontal && zoom ? 42 : 20, bottom: !horizontal && zoom ? 72 : 44 },
+      xAxis: horizontal ? numeric : category,
+      yAxis: horizontal ? category : numeric,
+      dataZoom: zoom ? [{ type: 'slider', ...(horizontal
+        ? { yAxisIndex: 0, right: 0, top: 46, bottom: 44, width: 18 }
+        : { xAxisIndex: 0, bottom: 4, height: 20 }), startValue: 0, endValue: 7,
+        showDetail: false, brushSelect: false, fillerColor: 'rgba(68,104,225,.18)' }] : [],
+      color: ['#375bd2', '#087e76'],
+      series: sides.map(({ key, label }) => ({
+        name: label, type: chartType[chart], emphasis: { focus: 'series' },
+        ...(chartType[chart] === 'bar' && { barMaxWidth: 34 }),
+        ...(chart === 'lines' && { symbol: 'circle', symbolSize: 9, lineStyle: { width: 3 },
+          areaStyle: sides.length === 1 ? { opacity: 0.16 } : undefined }),
+        ...(chart === 'dots' && { symbolSize: 13 }),
+        data: visible.map((row) => row[key] ? Number(row[key][metric]) : null),
+      })),
+    };
+  }, [visible, metric, chart, measure, sides]);
   const showCards = layout === 'executive' || layout === 'reconciliation' || layout === 'analysis' || layout === 'presentation' && slide === 0;
   const showChart = layout !== 'lineage' && (layout !== 'presentation' || slide === 1);
   const showTable = layout === 'analysis' || layout === 'reconciliation' || layout === 'presentation' && slide === 2;
@@ -140,9 +167,9 @@ export function CatalogGallery({ rows, comparison, amountLabel, appearance, onAp
             return <div key={key}><dt>{measure} · {label}</dt><dd>{detail}</dd></div>;
           })}
         </dl>}
-        {showChart && <section aria-label="Visualização por grupo">
+        {showChart && <section className="catalog-chart-panel" aria-label="Visualização por grupo">
           <h4>{measure} por grupo</h4>
-          <p className="muted small">Clique no gráfico ou use o seletor de grupo para filtrar os outros visuais.</p>
+          <p className="muted small">Clique no gráfico ou use o seletor de grupo para filtrar os outros visuais.{visible.length > 8 && ' Use o controle de zoom para explorar todos os grupos.'}</p>
           <CatalogChart option={option} onGroup={pick} />
         </section>}
         {showTable && <section aria-label="Dados por grupo">
