@@ -16,6 +16,10 @@ npm run verify
 
 Compare a raiz e o remoto com o clone esperado antes de escrever. Use um checkout separado se houver mudanças locais. Registre o commit testado. O `verify` deve aprovar os dez gates sintéticos. Se falhar, registre o primeiro gate que falhou, corrija-o e repita. Use apenas os exemplos rastreados no repositório. A suíte preserva as verificações externas como pendentes.
 
+- Na primeira instalação, o Chromium pode levar vários minutos para baixar. Aguarde o processo do bootstrap sair antes de rodar o doctor. Se o download falhar, confira o acesso ao CDN do Playwright e repita o bootstrap depois de resolver o bloqueio.
+- Se a porta padrão estiver ocupada, use outra porta autorizada em `FABRICA_PORT` antes de repetir o doctor e iniciar o painel. No ambiente de terminal, confirme também a presença de tmux. Sem ele, os testes locais que dependem de tmux ficam pulados, mesmo quando os gates sintéticos passam.
+- No manifesto recém-gerado em `.fabrica/evidencias/verify-*/manifesto.json`, confira `revisao`, `fixture: "power-bi-pagamentos"` e os estados dos dez gates. Em `gates.homologacaoLocal.resultado.doisRecortes`, verifique que houve reinício e que a retomada marcou `reutilizado: true` só no primeiro recorte. O arquivo local `homologacao-dois-recortes.json` registra os valores homologados.
+
 No Windows, abra `Iniciar-Fabrica.cmd` ou rode `npm run iniciar`. No macOS, abra `Iniciar-Fabrica.command`. Em **Times → Importar Power BI → Testar com pagamentos**, valide janeiro e fevereiro. O esperado é **R$ 20,00** e **R$ 25,05**. Informe **R$ 25,04** como referência de fevereiro para testar a divergência. Corrija a referência, confirme novamente e retome. Janeiro deve conservar sua evidência. [Instalação e CI](harness-power-bi.md#bootstrap-local-copilot-e-ci)
 
 ## 2. Instalar só o que a entrada exige
