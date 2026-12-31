@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { normalizePowerBIReviewValue, type PowerBIAnalysis, type PowerBIReviewReceipt } from '../../../shared/power-bi-migration.ts';
 import { api } from '../api.ts';
 
@@ -25,6 +25,10 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
   baixar: (name: string, data: string, type: string) => void;
 }) {
   const demo = !!analysis.exemplo;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (demo) heading.current?.focus();
+  }, [demo]);
   const measures = analysis.inventario.modelo?.referencias_dax.flatMap((item, index) =>
     item.soma ? [{ ...item, index }] : []) ?? [];
   const [medida, setMedida] = useState(demo && measures.length ? String(measures[0].index) : '');
@@ -91,9 +95,17 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
     }
   }
 
-  return <section aria-label="Homologar dois recortes" className="form">
-    <h3>Homologar dois recortes</h3>
-    {demo ? <p>Exemplo local com pagamentos sintéticos de janeiro e fevereiro de 2026.</p> :
+  function display(value: string | null | undefined) {
+    if (value === null) return 'Em branco';
+    if (value === undefined) return '—';
+    if (!demo) return value;
+    const [whole, fraction = ''] = value.split('.');
+    return 'R$ ' + whole + ',' + fraction.padEnd(2, '0');
+  }
+
+  return <section aria-label="Homologar dois recortes" className="form power-bi-periods">
+    <h3 ref={heading} tabIndex={-1}>Homologar dois recortes</h3>
+    {demo ? <p>As datas e os valores esperados de janeiro e fevereiro de 2026 já estão preenchidos. Confira os dados do exemplo para iniciar a validação.</p> :
       <p>Use uma fonte autorizada com chave de data configurada. Informe a referência do Power BI para cada intervalo inclusivo.</p>}
     {(!measures.length || (!demo && !sources.length)) && <p>Para executar, o relatório precisa de uma soma simples e o warehouse de uma fonte autorizada com chave de data.</p>}
     {restored && <p role="status">Plano local recuperado. Confira o contexto e retome a homologação.</p>}
@@ -120,8 +132,9 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
         <label><input type="checkbox" checked={period.referencia === null}
           onChange={event => edit(index, 'referencia', event.target.checked ? null : '')} /> A referência do Power BI está em branco</label>
       </fieldset>)}
-      <label><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setResult(undefined); }} />
-        Confirmo o mapeamento da medida e a equivalência de filtros, unidade, identidade e atualização em cada recorte.</label>
+      <label className="period-confirmation"><input type="checkbox" checked={confirmed} onChange={event => { setConfirmed(event.target.checked); setResult(undefined); }} />
+        {demo ? 'Conferi os períodos e os valores esperados do exemplo.'
+          : 'Confirmo o mapeamento da medida e a equivalência de filtros, unidade, identidade e atualização em cada recorte.'}</label>
       <button type="button" className="btn primary" disabled={!valid || !confirmed || !medida || (!demo && !tabela)}
         onClick={() => void compare(started)}>{started ? 'Retomar homologação' : 'Validar os dois recortes'}</button>
       {started && <button type="button" className="btn" disabled={!valid || !confirmed || !medida || (!demo && !tabela)}
@@ -133,10 +146,10 @@ export function PowerBITwoPeriods({ analysis, baixar }: {
       <p role="status">{result.homologado ? 'Dois recortes homologados.' : 'Homologação pendente. Revise os recortes sem aprovação.'}</p>
       <div className="payment-table-scroll">
         <table className="table" aria-label="Matriz dos dois recortes">
-          <thead><tr><th>Recorte</th><th>Power BI</th><th>Valor consultado</th><th>Estado</th><th>Evidência</th></tr></thead>
+          <thead><tr><th>Recorte</th><th>{demo ? 'Valor esperado' : 'Referência do Power BI'}</th><th>{demo ? 'Valor calculado' : 'Valor consultado'}</th><th>Estado</th><th>Evidência</th></tr></thead>
           <tbody>{result.recortes.map((item, index) => <tr key={index}>
             <th scope="row">{names[index]} · {item.from} a {item.to}</th>
-            <td>{item.referencia ?? 'Em branco'}</td><td>{item.valor === null ? 'Em branco' : item.valor ?? '—'}</td><td>{item.estado}</td>
+            <td>{display(item.referencia)}</td><td>{display(item.valor)}</td><td>{item.estado}</td>
             <td>{item.linhagem}{item.reutilizado && <div>Evidência reaproveitada</div>}{item.execucao && <div>Consulta · {item.execucao}</div>}
               {item.diagnostico && <div>{item.diagnostico.acao}</div>}</td>
           </tr>)}</tbody>

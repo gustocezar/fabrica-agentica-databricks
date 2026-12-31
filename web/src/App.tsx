@@ -160,8 +160,8 @@ export function App() {
           </span>
         </div>
         {navItems().map((n) => (
-          <button key={n.id} className={`nav ${view === n.id ? 'on' : ''}`} onClick={() => setView(n.id)}>
-            <span className="nav-icon">{n.icon}</span>
+          <button key={n.id} className={`nav ${view === n.id ? 'on' : ''}`} aria-current={view === n.id ? "page" : undefined} onClick={() => setView(n.id)}>
+            <span className="nav-icon" aria-hidden="true">{n.icon}</span>
             <span className="nav-label">{n.label}</span>
             {n.id === 'alerts' && alerts.length > 0 && <span className={`nav-badge ${urgent ? 'urgent' : ''}`}>{alerts.length}</span>}
           </button>

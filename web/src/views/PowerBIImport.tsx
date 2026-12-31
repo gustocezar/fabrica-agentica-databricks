@@ -83,9 +83,17 @@ export function PowerBIImport() {
     }
   }
 
+  const twoPeriods = !folderBusy && result?.id && <PowerBITwoPeriods key={"dois-recortes-" + result.id} analysis={result} baixar={baixar} />;
+
   return (
     <section className="team new-team" aria-label="Importar Power BI">
       <h2>Importar Power BI</h2>
+      <div className="row wrap">
+        <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={disabled}>Testar com pagamentos</button>
+        <span className="muted small">Compare dois períodos com dados fictícios, sem arquivo, login ou warehouse.</span>
+      </div>
+      {exemplo && twoPeriods}
+      <h3>Analisar um relatório</h3>
       <div className="form">
         <label>Link do relatório Power BI
           <input type="url" value={link} onChange={(event) => setLink(event.target.value)} disabled={disabled}
@@ -99,7 +107,6 @@ export function PowerBIImport() {
           <button type="button" className="btn" onClick={() => void analisar('arquivo')} disabled={disabled || !file}>Analisar arquivo</button>
           <button type="button" className="btn" onClick={() => void extrair()}
             disabled={disabled || (fileType !== 'pbix' && fileType !== 'pbit')}>Extrair e preparar PBIP</button>
-          <button type="button" className="btn primary" onClick={() => void analisar('exemplo')} disabled={disabled}>Testar com pagamentos</button>
         </div>
         <p>Use PBIX ou PBIT para preparar uma cópia editável. Quando houver lacunas, o ZIP inclui as definições disponíveis e o manifesto.</p>
       </div>
@@ -156,7 +163,7 @@ export function PowerBIImport() {
           {original && <a className="btn" href={original} rel="noopener noreferrer" target="_blank">Abrir relatório original</a>}
         </div>
       </>}
-      {!folderBusy && result?.id && <PowerBITwoPeriods key={"dois-recortes-" + result.id} analysis={result} baixar={baixar} />}
+      {!exemplo && twoPeriods}
       {!folderBusy && result?.id && <PowerBIValidationPanel key={"validacao-" + result.id} analysis={result} baixar={baixar} onValidated={setValidation} />}
       {!folderBusy && result?.baseline && <PowerBIGenieDraft key={"genie-" + result.baseline.id} baseline={result.baseline} baixar={baixar}
         fabrica={validation?.aibi ? { aibi: validation.aibi, indicador: validation.medida, valor: validation.valor,
