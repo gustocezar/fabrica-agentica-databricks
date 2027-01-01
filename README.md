@@ -69,7 +69,7 @@ flowchart LR
     L --> N["Revisão e homologação no Power BI"]
 ```
 
-Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha o layout. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
+Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha um modelo na vitrine. Para dois períodos, **Fechamento financeiro** mostra quanto cada grupo comparável contribuiu para a variação. O modelo escolhido acompanha a exportação HTML offline. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
 
 ## Aceite da entrega dos agentes
 

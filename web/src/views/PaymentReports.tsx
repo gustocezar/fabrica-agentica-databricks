@@ -3,7 +3,7 @@ import { PAYMENT_SAMPLES } from '../../../shared/types.ts';
 import type { PaymentSqlTarget } from '../../../shared/types.ts';
 import type { CatalogReportPeriod, PaymentReportRequest, ReportSource } from '../../../shared/payment-report.ts';
 import { CatalogDashboard } from './CatalogDashboard.tsx';
-import { catalogAppearance } from '../../../shared/catalog-gallery.ts';
+import { catalogAppearance, catalogFocus } from '../../../shared/catalog-gallery.ts';
 import { api } from '../api.ts';
 
 const base = '/api/payment-reports';
@@ -148,7 +148,7 @@ export function PaymentReports() {
             {execution.state === 'verified' ? 'Execução verificada' : execution.detail ?? 'A consulta aguarda confirmação.'}
           </p>}
           {verified && revision.spec.source === 'catalog' && (execution.groups || execution.comparison) &&
-            <CatalogDashboard key={revision.digest} spec={revision.spec} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
+            <CatalogDashboard key={revision.digest} spec={revision.spec} focus={catalogFocus(revision.prompt)} rows={execution.groups ?? []} comparison={execution.comparison} busy={busy}
               updatedAt={execution.checkedAt} source={{ statement: execution.statementId, revision: revision.intentDigest ?? revision.digest }} appearance={appearance} onAppearance={(value) => { setAppearance(value); setPreview(''); }} refresh={(range, comparison) => void act('refresh', range, comparison)} />}
           {verified && preview && (
             <iframe title="Prévia do relatório HTML" srcDoc={preview} sandbox="allow-scripts" allowFullScreen
