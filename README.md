@@ -12,7 +12,7 @@ Para reproduzir a suíte sintética em um container sem rede externa durante o t
 
 ## Migrar e homologar com Copilot CLI
 
-Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar o ambiente, validar cada visual contra a origem e acompanhar os critérios da versão madura.
+Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar o ambiente, validar cada visual contra a origem e acompanhar os critérios da versão madura. O [teste sintético da vitrine](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) cobre os modelos, o fechamento financeiro e os filtros no React e no HTML offline.
 
 ## Apresentações
 
