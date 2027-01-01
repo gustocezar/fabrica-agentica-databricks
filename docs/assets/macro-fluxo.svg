@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 334" role="img" aria-labelledby="title description">
+  <title id="title">Do pedido à entrega na Fábrica Agêntica</title>
+  <desc id="description">Cinco etapas: intenção, revisão, execução, validação e entrega. Se o aceite divergir, corrija e reexecute só o necessário.</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#102b47"/>
+      <stop offset="1" stop-color="#081625"/>
+    </linearGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M24 0H0V24" fill="none" stroke="#9bb9d7" stroke-opacity=".12"/>
+    </pattern>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1l6 3-6 3" fill="none" stroke="#78d9cd" stroke-width="1.5"/>
+    </marker>
+    <marker id="back" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1 1l6 3-6 3" fill="none" stroke="#f2c181" stroke-width="1.5"/>
+    </marker>
+    <style>
+      text{font-family:system-ui,sans-serif;fill:#eef6ff}
+      .card{fill:#132e48;stroke:#466781}
+      .step{fill:#8ce4d6;font-weight:700;font-size:14px}
+      .label{font-size:22px;font-weight:700}
+      .detail{fill:#c5d8e9;font-size:14px}
+      .retry{fill:#f7d19e;font-size:15px;font-weight:600}
+      @media (prefers-reduced-motion: reduce){.pulse{display:none}}
+    </style>
+  </defs>
+  <rect width="1080" height="334" rx="24" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1078" height="332" rx="24" fill="url(#grid)" stroke="#3c5a75"/>
+  <text x="42" y="60" font-size="29" font-weight="700">Do pedido à entrega</text>
+  <text x="42" y="84" class="detail">O aceite determina quando a entrega pode avançar.</text>
+  <g stroke="#78d9cd" stroke-width="2" marker-end="url(#arrow)">
+    <path d="M220 171h21"/><path d="M424 171h21"/><path d="M628 171h21"/><path d="M832 171h21"/>
+  </g>
+  <g transform="translate(42 109)">
+    <rect class="card" width="174" height="125" rx="13"/>
+    <text x="15" y="28" class="step">01</text><text x="15" y="61" class="label">Intenção</text>
+    <text x="15" y="86" class="detail">Pedido, tarefa ou</text><text x="15" y="105" class="detail">relatório de origem</text>
+  </g>
+  <g transform="translate(246 109)">
+    <rect class="card" width="174" height="125" rx="13"/>
+    <text x="15" y="28" class="step">02</text><text x="15" y="61" class="label">Revisão</text>
+    <text x="15" y="86" class="detail">Plano, fontes e</text><text x="15" y="105" class="detail">permissões</text>
+  </g>
+  <g transform="translate(450 109)">
+    <rect class="card" width="174" height="125" rx="13"/>
+    <text x="15" y="28" class="step">03</text><text x="15" y="61" class="label">Execução</text>
+    <text x="15" y="86" class="detail">Agentes, SQL ou</text><text x="15" y="105" class="detail">reconstrução</text>
+  </g>
+  <g transform="translate(654 109)">
+    <rect class="card" width="174" height="125" rx="13"/>
+    <text x="15" y="28" class="step">04</text><text x="15" y="61" class="label">Validação</text>
+    <text x="15" y="86" class="detail">Valores, recortes</text><text x="15" y="105" class="detail">e evidências</text>
+  </g>
+  <g transform="translate(858 109)">
+    <rect width="174" height="125" rx="13" fill="#123b46" stroke="#6dd5c5"/>
+    <text x="15" y="28" class="step">05</text><text x="15" y="61" class="label">Entrega</text>
+    <text x="15" y="86" class="detail">Painel, apresentação</text><text x="15" y="105" class="detail">ou artefato revisado</text>
+  </g>
+  <path d="M741 242v18q0 9-9 9H546q-9 0-9-9v-18" fill="none" stroke="#f2c181" stroke-width="2"
+    stroke-dasharray="5 5" marker-end="url(#back)"/>
+  <text x="639" y="298" text-anchor="middle" class="retry">Divergência → corrigir e reexecutar só o necessário</text>
+  <circle class="pulse" r="4" fill="#defef8" opacity="0">
+    <animate attributeName="opacity" values="0;1;1;0" dur="4s" repeatCount="2"/>
+    <animateMotion path="M48 96H1027" dur="4s" repeatCount="2"/>
+  </circle>
+</svg>

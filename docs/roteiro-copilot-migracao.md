@@ -24,6 +24,13 @@ No Windows, abra `Iniciar-Fabrica.cmd` ou rode `npm run iniciar`. No macOS, abra
 
 ### Testar a vitrine no React e no HTML offline
 
+Para o aceite em um checkout limpo no macOS ou Linux, confirme a presença de `tmux` e torne essa dependência obrigatória. Se o terminal estiver ausente, o harness interrompe o ensaio.
+
+```sh
+tmux -V
+FABRICA_VERIFY_REQUIRE_TMUX=1 npm run verify
+```
+
 1. Na raiz do clone, rode `npm run verify`. No gate `homologacaoLocal`, o Chromium exercita a galeria React com respostas simuladas de pagamentos e repete a navegação no HTML exportado com a rede desligada. O ensaio dispensa login no Databricks e acesso ao Power BI. [Cenário do harness](../scripts/verify-catalog-gallery.mjs)
 2. Use o caminho exibido em `Manifesto` ao final da execução. Confira o commit em `revisao`, a fixture `power-bi-pagamentos` e os dez gates aprovados. Em `gates.homologacaoLocal.resultado.galeria`, o esperado é `modelos: 6`, `fechamento: true`, `filtroCruzado: true` e `offline: true`. Na mesma pasta, `galeria-resultado.json` registra esses quatro resultados.
 3. Abra `galeria-pagamentos.html` dessa execução em um navegador sem rede. A captura deve abrir em **Fechamento financeiro**, modelo recomendado pelo pedido sintético. Confira também **Visão executiva**, **Operacional**, **Apresentação**, **Reconciliação** e **Linhagem**. **Operação de sinistros** fica indisponível porque a fixture não contém etapa e idade dos sinistros.

@@ -1,14 +1,31 @@
-# 🏭 Fábrica Agêntica no Databricks Apps
+# Fábrica Agêntica no Databricks
 
-Uma fábrica de agentes Claude Code por pessoa, dentro de um Databricks App. Os modelos passam pelo Unity AI Gateway com a identidade de quem usa, os dados vêm do Unity Catalog, o estado fica no Lakebase e os arquivos num Volume.
+A Fábrica reúne **agentes de engenharia, relatórios e homologação de Power BI**. A equipe revisa a intenção, as fontes e as permissões antes da execução. O aceite registra os valores e as evidências da entrega.
 
-[Galeria de relatórios](docs/playbook-v1.md#conferir-a-galeria) · [Manual](docs/piloto-databricks.md) · [Spec da v1](docs/spec-v1.md) · [Playbook](docs/playbook-v1.md) · [Arquitetura do MVP](docs/arquitetura-mvp.md)
+- **Orquestrar agentes.** Organize tarefas por papéis, acompanhe a execução no painel e libere as dependências após o aceite aplicável.
+- **Criar e explorar relatórios.** Transforme um pedido em texto em uma consulta a uma fonte autorizada do Unity Catalog. Escolha um modelo no React ou exporte HTML com gráficos, filtros e slides que funcionam sem rede.
+- **Migrar e homologar Power BI.** Inventarie o relatório de origem, registre uma baseline e compare os valores por visual e recorte. A edição de PBIP gera uma cópia com diff e reversão.
 
-A galeria de relatórios pode operar sem Claude e exige login no Databricks. O painel completo de agentes usa Claude via Unity AI Gateway. A última versão estável é a [v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0). A candidata publicada é a [v0.2.1-rc.1](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.1-rc.1). O piloto local de Power BI e o aceite vinculado às tarefas de agentes estão no [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
+A galeria pode operar sem Claude. No Databricks Apps, o painel completo usa Claude via Unity AI Gateway. A [versão estável v0.2.0](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.0) e a [candidata v0.2.1-rc.1](https://github.com/gustocezar/fabrica-agentica-databricks/releases/tag/v0.2.1-rc.1) estão disponíveis. O piloto Power BI foi integrado à `main` pelo [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58). A v1 aguarda a validação do bot em um chat privado do Microsoft Teams.
 
-Para validar o piloto Power BI em um checkout limpo, execute `npm run bootstrap`, `npm run doctor` e `npm run verify`. O mesmo fluxo está disponível na tarefa **Fábrica: pagamentos em checkout limpo** do VS Code. [Guia dos gates e das evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci)
+## Índice
 
-Para reproduzir a suíte sintética em um container sem rede externa durante o teste, consulte o [roteiro Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker).
+| Para | Comece por |
+| --- | --- |
+| Entender o projeto | [Macrofluxo](#macrofluxo-do-projeto) · [Arquitetura do MVP](docs/arquitetura-mvp.md) · [Spec da v1](docs/spec-v1.md) |
+| Apresentar ao time | [Central de apresentações](#apresentações) · [Trilha executiva](docs/apresentacao-executiva.html) · [Trilha técnica](docs/apresentacao-v1.html) |
+| Instalar e testar | [Candidata de testes](#executar-a-candidata-de-testes) · [Manual do piloto](docs/piloto-databricks.md) · [Harness e CI](docs/harness-power-bi.md) |
+| Explorar a galeria | [Conferir a galeria](docs/playbook-v1.md#conferir-a-galeria) · [Teste sintético no React e HTML offline](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) |
+| Migrar ou editar Power BI | [Roteiro do Copilot CLI](docs/roteiro-copilot-migracao.md) · [Guia de homologação](docs/homologacao-power-bi.md) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md) |
+| Operar e validar a entrega | [Playbook](docs/playbook-v1.md) · [Subir num workspace](#subir-num-workspace) · [Aceite dos agentes](#aceite-da-entrega-dos-agentes) |
+
+## Macrofluxo do projeto
+
+![Fluxo da intenção à entrega. Revise fontes e permissões, execute e valide. Se houver divergência, corrija e reexecute só o necessário.](docs/assets/macro-fluxo.svg)
+
+A execução pode gerar um dashboard, um relatório de tarefa ou uma cópia de Power BI para homologação. Quando há um gate de aceite, a evidência aprovada libera a entrega ou as tarefas dependentes.
+
+Para reproduzir o cenário de pagamentos, use `npm run bootstrap`, `npm run doctor` e `npm run verify`. [Gates e evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci) · [Ensaio em Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker)
 
 ## Migrar e homologar com Copilot CLI
 
@@ -16,10 +33,12 @@ Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar 
 
 ## Apresentações
 
-| Público | Formatos |
+No clone, abra [docs/apresentacoes.html](docs/apresentacoes.html) no navegador. O índice central abre a trilha escolhida na mesma página. A central e os slides HTML funcionam offline com a pasta `docs` completa.
+
+| Público | Slides |
 | --- | --- |
-| Liderança e áreas de negócio | [Apresentação executiva animada](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx). Nove slides sobre a jornada, o objetivo de cada módulo, os ganhos esperados e como medi-los em um piloto sintético. |
-| Time técnico e de homologação | [Apresentação técnica offline](docs/apresentacao-v1.html) · [PowerPoint técnico editável](docs/apresentacao-v1.pptx). Dezessete slides com arquitetura, comandos, critérios de aceite e resultados esperados. |
+| Liderança e áreas de negócio | [Trilha executiva em HTML](docs/apresentacao-executiva.html) · [PowerPoint executivo editável](docs/apresentacao-executiva.pptx) |
+| Time técnico e de homologação | [Trilha técnica em HTML](docs/apresentacao-v1.html) · [PowerPoint técnico editável](docs/apresentacao-v1.pptx) |
 
 ## Executar a candidata de testes
 
@@ -28,6 +47,9 @@ Abra `Iniciar-Fabrica.command` no macOS, `Iniciar-Fabrica.cmd` no Windows ou rod
 Para testar sem configurar um warehouse, abra **Times → Importar Power BI → Testar com pagamentos**. O exemplo sintético permite homologar dois recortes, reiniciar o painel e retomar o recorte divergente. Saiba como reproduzir no [playbook Power BI](docs/homologacao-power-bi.md#homologar-dois-recortes-pelo-painel).
 
 ## Fluxo do projeto
+
+<details>
+<summary>Ver as etapas e decisões de cada jornada</summary>
 
 ```mermaid
 flowchart LR
@@ -69,6 +91,8 @@ flowchart LR
     L --> N["Revisão e homologação no Power BI"]
 ```
 
+</details>
+
 Na galeria, escolha **Tabelas autorizadas · Unity Catalog**, descreva a análise e clique em **Interpretar pedido**. Confira a revisão, use **Autorizar e conferir** e escolha um modelo na vitrine. Para dois períodos, **Fechamento financeiro** mostra quanto cada grupo comparável contribuiu para a variação. O modelo escolhido acompanha a exportação HTML offline. No painel local completo, abra **Times → Relatório HTML de dados** para iniciar o mesmo fluxo.
 
 ## Aceite da entrega dos agentes
@@ -77,7 +101,7 @@ No painel local, configure o pedido exato em **Aceite de pagamentos sintéticos*
 
 ## Homologar uma migração Power BI
 
-Na branch do [PR #58](https://github.com/gustocezar/fabrica-agentica-databricks/pull/58), abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. O assessment gera uma baseline exportável com os totais, a cobertura e as lacunas do inventário. Em **Pasta de relatórios**, analise formatos mistos, incluindo projetos PBIP, e compare as versões sugeridas sem fundir suas baselines. [Importar uma pasta](docs/homologacao-power-bi.md#importar-uma-pasta-e-comparar-versões) Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
+Na `main`, abra o painel local em **Times → Importar Power BI**. Escolha **Testar com pagamentos** ou analise um link autenticado, PBIX, PBIT, TMDL ou ZIP de definições TMDL. O assessment gera uma baseline exportável com os totais, a cobertura e as lacunas do inventário. Em **Pasta de relatórios**, analise formatos mistos, incluindo projetos PBIP, e compare as versões sugeridas sem fundir suas baselines. [Importar uma pasta](docs/homologacao-power-bi.md#importar-uma-pasta-e-comparar-versões) Para comparar uma medida `SUM`, selecione a fonte autorizada em **Validar no Unity Catalog** e informe o valor de referência do Power BI.
 
 O assessment propõe melhorias de performance, governança, ontologia e segurança e compara amostras de execução e abertura por versão. A verificação cruza candidatos do Power Query M com as fontes autorizadas e registra a coluna, o histórico de linhagem encontrado e a leitura da soma com a identidade do warehouse. A matriz reúne o SQL do cartão AI/BI, a prévia React e a captura HTML opcional. O ensaio local compara dois recortes sintéticos de pagamentos e valida a retomada seletiva. A renderização do cartão AI/BI e a equivalência de permissões com perfis distintos permanecem em homologação.
 

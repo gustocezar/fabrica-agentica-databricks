@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fábrica Agêntica · Central de apresentações</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,sans-serif;color:#f0f6fd;background:#091728}
+    *{box-sizing:border-box}
+    body{margin:0}
+    [hidden]{display:none!important}
+    a{color:#96ebdc;text-underline-offset:.2em}
+    a:focus-visible{outline:2px solid #f5cb95;outline-offset:4px}
+    .header,.index{width:min(1120px,100% - 2rem);margin-inline:auto}
+    .header{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding-block:1.1rem;border-bottom:1px solid #33506b}
+    .index{padding-block:clamp(2rem,6vw,5rem)}
+    h1{font-size:clamp(2.4rem,6vw,5.2rem);line-height:1;letter-spacing:-.055em;margin:0}
+    .description{font-size:clamp(1rem,2vw,1.25rem);color:#c5d8e9;max-width:56ch}
+    .tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:2rem 0}
+    .track{padding:clamp(1.1rem,4vw,2rem);border:1px solid #3a607a;border-radius:1rem;background:linear-gradient(135deg,#142f49,#102237)}
+    .track:nth-child(2){border-color:#4b676f;background:linear-gradient(135deg,#17373c,#102237)}
+    .track h2{margin:0;font-size:clamp(1.3rem,3vw,2rem)}
+    .track p{color:#c5d8e9;line-height:1.5}
+    .links{display:flex;align-items:center;flex-wrap:wrap;gap:.8rem 1.1rem}
+    .start{display:inline-block;padding:.6rem .85rem;border-radius:.45rem;background:#9de7d7;color:#081c24;font-weight:700}
+    .macro{display:block;width:100%;height:auto;border-radius:1rem}
+    .player{width:min(1360px,100% - 2rem);margin:1rem auto}
+    .player h1{font-size:clamp(1.5rem,4vw,2.5rem);letter-spacing:-.03em;margin:.8rem 0}
+    iframe{display:block;background:#0b1a2c;border:1px solid #446680;border-radius:.7rem;width:100%;height:calc(100dvh - 9rem);min-height:400px}
+    @media(max-width:640px){.tracks{grid-template-columns:1fr}}
+    @media(prefers-reduced-motion:no-preference){.start{transition:background-color .18s}.start:hover{background:#d0faee}}
+  </style>
+</head>
+<body>
+  <header class="header">
+    <strong>Fábrica Agêntica</strong>
+    <a href="#indice">Índice de apresentações</a>
+  </header>
+  <main>
+    <section id="indice" class="index" aria-labelledby="heading">
+      <h1 id="heading" tabindex="-1">Central de apresentações</h1>
+      <p class="description">Escolha a trilha para apresentar a jornada do projeto ou reproduzir o piloto com pagamentos sintéticos.</p>
+      <div class="tracks">
+        <article class="track">
+          <h2>Visão executiva</h2>
+          <p>Do pedido à entrega em nove slides. Veja o papel dos módulos, os controles e como medir os ganhos do piloto.</p>
+          <div class="links">
+            <a class="start" data-deck="executiva" href="apresentacao-executiva.html">Apresentar visão executiva</a>
+            <a href="apresentacao-executiva.pptx">PowerPoint executivo</a>
+          </div>
+        </article>
+        <article class="track">
+          <h2>Arquitetura e demonstração</h2>
+          <p>Dezessete slides com a arquitetura, a galeria financeira, os comandos e os critérios de aceite.</p>
+          <div class="links">
+            <a class="start" data-deck="tecnica" href="apresentacao-v1.html">Apresentar trilha técnica</a>
+            <a href="apresentacao-v1.pptx">PowerPoint técnico</a>
+          </div>
+        </article>
+      </div>
+      <img class="macro" src="assets/macro-fluxo.svg" width="1080" height="334"
+        alt="Intenção, revisão, execução, validação e entrega. Em caso de divergência, corrija e reexecute só o necessário.">
+    </section>
+    <section id="player" class="player" aria-labelledby="deck-title" hidden>
+      <h1 id="deck-title" tabindex="-1"></h1>
+      <iframe id="deck-frame" title="Slides"></iframe>
+    </section>
+  </main>
+  <script>
+    const entries = new Map(Array.from(document.querySelectorAll('[data-deck]'), link => [link.dataset.deck, link]));
+    const index = document.querySelector('#indice');
+    const player = document.querySelector('#player');
+    const title = document.querySelector('#deck-title');
+    const frame = document.querySelector('#deck-frame');
+
+    function show(moveFocus) {
+      const link = entries.get(location.hash.slice(1));
+      player.hidden = !link;
+      index.hidden = Boolean(link);
+      if (link) {
+        title.textContent = link.closest('article').querySelector('h2').textContent;
+        frame.title = 'Slides · ' + title.textContent;
+        frame.src = link.href;
+        if (moveFocus) title.focus();
+      } else {
+        frame.removeAttribute('src');
+        if (moveFocus) document.querySelector('#heading').focus();
+      }
+    }
+
+    entries.forEach(link => link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      location.hash = link.dataset.deck;
+    }));
+    window.addEventListener('hashchange', () => show(true));
+    show(false);
+  </script>
+</body>
+</html>
