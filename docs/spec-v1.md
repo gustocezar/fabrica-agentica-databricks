@@ -6,12 +6,14 @@ Um operador descreve uma análise, confere a revisão proposta e autoriza a cons
 
 A [apresentação executiva](apresentacao-executiva.html) resume a jornada, o propósito dos módulos e os ganhos esperados para liderança e áreas de negócio com pagamentos fictícios. A [apresentação técnica](apresentacao-v1.html) detalha os módulos, os comandos e as evidências de aceite.
 
+O [catálogo de entregas e gates](entregas-e-gates.md) descreve quando usar cada destino, a evidência esperada e as responsabilidades por perfil.
+
 ## Estado das entregas
 
 | Componente | Estado |
 |---|---|
 | Painel completo | A `main` contém o painel de agentes no Mac e o código de implantação no Databricks Apps. A execução de agentes no workspace exige Claude no Unity AI Gateway. |
-| Galeria de relatórios | Comparação por períodos, três layouts, gráficos selecionáveis, exportação HTML e modo apresentação integrados na `main` pelos PRs #51 e #52. |
+| Galeria de relatórios | Comparação por períodos, seis modelos, gráficos selecionáveis, filtros cruzados, fechamento financeiro, HTML offline e modo apresentação integrados à `main`. |
 | Galeria publicada | A galeria de homologação opera sem Claude. A consulta por OAuth, a exportação e a abertura do pedido cifrado foram verificadas. O empacotamento da galeria isolada ainda precisa ser reproduzível a partir do Git. |
 | Entrega por canal | A adaptação para Databricks Apps, a recomendação de destino, a seleção de porta local e o bot estão nos PRs [#53](https://github.com/gustocezar/fabrica-agentica-databricks/pull/53), [#54](https://github.com/gustocezar/fabrica-agentica-databricks/pull/54) e [#55](https://github.com/gustocezar/fabrica-agentica-databricks/pull/55). O bot foi testado com mensagem simulada. |
 | Aceite de tarefas na galeria local | O PR #58 vincula a tarefa ao pedido exato e exige relatório Markdown, revisão verificada, HTML e documentação gerados. Codex CLI e Copilot Chat no VS Code passaram no ensaio sintético. |
@@ -27,7 +29,7 @@ A [apresentação executiva](apresentacao-executiva.html) resume a jornada, o pr
 | Fonte, métrica, agrupamento e datas | A revisão exibe a tabela autorizada, a dimensão, as medidas, o warehouse e as datas inclusivas. O operador revisa e autoriza antes da consulta. |
 | Identidade e limites | O Databricks aplica as permissões do operador em consultas da galeria publicada. O servidor usa SQL parametrizado, aplica o mínimo de registros a cada grupo e bloqueia a exportação de resultados truncados ou sem evidência verificada. |
 | Comparação | As duas consultas de referência conferem com a galeria. Variação é `(comparação - base) / abs(base)`; base zero ou grupo indisponível gera variação indisponível. |
-| Interação e exportação | Os três layouts, barras e pontos, busca e seleção de métrica funcionam. O HTML exportado abre offline, conserva a captura e permite navegar em modo apresentação. |
+| Interação e exportação | Os seis modelos, os gráficos ECharts, a busca e a seleção de métrica funcionam. O HTML exportado abre offline, conserva a captura e permite navegar em modo apresentação. |
 | Aceite de tarefa | Para uma tarefa com aceite de pagamentos sintéticos, somente o papel responsável conclui com um Markdown e o ID da entrega do pedido aprovado. Antes da verificação ou sem documentação, a tentativa falha e as dependências ficam pendentes. HTML, Markdown e aceite devem ter as mesmas referências. |
 | Teams | Em chat privado com o bot instalado, a mensagem gera um cartão. O botão abre a galeria autenticada, preenche o pedido e aguarda autorização antes de consultar. A pessoa recebe o mesmo resultado usando a fonte de homologação. |
 | Release | Guarde a evidência do chat, da consulta e da exportação. Depois do aceite, integre #53, #54 e #55, nessa ordem, confira a `main` e publique a release. |
