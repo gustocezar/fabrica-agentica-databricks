@@ -11,8 +11,11 @@
 1. Abra a galeria implantada para o seu teste e autentique-se com a identidade autorizada no workspace.
 2. Abra **Tabelas autorizadas · Unity Catalog** e use o pedido abaixo. No painel completo local, entre por **Times → Relatório HTML de dados**.
 3. Use **Interpretar pedido**. Confira a fonte `exemplo.piloto.pagamentos`, a dimensão e os dois períodos. Clique em **Autorizar e conferir**.
-4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Análise por grupo** e **Apresentação**, e teste a troca de métricas e gráficos.
-5. Baixe o HTML, abra com a rede desligada e confira a captura, os filtros e a navegação dos slides.
+4. Confira os valores da [spec](spec-v1.md#dados-de-referência) e registre o identificador da consulta. Alterne entre **Visão executiva**, **Operacional** e **Apresentação**. Confira a sugestão de modelo e teste a troca de métricas e gráficos.
+5. Abra **Fechamento financeiro** com os dois períodos. Confira se a soma das contribuições é igual à diferença dos subtotais comparáveis. Clique em uma barra ou no grupo da tabela e verifique os subtotais filtrados. Um grupo ausente em um dos períodos fica fora da comparação, inclusive quando a ausência vem da regra de volume mínimo.
+6. Baixe o HTML, abra com a rede desligada e confira se ele abre no modelo escolhido. Repita os filtros e a navegação dos slides. O arquivo contém a captura de agregados da revisão verificada. Para mudar o intervalo consultado, volte ao painel e atualize os dados.
+
+**Operação de sinistros** aparece como opção indisponível até que exista uma fonte autorizada com etapa e idade dos sinistros. A recomendação usa palavras do pedido e a disponibilidade dos recortes. Escolher um modelo reaproveita a mesma consulta e as mesmas permissões.
 
 Na galeria local do PR #58, use também **Baixar evidência da entrega**. O Markdown registra a revisão, a fonte, os recortes, a autorização e a verificação. O HTML e a evidência carregam as mesmas impressões digitais da intenção e do resultado. Guarde os dois no ambiente autorizado.
 

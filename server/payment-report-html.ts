@@ -1,4 +1,4 @@
-import { catalogAppearance, type CatalogAppearance } from '../shared/catalog-gallery.ts';
+import { catalogAppearance, catalogFocus, type CatalogAppearance } from '../shared/catalog-gallery.ts';
 import { renderCatalogGallery } from './catalog-gallery-html.ts';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,7 @@ export function renderPaymentReport(revision: PaymentReportRevision, appearance?
     return renderCatalogGallery({
       title: spec.title,
       subtitle: secondPeriod ? spec.period + ' · ' + secondPeriod : spec.period,
-      appearance: catalogAppearance(appearance), amountLabel: spec.amount.label,
+      appearance: catalogAppearance(appearance), focus: catalogFocus(revision.prompt), amountLabel: spec.amount.label,
       rows: execution?.groups ?? [], comparison: execution?.comparison,
       periodLabels: secondPeriod ? [spec.period, secondPeriod] : undefined,
       source: { object: spec.table, statement: execution?.statementId, revision: revision.intentDigest ?? revision.digest,

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { readCatalogComparison } from '../server/catalog-report.ts';
 import { renderPaymentReport } from '../server/payment-report-html.ts';
 
-const prompt = 'Comparar pagamentos por tipo';
+const prompt = 'Fechamento financeiro dos pagamentos por tipo';
 const spec = {
   source: 'catalog', title: 'Pagamentos sintéticos · galeria', period: 'Janeiro', table: 'exemplo.piloto.pagamentos',
   dimension: { column: 'tipo', label: 'Tipo' }, amount: { column: 'valor', label: 'Valor pago' }, minimumGroup: 2,
@@ -17,7 +17,7 @@ const verified = { ...pending, execution: {
   state: 'verified', startedAt: 0, statementId: 'consulta-sintetica',
   comparison: readCatalogComparison([
     ['base', 'A', '2', '12.00'], ['base', 'B', '2', '8.00'],
-    ['comparison', 'A', '2', '15.00'], ['comparison', 'B', '2', '10.05'],
+    ['comparison', 'A', '2', '15.00'], ['comparison', 'B', '2', '6.05'],
     ['comparison', 'C', '2', '0'],
   ], 2),
 } };
@@ -26,6 +26,26 @@ async function inspectGallery(gallery) {
   const layout = (name) => gallery.getByRole('button', { name: new RegExp(name) });
   const chart = gallery.locator('.catalog-echarts svg');
   const table = gallery.getByRole('table');
+  const closing = layout('Fechamento financeiro');
+  assert.match(await gallery.locator('.catalog-intro').innerText(), /experimente Fechamento financeiro/);
+  assert.equal(await layout('Operação de sinistros').isDisabled(), true);
+  assert.equal(await closing.isEnabled(), true);
+  await closing.click();
+  const impact = gallery.getByRole('region', { name: 'Contribuições para a variação' });
+  assert.match(await impact.innerText(), /2 de 3 grupos filtrados/);
+  const totals = impact.getByRole('term');
+  assert.equal(await totals.count(), 3);
+  assert.deepEqual(await impact.getByRole('definition').allTextContents(), ['20', '21,05', '1,05']);
+  assert.match(await impact.getByRole('table').innerText(), /-1,95/);
+  await chart.locator('path[fill="#bc4234"]').first().waitFor({ state: 'visible' });
+  await chart.locator('path[fill="#087e76"]').first().click();
+  assert.equal(await gallery.getByLabel(/^Grupo/).inputValue(), 'A');
+  assert.deepEqual(await impact.getByRole('definition').allTextContents(), ['12', '15', '3']);
+  await gallery.getByLabel(/^Grupo/).selectOption('C');
+  assert.match(await impact.getByRole('status').innerText(), /Nenhum grupo filtrado/);
+  await gallery.getByLabel('Período exibido').selectOption('base');
+  assert.match(await impact.getByRole('status').innerText(), /Exiba ambos os períodos/);
+  await gallery.getByRole('button', { name: 'Limpar filtros' }).click();
   await gallery.getByLabel(/^Métrica/).selectOption('amount');
   await layout('Visão executiva').click();
   await gallery.getByRole('region', { name: 'Visualização por grupo' }).waitFor();
@@ -68,6 +88,7 @@ async function inspectGallery(gallery) {
   assert.match(await story.innerText(), /consulta-sintetica/);
   await gallery.getByRole('button', { name: 'Próximo', exact: true }).click();
   await chart.waitFor({ state: 'visible' });
+  await closing.click();
 }
 
 export async function verifyCatalogGallery(browser, address, output) {
@@ -106,11 +127,15 @@ export async function verifyCatalogGallery(browser, address, output) {
     offline.on('request', (request) => requests.push(request.url()));
     offline.on('pageerror', (error) => errors.push(error.message));
     await offline.goto(pathToFileURL(file).href);
-    await inspectGallery(offline.getByRole('region', { name: 'Galeria de layouts' }));
+    const offlineGallery = offline.getByRole('region', { name: 'Galeria de layouts' });
+    assert.equal(await offlineGallery.getByRole('button', { name: /Fechamento financeiro/ }).getAttribute('aria-pressed'), 'true');
+    await inspectGallery(offlineGallery);
+    const scrollWidth = await offline.evaluate(() => document.documentElement.scrollWidth);
+    assert.equal(scrollWidth, 390);
     assert.deepEqual(errors, []);
     assert.equal(requests.some((url) => /^https?:/.test(url)), false);
-    await writeFile(join(output, 'galeria-resultado.json'), JSON.stringify({ modelos: 4, filtroCruzado: true, offline: true }, null, 2));
-    return { modelos: 4, filtroCruzado: true, offline: true };
+    await writeFile(join(output, 'galeria-resultado.json'), JSON.stringify({ modelos: 6, fechamento: true, filtroCruzado: true, offline: true }, null, 2));
+    return { modelos: 6, fechamento: true, filtroCruzado: true, offline: true };
   } finally {
     await react.close();
     await context.close();

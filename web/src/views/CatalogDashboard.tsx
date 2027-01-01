@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { CatalogComparisonRow, CatalogReportPeriod, CatalogReportRow, CatalogReportSpec } from '../../../shared/payment-report.ts';
 import { CatalogGallery } from './CatalogGallery.tsx';
-import type { CatalogAppearance } from '../../../shared/catalog-gallery.ts';
+import type { CatalogAppearance, CatalogFocus } from '../../../shared/catalog-gallery.ts';
 
-export function CatalogDashboard({ spec, rows, comparison, busy, updatedAt, refresh, appearance, onAppearance, source }: {
+export function CatalogDashboard({ spec, focus, rows, comparison, busy, updatedAt, refresh, appearance, onAppearance, source }: {
   spec: CatalogReportSpec;
+  focus: CatalogFocus;
   rows: CatalogReportRow[];
   comparison?: CatalogComparisonRow[];
   busy: boolean;
@@ -46,7 +47,7 @@ export function CatalogDashboard({ spec, rows, comparison, busy, updatedAt, refr
           <span className="muted small">Autoriza uma nova consulta ao warehouse com as datas selecionadas.</span>
         </div>
       </div>
-      <CatalogGallery source={{ object: spec.table, ...source, period: spec.period }}
+      <CatalogGallery focus={focus} source={{ object: spec.table, ...source, period: spec.period }}
         periodLabels={spec.comparisonRange ? [spec.period, spec.comparisonRange.from + ' a ' + spec.comparisonRange.to] : undefined} rows={rows} comparison={comparison} amountLabel={spec.amount.label} appearance={appearance} onAppearance={onAppearance} />
     </section>
   );
