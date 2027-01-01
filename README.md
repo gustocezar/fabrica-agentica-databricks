@@ -13,7 +13,7 @@ A galeria pode operar sem Claude. No Databricks Apps, o painel completo usa Clau
 | Para | Comece por |
 | --- | --- |
 | Entender o projeto | [Macrofluxo](#macrofluxo-do-projeto) · [Arquitetura do MVP](docs/arquitetura-mvp.md) · [Spec da v1](docs/spec-v1.md) |
-| Apresentar ao time | [Central de apresentações](#apresentações) · [Trilha executiva](docs/apresentacao-executiva.html) · [Trilha técnica](docs/apresentacao-v1.html) |
+| Apresentar ao time | [Central de apresentações](#apresentações) · [PowerPoint unificado](docs/fabrica-agentica-apresentacoes.pptx) |
 | Instalar e testar | [Candidata de testes](#executar-a-candidata-de-testes) · [Manual do piloto](docs/piloto-databricks.md) · [Harness e CI](docs/harness-power-bi.md) |
 | Explorar a galeria | [Conferir a galeria](docs/playbook-v1.md#conferir-a-galeria) · [Teste sintético no React e HTML offline](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) |
 | Migrar ou editar Power BI | [Roteiro do Copilot CLI](docs/roteiro-copilot-migracao.md) · [Guia de homologação](docs/homologacao-power-bi.md) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md) |
@@ -32,6 +32,8 @@ Para reproduzir o cenário de pagamentos, use `npm run bootstrap`, `npm run doct
 Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar o ambiente, validar cada visual contra a origem e acompanhar os critérios da versão madura. O [teste sintético da vitrine](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) cobre os modelos, o fechamento financeiro e os filtros no React e no HTML offline.
 
 ## Apresentações
+
+Baixe o [PowerPoint unificado e editável](docs/fabrica-agentica-apresentacoes.pptx). O primeiro slide abre a visão executiva ou a trilha de arquitetura e demonstração. Use **Voltar ao índice** em qualquer slide das duas trilhas. O arquivo funciona offline.
 
 No clone, abra [docs/apresentacoes.html](docs/apresentacoes.html) no navegador. O índice central abre a trilha escolhida na mesma página. A central e os slides HTML funcionam offline com a pasta `docs` completa.
 
