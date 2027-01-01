@@ -12,8 +12,9 @@ A galeria pode operar sem Claude. No Databricks Apps, o painel completo usa Clau
 
 | Para | Comece por |
 | --- | --- |
+| Escolher a entrega | [Catálogo de saídas e gates](docs/entregas-e-gates.md) · [Fluxo agêntico](#fluxo-agêntico-e-gates) |
 | Entender o projeto | [Macrofluxo](#macrofluxo-do-projeto) · [Arquitetura do MVP](docs/arquitetura-mvp.md) · [Spec da v1](docs/spec-v1.md) |
-| Apresentar ao time | [Central de apresentações](#apresentações) · [Trilha executiva](docs/apresentacao-executiva.html) · [Trilha técnica](docs/apresentacao-v1.html) |
+| Apresentar ao time | [Central de apresentações](#apresentações) · [PowerPoint unificado](docs/fabrica-agentica-apresentacoes.pptx) |
 | Instalar e testar | [Candidata de testes](#executar-a-candidata-de-testes) · [Manual do piloto](docs/piloto-databricks.md) · [Harness e CI](docs/harness-power-bi.md) |
 | Explorar a galeria | [Conferir a galeria](docs/playbook-v1.md#conferir-a-galeria) · [Teste sintético no React e HTML offline](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) |
 | Migrar ou editar Power BI | [Roteiro do Copilot CLI](docs/roteiro-copilot-migracao.md) · [Guia de homologação](docs/homologacao-power-bi.md) · [Matriz de fidelidade](docs/matriz-fidelidade-power-bi.md) |
@@ -27,11 +28,37 @@ A execução pode gerar um dashboard, um relatório de tarefa ou uma cópia de P
 
 Para reproduzir o cenário de pagamentos, use `npm run bootstrap`, `npm run doctor` e `npm run verify`. [Gates e evidências](docs/harness-power-bi.md#bootstrap-local-copilot-e-ci) · [Ensaio em Docker](docs/harness-power-bi.md#ambiente-isolado-com-docker)
 
+## O que a Fábrica entrega
+
+- **Análise e comunicação.** Dashboard React com atualização autorizada, HTML offline com filtros, cinco roteiros de apresentação e evidência do resultado.
+- **Migração e autoria de BI.** Baseline, matriz de fidelidade, cópia PBIP com diff e reversão, prévias React/HTML e rascunho Databricks AI/BI. Genie tem rotas de rascunho e consulta em homologação.
+- **Engenharia e integração.** Código, testes, documentação e PRs de tarefas de agentes, inclusive para desenvolver pipelines por projeto. O Databricks App hospeda a interface quando configurado. O Teams segue em homologação como canal de entrada.
+
+Veja quando usar cada opção, o que o framework gera e quais verificações ainda dependem do destino. [Catálogo de entregas](docs/entregas-e-gates.md#o-que-a-equipe-pode-receber)
+
+## Fluxo agêntico e gates
+
+```mermaid
+flowchart LR
+  I["Intenção e contrato"] -->|G1 · escopo claro| C["Contexto · modelo, linhagem e skills"]
+  C -->|G2 · acesso aprovado| X["Harness · agentes, SQL e PBIP"]
+  X --> E["Evals · valores, filtros e evidências"]
+  E -->|Divergência · corrigir e retomar| X
+  E -->|G3 · evidência aprovada| D["Escolher formato e público"]
+  D -->|G4 · distribuição autorizada| R["Entregar ou liberar dependências"]
+  O["Governança, segurança, traces e custo"] -.-> X
+  O -.-> E
+```
+
+O fluxo detalha o momento de uso, a saída esperada e as responsabilidades de engenharia de dados, análise, engenharia de IA e FDE. [Módulos, skills e critérios por gate](docs/entregas-e-gates.md#fluxo-agêntico-da-intenção-à-entrega)
+
 ## Migrar e homologar com Copilot CLI
 
 Siga o [roteiro por relatório](docs/roteiro-copilot-migracao.md) para preparar o ambiente, validar cada visual contra a origem e acompanhar os critérios da versão madura. O [teste sintético da vitrine](docs/roteiro-copilot-migracao.md#testar-a-vitrine-no-react-e-no-html-offline) cobre os modelos, o fechamento financeiro e os filtros no React e no HTML offline.
 
 ## Apresentações
+
+Baixe o [PowerPoint unificado e editável](docs/fabrica-agentica-apresentacoes.pptx). O primeiro slide abre a visão executiva ou a trilha de arquitetura e demonstração. Use **Voltar ao índice** em qualquer slide das duas trilhas. O arquivo funciona offline.
 
 No clone, abra [docs/apresentacoes.html](docs/apresentacoes.html) no navegador. O índice central abre a trilha escolhida na mesma página. A central e os slides HTML funcionam offline com a pasta `docs` completa.
 

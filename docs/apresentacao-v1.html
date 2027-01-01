@@ -257,6 +257,47 @@
     <p><a href="playbook-v1.md">Playbook de homologação e release</a> · <a href="https://github.com/gustocezar/fabrica-agentica-databricks/pull/58">PR do piloto Power BI</a></p>
   </section>
 
+  <section class="slide" aria-labelledby="saidas">
+    <h2 id="saidas">O que a equipe pode entregar</h2>
+    <dl class="cards">
+      <div><dt>React e HTML</dt><dd>Dashboard para operar e captura interativa para compartilhar offline. Cinco roteiros de apresentação usam os agregados filtrados.</dd></div>
+      <div><dt>Power BI, AI/BI e Genie</dt><dd>Cópia PBIP com diff e reversão, rascunho AI/BI e rotas Genie. Homologue semântica, filtros e perfis no destino.</dd></div>
+      <div><dt>App e Teams</dt><dd>Interface hospedada e entrada por chat com link autenticado. A configuração e o aceite dependem do ambiente.</dd></div>
+      <div><dt>Pipelines e evidências</dt><dd>O time entrega código, testes, PR e documentação por tarefa. O kit de BI pode incluir baseline, matriz e manifesto.</dd></div>
+    </dl>
+  </section>
+
+  <section class="slide" aria-labelledby="fluxo-agentico">
+    <h2 id="fluxo-agentico">Do pedido à distribuição aprovada</h2>
+    <ol class="flow"><li>Intenção</li><li>Contexto e skills</li><li>Harness e execução</li><li>Evals</li><li>Entrega</li></ol>
+    <dl class="steps">
+      <div><dt>G1 · Pedido verificável</dt><dd>Aprove escopo, público, métrica e recorte.</dd></div>
+      <div><dt>G2 · Execução autorizada</dt><dd>Confira identidade, fonte, ferramentas, limites e plano.</dd></div>
+      <div><dt>G3 · Evidência aprovada</dt><dd>Confira valores, filtros e acesso. Se houver divergência, corrija e retome o recorte afetado.</dd></div>
+      <div><dt>G4 · Entrega aprovada</dt><dd>Confirme destino e público. Anexe a evidência e libere a entrega.</dd></div>
+    </dl>
+  </section>
+
+  <section class="slide" aria-labelledby="skills-e-modulos">
+    <h2 id="skills-e-modulos">Quando usar cada módulo e skill</h2>
+    <dl class="steps">
+      <div><dt>Antes de executar</dt><dd>Use o roteiro do Copilot ou Codex para fixar o aceite. Use PBIR/TMDL e Unity Catalog para ligar a medida à fonte.</dd></div>
+      <div><dt>Durante a execução</dt><dd>O harness aplica as permissões. Times e papéis coordenam dependências. SQL lê a fonte autorizada e a edição PBIP usa uma cópia.</dd></div>
+      <div><dt>Antes de liberar</dt><dd>Use verify, Playwright e a matriz de fidelidade para conferir valores, filtros e acesso. Registre versão e evidências.</dd></div>
+    </dl>
+    <p><a href="entregas-e-gates.md">Mapa de módulos, skills e gates</a></p>
+  </section>
+
+  <section class="slide" aria-labelledby="publicos">
+    <h2 id="publicos">Quem confere o quê</h2>
+    <dl class="cards">
+      <div><dt>Engenharia de dados</dt><dd>Valida fonte, grão, joins e qualidade. Entrega o contrato e o plano de reprocessamento.</dd></div>
+      <div><dt>Análise de dados</dt><dd>Valida KPI, recortes, filtros e comunicação. Registra a comparação com a referência.</dd></div>
+      <div><dt>Engenharia de IA</dt><dd>Valida ferramentas, evals, traces e retomada. Registra o comportamento nas falhas e o critério de parada.</dd></div>
+      <div><dt>FDE</dt><dd>Valida a integração no ambiente alvo, as permissões e o aceite do usuário. Coordena a entrega e o handoff.</dd></div>
+    </dl>
+  </section>
+
   <section class="slide" aria-labelledby="codigo">
     <h2 id="codigo">Onde está cada módulo no código</h2>
     <dl class="cards">

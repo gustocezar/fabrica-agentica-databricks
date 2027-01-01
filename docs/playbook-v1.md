@@ -2,7 +2,7 @@
 
 ## Apresentar o piloto ao time
 
-1. Abra a [central de apresentações](apresentacoes.html) no navegador e escolha **Visão executiva**. A central também oferece os arquivos PowerPoint editáveis.
+1. Abra a [central de apresentações](apresentacoes.html) no navegador e escolha **Visão executiva**. Para apresentar em um único arquivo offline, baixe o [PowerPoint unificado editável](fabrica-agentica-apresentacoes.pptx). Escolha uma trilha no primeiro slide e use **Voltar ao índice** para trocar de visão.
 2. Percorra o pedido em texto, o mapa dos módulos e a homologação de dois meses com pagamentos fictícios. Destaque o objetivo e o ganho esperado de cada etapa. Mostre a divergência de fevereiro e a retomada do recorte. Registre tempo até a entrega, reconsultas e divergências para avaliar o ganho do piloto.
 3. Volte ao **Índice de apresentações** e abra **Arquitetura e demonstração** para reproduzir os comandos e conferir as evidências. Registre separadamente os aceites que exigem acesso a um ambiente autorizado.
 
